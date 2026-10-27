@@ -19,6 +19,12 @@ import { Vector3 } from 'three';
 import { honorTier } from '../../src/data/honor.js';
 import { ITEMS } from '../../src/data/items.js';
 import { ECONOMY } from '../../src/data/economy.js';
+import { WORLD } from '../../src/data/world.js';
+import { generateWorld, generateWorldSync, transferList } from '../../src/world/terrain/Generator.js';
+import { TerrainData } from '../../src/world/terrain/TerrainData.js';
+import { sampleCatmullRom, segmentDistance, smoothProfile } from '../../src/world/terrain/Splines.js';
+import { limitGrade } from '../../src/world/terrain/Carving.js';
+import { triangleHeight, N as GRID_N } from '../../src/world/terrain/Grid.js';
 
 let passed = 0, failed = 0;
 async function test(name, fn) {
@@ -156,7 +162,7 @@ await test('loader: present modules register, missing ones fall back', async () 
   const g = fakeGame(); const registered = [];
   g.register = (id, sys, order) => { registered.push([id, order]); g.systems.set(id, sys); };
   const info = console.info; console.info = () => {};
-  const report = await loadModules(g, [{ id: 'base', file: 'core/System.js', part: 0, order: 5 }, { id: 'terrain', file: 'world/Terrain.js', part: 1, order: 10 }]);
+  const report = await loadModules(g, [{ id: 'base', file: 'core/System.js', part: 0, order: 5 }, { id: 'terrain', file: 'world/NotBuiltYet.js', part: 1, order: 10 }]);
   console.info = info;
   assert.deepEqual(report.loaded, ['base']); assert.deepEqual(report.missing, ['terrain']);
   assert.deepEqual(registered, [['base', 5]]);
@@ -171,6 +177,102 @@ await test('data: honor tiers, item catalog, pelts, ranch total', () => {
   assert.equal(ITEMS.pelt_bear_3.basePrice, 45); assert.equal(ITEMS.ammo_revolver.pack, 12);
   const total = Object.values(ECONOMY.ranchUpgrades).reduce((s, u) => s + u.cost, 0);
   assert.equal(total, 2400);
+});
+
+console.log('terrain (Part 1)');
+await test('splines pass through control points and space samples evenly', () => {
+  const sp = sampleCatmullRom([[0, 0], [100, 0], [100, 100], [0, 100]], 2);
+  near(sp.xs[0], 0); near(sp.zs[sp.zs.length - 1], 100, 1e-6);
+  for (let i = 1; i < sp.xs.length; i++) near(Math.hypot(sp.xs[i] - sp.xs[i - 1], sp.zs[i] - sp.zs[i - 1]), sp.length / (sp.xs.length - 1), 0.05);
+  near(segmentDistance(5, 3, 0, 0, 10, 0).d, 3); near(segmentDistance(-4, 3, 0, 0, 10, 0).d, 5);
+  const h = new Float64Array([0, 0, 10, 0, 0]); smoothProfile(h, 1, 1); assert.ok(h[2] < 10 && h[1] > 0);
+  const g = new Float64Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 10]), lock = new Uint8Array(10); lock[0] = lock[9] = 1;
+  limitGrade(g, lock, 2, 0.1, 1.25);
+  for (let i = 1; i < 10; i++) assert.ok(Math.abs(g[i] - g[i - 1]) <= 10 / 18 * 1.25 * 2 + 1e-6, 'grade spread over the span');
+});
+const t0 = performance.now();
+const world = generateWorldSync();
+const genMs = performance.now() - t0;
+const td = new TerrainData(world);
+await test(`world generates deterministically (${Math.round(genMs)} ms) with heights in 0..~260 m`, () => {
+  let min = Infinity, max = -Infinity;
+  for (const h of world.heights) { if (h < min) min = h; if (h > max) max = h; }
+  assert.ok(min >= -0.01, `min ${min}`); assert.ok(max <= 270 && max >= 230, `max ${max}`);
+  const it = generateWorld(); let r = it.next(), yields = 0; while (!r.done) { yields++; r = it.next(); }
+  assert.ok(yields > 10, 'generation yields often enough to time-slice');
+  for (let k = 0; k < world.heights.length; k += 9973) assert.equal(r.value.heights[k], world.heights[k]);
+  const list = transferList(world); assert.ok(list.length >= 10 && list.every((b) => b instanceof ArrayBuffer));
+});
+await test('regions: Greywind high, valley low, mesas and a flat salt pan in Saltmesa', () => {
+  const avg = (x0, z0, x1, z1) => { let s = 0, c = 0; for (let z = z0; z <= z1; z += 16) for (let x = x0; x <= x1; x += 16) { s += td.getHeightAt(x, z); c++; } return s / c; };
+  assert.ok(avg(-900, -980, 900, -650) > 120, 'Greywind Range is high');
+  assert.ok(avg(-200, -150, 300, 250) < 30, 'Ashwater Valley is low and rolling');
+  assert.ok(avg(400, -150, 950, 300) > avg(-200, -150, 300, 250) + 10, 'Blackstone Hills rise in the east');
+  let mesa = 0; for (let z = 450; z < 1000; z += 8) for (let x = -1000; x < -350; x += 8) if (td.getHeightAt(x, z) > 30) mesa++;
+  assert.ok(mesa > 200, 'Saltmesa has mesas');
+  let s = 0, s2 = 0, c = 0; for (let a = 0; a < 60; a++) { const h = td.getHeightAt(-470 + Math.cos(a) * a, 905 + Math.sin(a) * a); s += h; s2 += h * h; c++; }
+  assert.ok(Math.sqrt(s2 / c - (s / c) ** 2) < 0.3, 'salt pan is flat');
+  assert.equal(td.getRegionAt(0, 0), 'copperbell'); assert.equal(td.getRegionAt(700, 100), 'blackstone');
+  assert.equal(td.getRegionAt(-650, 700), 'saltmesa'); assert.equal(td.getRegionAt(150, -800), 'greywind');
+});
+await test('river: flows downhill, sits near y = 2 in the valley, waterfall and ford', () => {
+  const r = world.river;
+  for (let i = 1; i < r.level.length; i++) assert.ok(r.level[i] <= r.level[i - 1] + 1e-4, `level rises at ${i}`);
+  const wf = r.waterfall; assert.ok(wf.top - wf.bottom >= 20, `waterfall drop ${wf.top - wf.bottom}`);
+  let wet = 0;
+  for (let i = 0; i < r.xs.length; i += 5) {
+    const x = r.xs[i], z = r.zs[i];
+    if (r.s[i] > r.length - 200) continue;
+    if (td.isWater(x, z)) wet++;
+    if (z > -120 && z < 560) { const lvl = td.getWaterLevelAt(x, z); assert.ok(lvl !== null && lvl > 1 && lvl < 3, `level ${lvl} at ${x},${z}`); }
+  }
+  assert.ok(wet / Math.ceil((r.xs.length - 50) / 5) > 0.9, 'the river has water along its length');
+  assert.ok(td.getWaterDepth(r.ford.x, r.ford.z) < 0.6 && td.getWaterDepth(r.ford.x, r.ford.z) > 0.1, 'ford is shallow');
+  assert.ok(td.isWater(WORLD.locations.mirrorLake.x, WORLD.locations.mirrorLake.z), 'Mirror Lake holds water');
+  assert.ok(!td.isWater(WORLD.locations.copperbell.x, WORLD.locations.copperbell.z), 'Copperbell is dry');
+});
+await test('pads are flat and roads follow their profiles', () => {
+  for (const p of world.pads) {
+    for (let a = 0; a < 12; a++) {
+      const x = p.x + Math.cos(a) * p.flatRadius * 0.4, z = p.z + Math.sin(a) * p.flatRadius * 0.4;
+      if (td.isWater(x, z) || world.riverDist[Math.round((z + 1024) / 2) * GRID_N + Math.round((x + 1024) / 2)] < 30) continue;
+      assert.ok(Math.abs(td.getHeightAt(x, z) - p.y) < 0.35, `${p.id} pad not flat`);
+    }
+  }
+  for (const rd of world.roads) {
+    const pts = rd.points, n = pts.length / 3;
+    for (let i = 1; i < n - 1; i += 7) {
+      const x = pts[i * 3], y = pts[i * 3 + 1], z = pts[i * 3 + 2];
+      const info = td.getRoadInfo(x, z);
+      if (info.bridge || td.isWater(x, z) || world.lakeEdge[Math.round((z + 1024) / 2) * GRID_N + Math.round((x + 1024) / 2)] < 4) continue;
+      assert.ok(Math.abs(td.getHeightAt(x, z) - y) < 0.2, `${rd.id} sample ${i}: ${td.getHeightAt(x, z)} vs ${y}`);
+      assert.ok(info.onRoad, `${rd.id} sample ${i} reports onRoad`);
+      const tx = pts[(i + 1) * 3] - pts[(i - 1) * 3], tz = pts[(i + 1) * 3 + 2] - pts[(i - 1) * 3 + 2], l = Math.hypot(tx, tz);
+      const side = Math.abs(td.getHeightAt(x - tz / l * 2, z + tx / l * 2) - td.getHeightAt(x + tz / l * 2, z - tx / l * 2));
+      assert.ok(side < 0.6, `${rd.id} sample ${i} is level across (${side.toFixed(2)} m)`);
+    }
+  }
+  assert.equal(world.bridges.length, 1); assert.equal(world.fords.length, 1);
+  const far = td.getRoadInfo(-900, -900); assert.ok(!far.onRoad && far.distance > 100);
+});
+await test('terrain queries: heights match the mesh triangles, normals, biomes, surfaces, raycast', () => {
+  for (let i = 0; i < 200; i++) {
+    const x = -1000 + ((i * 7919) % 2000) + 0.37, z = -1000 + ((i * 104729) % 2000) + 0.61;
+    assert.equal(td.getHeightAt(x, z), triangleHeight(world.heights, x, z));
+    near(td.getHeightAt(x, z), td.getHeightAt(x + 0.001, z), 0.05, 'continuous');
+    const nrm = td.getNormalAt(x, z); assert.ok(nrm.y > 0 && Math.abs(nrm.length() - 1) < 1e-6);
+  }
+  const c = WORLD.locations;
+  assert.equal(td.getBiomeAt(c.saltmesaPost.x, c.saltmesaPost.z), 'desert');
+  assert.equal(td.getBiomeAt(c.copperbell.x + 30, c.copperbell.z + 30), 'valley');
+  assert.ok(['snow', 'highland'].includes(td.getBiomeAt(c.lumberCamp.x, c.lumberCamp.z)));
+  assert.ok(td.getSurfaceAt(c.copperbell.x, c.copperbell.z) === 'road' || td.getSurfaceAt(c.copperbell.x, c.copperbell.z) === 'grass');
+  assert.equal(td.getSurfaceAt(world.river.xs[400], world.river.zs[400]), 'water');
+  const down = td.raycast(new Vector3(100, 300, 100), new Vector3(0, -1, 0), 500);
+  near(down.point.y, td.getHeightAt(100, 100), 0.02); assert.ok(down.normal.y > 0);
+  const flat = new Vector3(0, 0, -1), o = new Vector3(150, 60, -300); // north into the Greywind Range
+  const hit = td.raycast(o, flat, 1500); assert.ok(hit && hit.distance > 50 && hit.point.y >= td.getHeightAt(hit.point.x, hit.point.z) - 0.05);
+  assert.equal(td.raycast(new Vector3(0, 400, 0), new Vector3(0, 1, 0), 100), null);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);
