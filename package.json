@@ -1,0 +1,12 @@
+{
+  "name": "sundown-trail",
+  "private": true,
+  "version": "0.1.0",
+  "description": "An original open-world western for Android, iOS and the browser, built part by part.",
+  "type": "module",
+  "scripts": {
+    "serve": "python3 -m http.server 8000",
+    "test": "node --import ./tests/node/register.mjs tests/node/run-tests.mjs",
+    "check": "node tests/node/check-syntax.mjs"
+  }
+}

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Part 0 test: core</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap">
+  <link rel="stylesheet" href="../style.css">
+  <script type="importmap">
+  { "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  } }
+  </script>
+  <style>
+    .sd-test-help { position: fixed; left: calc(12px + var(--safe-left)); top: calc(12px + var(--safe-top)); z-index: 55; width: min(340px, 86vw); padding: 16px 18px; font-size: 14px; line-height: 1.45; }
+    .sd-test-help h2 { font-size: 20px; margin-bottom: 8px; }
+    .sd-test-help ul { margin: 0 0 10px; padding-left: 18px; }
+    .sd-test-help code { font-size: 12px; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="ui-root"></div>
+  <div id="touch-root"></div>
+  <aside class="sd-panel sd-test-help" id="help">
+    <h2 class="sd-title">Part 0 test: core</h2>
+    <ul>
+      <li>Click the view to look around; WASD moves, Shift sprints, Space jumps, Ctrl crouches.</li>
+      <li>On a phone: left thumb moves, right thumb looks; push the stick to the edge to sprint.</li>
+      <li>Walk into the crates, walls and posts, and climb the stone steps.</li>
+      <li>F1 or the Tune button opens the tuning sliders; Esc pauses.</li>
+      <li>Console: <code>__game.debug.teleport(20, 8)</code>, <code>__game.debug.giveMoney(50)</code></li>
+    </ul>
+    <button class="sd-button" type="button" id="hide-help">Hide this card</button>
+  </aside>
+  <script type="module">
+    import { Game } from '../src/core/Game.js';
+    import Player from '../src/characters/Player.js';
+
+    document.getElementById('hide-help').addEventListener('click', () => { document.getElementById('help').hidden = true; });
+    const game = new Game({
+      canvas: document.getElementById('game-canvas'),
+      uiRoot: document.getElementById('ui-root'),
+      touchRoot: document.getElementById('touch-root'),
+      debug: true,
+    });
+    await game.initCore();
+    game.register('player', new Player(game), 25);
+    await game.initModules([{ id: 'terrain' }, { id: 'sky' }, { id: 'vfx' }]);
+    game.start();
+    game._dirty = true;
+    game.player.teleport(0, 6);
+    game.setState('playing');
+    game.ui.notify('Test ground ready. Nothing here is saved.');
+  </script>
+</body>
+</html>

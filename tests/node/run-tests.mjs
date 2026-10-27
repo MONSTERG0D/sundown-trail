@@ -1,0 +1,177 @@
+// Unit tests for Part 0 logic. Run from the project root: npm test
+import assert from 'node:assert/strict';
+import { RNG } from '../../src/core/utils/rng.js';
+import { SimplexNoise, fbm2, ridged2, warp2 } from '../../src/core/utils/noise.js';
+import { Spring, wrapAngle, damp, formatPlaytime } from '../../src/core/utils/math.js';
+import { EventBus } from '../../src/core/EventBus.js';
+import { EVENTS, GAME_SAVED } from '../../src/core/Events.js';
+import { Settings } from '../../src/core/Settings.js';
+import Inventory from '../../src/core/Inventory.js';
+import Wallet from '../../src/core/Wallet.js';
+import { Save } from '../../src/core/Save.js';
+import { Storage } from '../../src/core/Storage.js';
+import { Physics } from '../../src/core/Physics.js';
+import { Entities } from '../../src/core/Entities.js';
+import { loadModules } from '../../src/core/ModuleLoader.js';
+import { MODULES } from '../../src/core/modules.js';
+import { getFallback, FALLBACKS } from '../../src/core/Fallbacks.js';
+import { Vector3 } from 'three';
+import { honorTier } from '../../src/data/honor.js';
+import { ITEMS } from '../../src/data/items.js';
+import { ECONOMY } from '../../src/data/economy.js';
+
+let passed = 0, failed = 0;
+async function test(name, fn) {
+  try { await fn(); passed++; console.log(`  ✓ ${name}`); }
+  catch (err) { failed++; console.error(`  ✗ ${name}\n    ${err.stack?.split('\n').slice(0, 3).join('\n    ')}`); }
+}
+const near = (a, b, eps = 1e-6, msg) => assert.ok(Math.abs(a - b) <= eps, msg || `${a} ≉ ${b}`);
+
+function fakeGame() {
+  const game = { events: new EventBus(), state: 'playing', now: 100, playtime: 0, systems: new Map(), ui: { moneyPopup() {} } };
+  game.settings = new Settings(game);
+  game.get = (id) => game.systems.get(id);
+  game.sys = (id) => game.systems.get(id) || getFallback(id);
+  game.entities = new Entities(game);
+  return game;
+}
+
+console.log('utils');
+await test('RNG is deterministic and forks independently', () => {
+  const a = new RNG(1899), b = new RNG(1899);
+  for (let i = 0; i < 100; i++) assert.equal(a.next(), b.next());
+  const f1 = new RNG(1899).fork('trees').next(), f2 = new RNG(1899).fork('rocks').next();
+  assert.notEqual(f1, f2);
+  const r = new RNG('seed'); for (let i = 0; i < 1000; i++) { const v = r.int(2, 5); assert.ok(v >= 2 && v <= 5 && Number.isInteger(v)); }
+});
+await test('simplex noise stays in range and is seeded', () => {
+  const n1 = new SimplexNoise(1899), n2 = new SimplexNoise(1899), n3 = new SimplexNoise(7);
+  let min = Infinity, max = -Infinity, diff = 0;
+  for (let i = 0; i < 4000; i++) {
+    const x = (i % 63) * 0.173, y = Math.floor(i / 63) * 0.219;
+    const v = n1.noise2(x, y), w = n1.noise3(x, y, 0.5 * x);
+    assert.equal(v, n2.noise2(x, y));
+    min = Math.min(min, v, w); max = Math.max(max, v, w); diff += Math.abs(v - n3.noise2(x, y));
+  }
+  assert.ok(min >= -1.0001 && max <= 1.0001, `range ${min}..${max}`);
+  assert.ok(max - min > 1.2, 'noise should have contrast');
+  assert.ok(diff > 10, 'different seeds should differ');
+  const f = fbm2(n1, 3.3, 1.1), r = ridged2(n1, 3.3, 1.1), w = warp2(n1, 3.3, 1.1);
+  assert.ok(Math.abs(f) <= 1 && r >= 0 && r <= 1 && Math.abs(w) <= 1);
+});
+await test('critically damped spring converges without overshoot', () => {
+  const s = new Spring(0, 12); s.target = 1;
+  let maxV = 0;
+  for (let i = 0; i < 120; i++) { s.update(1 / 30); maxV = Math.max(maxV, s.value); }
+  near(s.value, 1, 1e-4); assert.ok(maxV <= 1 + 1e-9, 'overshoot');
+  near(Math.abs(wrapAngle(3 * Math.PI)), Math.PI, 1e-9); near(wrapAngle(0.5 + 4 * Math.PI), 0.5, 1e-9); near(damp(0, 10, 5, 0), 0);
+  assert.equal(formatPlaytime(3725), '1 h 02 m');
+});
+
+console.log('core');
+await test('event bus: on, once, off, isolated failures', () => {
+  const bus = new EventBus(); let a = 0, b = 0;
+  const off = bus.on('x', () => a++); bus.once('x', () => b++); bus.on('x', () => { throw new Error('boom'); });
+  const err = console.error; console.error = () => {};
+  bus.emit('x'); bus.emit('x'); off(); bus.emit('x');
+  console.error = err;
+  assert.equal(a, 2); assert.equal(b, 1);
+  assert.equal(EVENTS.GAME_SAVED, 'game:saved'); assert.equal(GAME_SAVED, 'game:saved');
+});
+await test('settings: dotted paths, defaults merge, reset keeps the benchmark', () => {
+  const g = fakeGame(); let seen = null;
+  g.events.on(EVENTS.SETTINGS_CHANGED, (e) => { seen = e; });
+  g.settings.set('volumes.music', 0.25); g.settings.set('detectedQuality', 'medium');
+  assert.equal(g.settings.get('volumes.music'), 0.25); assert.deepEqual(seen, { key: 'detectedQuality', value: 'medium' });
+  assert.deepEqual(g.settings.get('keybinds.jump'), ['Space']);
+  g.settings.reset();
+  assert.equal(g.settings.get('volumes.music'), 0.7); assert.equal(g.settings.get('detectedQuality'), 'medium');
+});
+await test('inventory and wallet: add, remove, spend, events, round trip', () => {
+  const g = fakeGame(), inv = new Inventory(g), wal = new Wallet(g); const log = [];
+  g.events.on(EVENTS.ITEM_ADDED, (e) => log.push(['add', e.id, e.qty])); g.events.on(EVENTS.MONEY_CHANGED, (e) => log.push(['money', e.delta]));
+  inv.add('canned_beans', 2); inv.add('ammo_revolver', 24);
+  assert.equal(inv.count('canned_beans'), 2); assert.ok(inv.remove('canned_beans')); assert.ok(!inv.remove('canned_beans', 5));
+  assert.equal(inv.list('ammo').length, 1);
+  assert.equal(wal.money, ECONOMY.startingMoney); assert.ok(!wal.spend(100)); assert.ok(wal.spend(2.5)); wal.add(0.3);
+  near(wal.money, 9.8, 1e-9);
+  const inv2 = new Inventory(g); inv2.deserialize(inv.serialize()); assert.equal(inv2.count('ammo_revolver'), 24);
+  assert.deepEqual(log[0], ['add', 'canned_beans', 2]);
+});
+await test('save: round trip, slots, latest, corrupted data', () => {
+  const g = fakeGame(), inv = new Inventory(g), wal = new Wallet(g);
+  g.systems.set('inventory', inv); g.systems.set('wallet', wal); g.player = { position: new Vector3(3, 0, 4) };
+  g.save = new Save(g);
+  inv.add('jerky', 3); wal.add(40);
+  assert.ok(g.save.save('2'));
+  inv.remove('jerky', 3); wal.spend(50);
+  assert.ok(g.save.load('2'));
+  assert.equal(inv.count('jerky'), 3); near(wal.money, 52, 1e-9);
+  assert.equal(g.save.latest().slot, '2');
+  Storage.set('sundown.save.3', '{not json'); const warn = console.warn; console.warn = () => {};
+  assert.equal(g.save.read('3'), null); console.warn = warn; Storage.remove('sundown.save.3');
+  assert.ok(g.save.slots().find((s) => s.slot === '1').empty);
+  assert.equal(g.save.slots().find((s) => s.slot === '2').location, 'Test ground');
+});
+await test('physics: walls push out, steps climb, tall boxes block', () => {
+  const g = fakeGame(), ph = new Physics(g); g.physics = ph;
+  ph.addCollider({ type: 'box', position: new Vector3(2, 1, 0), size: new Vector3(1, 2, 4) });
+  const pos = new Vector3(1.2, 0, 0), vel = new Vector3(3, 0, 0);
+  for (let i = 0; i < 30; i++) ph.moveCapsule(pos, vel, 0.35, 1.8, 1 / 30, { wasGrounded: true });
+  assert.ok(pos.x <= 1.5 - 0.35 + 1e-6, `stopped at wall, x=${pos.x}`); near(vel.x, 0, 1e-9);
+  ph.addCollider({ type: 'box', position: new Vector3(0, 0.15, 5), size: new Vector3(2, 0.3, 2) });
+  const p2 = new Vector3(0, 0, 3), v2 = new Vector3(0, 0, 2.5);
+  for (let i = 0; i < 24; i++) ph.moveCapsule(p2, v2, 0.35, 1.8, 1 / 30, { wasGrounded: true });
+  near(p2.y, 0.3, 1e-6, `stepped up onto the 0.3 m box, y=${p2.y}`);
+  for (let i = 0; i < 30; i++) ph.moveCapsule(p2, v2, 0.35, 1.8, 1 / 30, { wasGrounded: true });
+  near(p2.y, 0, 1e-6, `stepped back down off the far side, y=${p2.y}`);
+  ph.addCollider({ type: 'box', position: new Vector3(0, 0.5, 12), size: new Vector3(2, 1, 2) });
+  const p4 = new Vector3(0, 0, 9.5), v4 = new Vector3(0, 0, 2.5);
+  for (let i = 0; i < 30; i++) ph.moveCapsule(p4, v4, 0.35, 1.8, 1 / 30, { wasGrounded: true });
+  assert.ok(p4.y === 0 && p4.z <= 11 - 0.35 + 1e-6, `a 1 m box blocks instead of being climbed (y=${p4.y}, z=${p4.z})`);
+  ph.addCollider({ type: 'cylinder', position: new Vector3(0, 0, -3), radius: 0.2, height: 2 });
+  const p3 = new Vector3(0.05, 0, -2.6), v3 = new Vector3(0, 0, 0);
+  ph.moveCapsule(p3, v3, 0.35, 1.8, 1 / 30, { wasGrounded: true });
+  assert.ok(Math.hypot(p3.x, p3.z + 3) >= 0.55 - 1e-6, 'pushed out of post');
+});
+await test('physics: rotated boxes and rays', () => {
+  const g = fakeGame(), ph = new Physics(g);
+  ph.addCollider({ type: 'box', position: new Vector3(0, 1, -10), size: new Vector3(2, 2, 2) });
+  const hit = ph.raycast(new Vector3(0, 1, 0), new Vector3(0, 0, -1), 50, { ignoreEntities: true });
+  near(hit.distance, 9, 1e-6); near(hit.normal.z, 1, 1e-6); near(hit.point.z, -9, 1e-6);
+  ph.addCollider({ type: 'cylinder', position: new Vector3(10, 0, 0), radius: 0.5, height: 3 });
+  const h2 = ph.raycast(new Vector3(0, 1, 0), new Vector3(1, 0, 0), 50, { ignoreEntities: true });
+  near(h2.distance, 9.5, 1e-6); near(h2.normal.x, -1, 1e-6);
+  ph.addCollider({ type: 'sphere', position: new Vector3(0, 1, 10), radius: 1 });
+  near(ph.raycast(new Vector3(0, 1, 0), new Vector3(0, 0, 1), 50, { ignoreEntities: true }).distance, 9, 1e-6);
+  const down = ph.raycast(new Vector3(30, 5, 30), new Vector3(0, -1, 0), 50, { ignoreEntities: true });
+  near(down.distance, 5, 1e-6, 'falls through to the terrain fallback plane');
+  const rot = ph.addCollider({ type: 'box', position: new Vector3(30, 1, 0), size: new Vector3(4, 2, 0.5), rotationY: Math.PI / 2 });
+  const p = new Vector3(30.3, 0, 1.5), v = new Vector3(0, 0, 0);
+  ph.moveCapsule(p, v, 0.35, 1.8, 1 / 30, { wasGrounded: true });
+  assert.ok(Math.abs(p.x - 30) >= 0.25 + 0.35 - 1e-6, `rotated wall pushes along x, x=${p.x}`);
+  ph.removeCollider(rot); assert.ok(!ph.colliders.has(rot));
+});
+await test('loader: present modules register, missing ones fall back', async () => {
+  const g = fakeGame(); const registered = [];
+  g.register = (id, sys, order) => { registered.push([id, order]); g.systems.set(id, sys); };
+  const info = console.info; console.info = () => {};
+  const report = await loadModules(g, [{ id: 'base', file: 'core/System.js', part: 0, order: 5 }, { id: 'terrain', file: 'world/Terrain.js', part: 1, order: 10 }]);
+  console.info = info;
+  assert.deepEqual(report.loaded, ['base']); assert.deepEqual(report.missing, ['terrain']);
+  assert.deepEqual(registered, [['base', 5]]);
+  assert.equal(g.sys('terrain').getHeightAt(5, 5), 0);
+  assert.equal(g.sys('somethingNew').anyMethod(), null);
+  assert.equal(MODULES.length, 35); assert.equal(new Set(MODULES.map((m) => m.id)).size, 35);
+  for (const m of MODULES) assert.ok(FALLBACKS[m.id], `fallback for ${m.id}`);
+});
+await test('data: honor tiers, item catalog, pelts, ranch total', () => {
+  assert.equal(honorTier(-60).id, 'villainous'); assert.equal(honorTier(-59).id, 'outlaw'); assert.equal(honorTier(0).id, 'drifter');
+  assert.equal(honorTier(20).id, 'respected'); assert.equal(honorTier(60).id, 'honorable');
+  assert.equal(ITEMS.pelt_bear_3.basePrice, 45); assert.equal(ITEMS.ammo_revolver.pack, 12);
+  const total = Object.values(ECONOMY.ranchUpgrades).reduce((s, u) => s + u.cost, 0);
+  assert.equal(total, 2400);
+});
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);
