@@ -44,7 +44,7 @@ export const FALLBACKS = {
       const hemi = new THREE.HemisphereLight(0xcfe0ff, 0x8a6a45, 0.9);
       game.scene.add(sun, sun.target, hemi);
       game.scene.background = skyTexture();
-      game.scene.fog = new THREE.FogExp2(0xe2cfa6, 0.0035);
+      game.scene.fog = new THREE.FogExp2(0xe2cfa6, game.get?.('terrain') ? 0.0011 : 0.0035); // lighter haze once a real world exists
       this.sunLight = sun;
     },
     update(dt, rawDt, game) {

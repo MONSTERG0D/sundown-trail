@@ -2,7 +2,7 @@
 
 An original open-world western for Android, iOS and desktop browsers, inspired by the feel of Red Dead Redemption 2 and built part by part with Claude. Everything (models, animation, effects, sound, music) is generated in code.
 
-**Status:** Part 0, the foundation. You can walk a placeholder cowboy around a test ground, and use menus, settings, saves, touch controls and the debug tools. The world arrives in Part 1.
+**Status:** Part 1, terrain and world layout. The placeholder cowboy walks the whole 2 × 2 km Ashwater County: the Greywind Range with its waterfall and snowy lumber-camp pass, the Ashwater Valley and its river, the Blackstone Hills, Saltmesa's mesas, canyon maze and salt pan, Mirror Lake, and the roads between every location. Sky, vegetation and water arrive in Parts 2 and 3.
 
 ## Run it
 
@@ -12,10 +12,14 @@ An original open-world western for Android, iOS and desktop browsers, inspired b
 
 Double-clicking `index.html` won't work: browsers block ES modules on `file://` pages.
 
+The first launch generates the world (about 1–2 s on a laptop, longer on a phone) and caches it in the browser, so later launches load in a fraction of a second. After you extract a new part over the folder, press **Ctrl+F5** (Cmd+Shift+R on a Mac) once: `http.server` lets the browser keep old copies of changed files. If `python` isn't found on Windows, run the Python from your install by its full path, for example `& "$env:USERPROFILE\miniconda3\python.exe" -m http.server 8000`.
+
 Useful extras:
 
 - `http://localhost:8000/?debug=1` shows an FPS and draw-call overlay, the tuning panel (F1 or the Tune button) and console helpers such as `__game.debug.teleport(20, 8)` and `__game.debug.giveMoney(50)`.
-- `http://localhost:8000/tests/test-core.html` drops you straight onto the test ground with debug tools on. Nothing there is saved.
+- `http://localhost:8000/tests/test-core.html` drops you straight onto the old flat test ground with debug tools on. Nothing there is saved.
+- `http://localhost:8000/tests/test-terrain.html` flies you over the world: fly or walk mode, a clickable minimap, wireframe and LOD colours, and noise sliders that regenerate the land.
+- Add `?nocache` to any URL to regenerate the world instead of loading the cached copy.
 
 ## Controls in Part 0
 
@@ -49,6 +53,8 @@ index.html, style.css     page shell and the parchment UI kit
 src/main.js               boot: core, then every built module, then the title screen
 src/core/                 engine: Game, input, camera, physics, UI, audio, saves, settings, loader, fallbacks
 src/data/                 world layout, items, weapons, economy, honor (from GAME_BIBLE.md)
+src/world/Terrain.js      terrain system: generation in a worker, cache, chunked LOD rendering, terrain API
+src/world/terrain/        height field, river/lake/pad/road carving, biome and splat maps, chunks, splat shader, horizon
 src/characters/Player.js  placeholder player; Part 4 replaces it
 tests/                    test pages per part, plus Node unit tests in tests/node
 ```

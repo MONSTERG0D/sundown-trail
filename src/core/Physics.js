@@ -5,9 +5,9 @@ import * as THREE from 'three';
  * and raycasts against colliders, terrain and hittable entity meshes.
  * Collider positions: box = center, cylinder = bottom center (vertical), sphere = center.
  */
-export const TUNING = { gravity: 24, stepHeight: 0.35, cellSize: 32, iterations: 3 };
+export const TUNING = { gravity: 24, stepHeight: 0.35, cellSize: 32, iterations: 3, maxSlope: 48 };
 
-const _n = new THREE.Vector3(), _tmp = new THREE.Vector3(), _ray = new THREE.Raycaster();
+const _n = new THREE.Vector3(), _tmp = new THREE.Vector3(), _ray = new THREE.Raycaster(), _slope = new THREE.Vector3();
 const RESULT = { position: null, grounded: false, hitWall: false, groundY: 0, surface: 'grass' };
 const cellKey = (x, z) => (x + 32768) * 65536 + (z + 32768);
 
@@ -58,10 +58,10 @@ export class Physics {
 
   /**
    * Move a vertical capsule (feet at pos.y). Mutates pos and vel. Returns a shared result object.
-   * opts: { wasGrounded, noGravity, stepHeight }
+   * opts: { wasGrounded, noGravity, stepHeight, maxSlope (degrees; terrain steeper than this can't be climbed) }
    */
   moveCapsule(pos, vel, radius, height, dt, opts = {}) {
-    const step = opts.stepHeight ?? TUNING.stepHeight, feet = pos.y;
+    const step = opts.stepHeight ?? TUNING.stepHeight, feet = pos.y, terrain = this.game.sys('terrain');
     pos.x += vel.x * dt; pos.z += vel.z * dt;
     let hitWall = false;
     for (let it = 0; it < TUNING.iterations; it++) {
@@ -78,9 +78,16 @@ export class Physics {
       }
       if (!moved) break;
     }
+    // Slope limit: cliffs and mesa walls can't be walked up; the uphill part of the move is dropped.
+    if (opts.wasGrounded && !terrain.isFallback && terrain.getNormalAt) {
+      const nrm = terrain.getNormalAt(pos.x, pos.z, _slope);
+      if (nrm.y < Math.cos(((opts.maxSlope ?? TUNING.maxSlope) * Math.PI) / 180)) {
+        const hl = Math.hypot(nrm.x, nrm.z) || 1, ux = -nrm.x / hl, uz = -nrm.z / hl, into = vel.x * ux + vel.z * uz;
+        if (into > 0) { pos.x -= ux * into * dt; pos.z -= uz * into * dt; vel.x -= ux * into; vel.z -= uz * into; }
+      }
+    }
     if (!opts.noGravity) vel.y -= TUNING.gravity * dt;
     pos.y += vel.y * dt;
-    const terrain = this.game.sys('terrain');
     let groundY = terrain.getHeightAt(pos.x, pos.z), surface = null;
     const under = this.query(pos.x - radius, pos.z - radius, pos.x + radius, pos.z + radius);
     for (let i = 0; i < under.length; i++) {

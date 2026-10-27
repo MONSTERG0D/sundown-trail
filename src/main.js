@@ -1,4 +1,5 @@
 import { Game } from './core/Game.js';
+import { EVENTS } from './core/Events.js';
 import { loadModules } from './core/ModuleLoader.js';
 import { MODULES } from './core/modules.js';
 
@@ -23,6 +24,8 @@ async function boot() {
   const report = await loadModules(game, MODULES, (i, n) => progress(0.2 + 0.6 * (i / n), TIPS[2]));
   console.info(`[boot] loaded: ${report.loaded.join(', ') || 'none'} | not built yet: ${report.missing.length} | failed: ${report.failed.join(', ') || 'none'}`);
   progress(0.85, TIPS[3]);
+  // Systems that do heavy work in init() (terrain generation) report progress through this event.
+  game.events.on(EVENTS.LOADING_PROGRESS, ({ progress: p = 0, label } = {}) => progress(0.85 + 0.13 * Math.min(1, p), label));
   await game.initModules(MODULES);
   progress(1);
   loading?.classList.add('sd-done');

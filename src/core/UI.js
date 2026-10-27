@@ -190,7 +190,7 @@ export class UI {
           ui.button('Load game', () => ui.openScreen('saveload', { mode: 'load' }), { disabled: !latest }),
           ui.button('Settings', () => ui.openScreen('settings')),
         );
-        wrap.append(logo, menu, el('p', 'sd-footnote', 'Part 0 foundation build. The world arrives in Part 1.'));
+        wrap.append(logo, menu, el('p', 'sd-footnote', 'Part 1 build: the land of Ashwater County. Its sky, towns and people arrive part by part.'));
         return wrap;
       },
     });

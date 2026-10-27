@@ -9,13 +9,16 @@ import { TUNING as CARVE } from './Carving.js';
  * Pure: no Three.js. Codes are shared with Terrain.js and the splat shader.
  */
 export const TUNING = {
-  snowLine: WORLD.snowLine, snowBlend: 10, snowNoise: 12, rockSteep: 0.8, rockFull: 0.64,
+  snowLine: WORLD.snowLine, snowBlend: 10, snowNoise: 12, rockSteep: 0.78, rockFull: 0.62,
   riverbank: 12, mudBand: 2.5, greenScale: 160, patchScale: 38,
 };
 
 export const BIOMES = ['valley', 'riverbank', 'highland', 'snow', 'desert'];
 export const SURFACES = ['grass', 'dirt', 'road', 'sand', 'rock', 'snow', 'wood', 'mud', 'water'];
-/** Splat layers: two RGBA bytes per vertex. Layer 8 (rock tint: grey granite → red mesa) rides in `tint`. */
+/**
+ * Splat layers: two RGBA bytes per vertex. `tint` carries the ground family for the shader:
+ * 0 = highland (granite rock, pine-floor grass), 0.5 = valley and hills (brown sandstone), 1 = desert (red mesa rock).
+ */
 export const LAYERS = ['grass', 'dryGrass', 'dirt', 'road', 'rock', 'sand', 'snow', 'salt'];
 const B = { valley: 0, riverbank: 1, highland: 2, snow: 3, desert: 4 };
 const S = { grass: 0, dirt: 1, road: 2, sand: 3, rock: 4, snow: 5, wood: 6, mud: 7, water: 8 };
@@ -65,7 +68,7 @@ export function computeMaps(g, T = TUNING) {
       const q = 255 / (sum || 1);
       splat0[k * 4] = w[0] * q; splat0[k * 4 + 1] = w[1] * q; splat0[k * 4 + 2] = w[2] * q; splat0[k * 4 + 3] = w[3] * q;
       splat1[k * 4] = w[4] * q; splat1[k * 4 + 1] = w[5] * q; splat1[k * 4 + 2] = w[6] * q; splat1[k * 4 + 3] = w[7] * q;
-      tint[k] = Math.round(255 * sstep(0.2, 0.7, D));
+      tint[k] = Math.round(255 * (D > 0.2 ? 0.5 + 0.5 * sstep(0.2, 0.7, D) : 0.5 * (1 - sstep(0.25, 0.65, M))));
 
       // --- biome
       let b = B.valley;

@@ -1,5 +1,6 @@
 import { Storage } from './Storage.js';
 import { EVENTS } from './Events.js';
+import { WORLD } from '../data/world.js';
 
 const PREFIX = 'sundown.save.';
 export const SAVE_VERSION = 1;
@@ -68,6 +69,6 @@ export class Save {
     if (zone) return zone;
     if (!g.get('terrain')) return 'Test ground';
     const region = g.sys('terrain').getRegionAt?.(p.x, p.z);
-    return region ? region[0].toUpperCase() + region.slice(1) : `${Math.round(p.x)}, ${Math.round(p.z)}`;
+    return region ? WORLD.regions[region]?.name || region[0].toUpperCase() + region.slice(1) : `${Math.round(p.x)}, ${Math.round(p.z)}`;
   }
 }

@@ -27,6 +27,8 @@ export const EVENTS = Object.freeze({
   INPUT_DEVICE: 'input:device',                                           // {device}
   POINTER_UNLOCKED: 'input:unlocked',
   QUALITY_CHANGED: 'quality:changed',                                     // {preset}
+  // Added in Part 1
+  LOADING_PROGRESS: 'loading:progress',                                   // {progress 0..1, label}
 });
 
 export const {
@@ -39,7 +41,7 @@ export const {
   MONEY_CHANGED, ITEM_ADDED, ITEM_REMOVED, ANIMAL_KILLED, HUNTING_SKINNED, CORE_LOW, CAMP_MADE, CAMP_SLEPT,
   RANCH_UPGRADED, COMPANION_RECRUITED, MISSION_AVAILABLE, MISSION_STARTED, MISSION_STEP, MISSION_COMPLETED,
   MISSION_FAILED, ENCOUNTER_STARTED, ENCOUNTER_RESOLVED, UI_SCREEN, SETTINGS_CHANGED, INPUT_DEVICE,
-  POINTER_UNLOCKED, QUALITY_CHANGED,
+  POINTER_UNLOCKED, QUALITY_CHANGED, LOADING_PROGRESS,
 } = EVENTS;
 
 export default EVENTS;

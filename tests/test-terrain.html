@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Part 1 test: terrain</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap">
+  <link rel="stylesheet" href="../style.css">
+  <script type="importmap">
+  { "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  } }
+  </script>
+  <style>
+    .tt-help { position: fixed; left: calc(12px + var(--safe-left)); top: calc(12px + var(--safe-top)); z-index: 55; width: min(330px, 80vw); padding: 14px 16px; font-size: 13px; line-height: 1.4; max-height: calc(100vh - 24px); overflow: auto; }
+    .tt-help h2 { font-size: 19px; margin-bottom: 6px; }
+    .tt-help ul { margin: 0 0 8px; padding-left: 18px; }
+    .tt-map { position: fixed; right: calc(12px + var(--safe-right)); top: calc(12px + var(--safe-top)); z-index: 55; padding: 10px; width: min(300px, 42vw); font-size: 12px; }
+    .tt-map canvas { width: 100%; aspect-ratio: 1; display: block; cursor: crosshair; touch-action: none; border: 1px solid rgba(43, 29, 18, 0.5); }
+    .tt-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; align-items: center; }
+    .tt-row .sd-button { min-height: 48px; padding: 6px 10px; font-size: 13px; width: auto; }
+    .tt-row label { display: flex; gap: 6px; align-items: center; min-height: 32px; }
+    .tt-slider { display: grid; grid-template-columns: 96px 1fr 44px; gap: 6px; align-items: center; margin: 2px 0; }
+    .tt-stats { font: 11px/1.35 ui-monospace, Consolas, monospace; white-space: pre; margin: 6px 0 0; }
+    .tt-wait { position: fixed; inset: 0; display: grid; place-items: center; z-index: 80; background: rgba(29, 22, 16, 0.6); color: #efe2c2; font: 20px Rye, Georgia, serif; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="ui-root"></div>
+  <div id="touch-root"></div>
+  <aside class="sd-panel tt-help" id="help">
+    <h2 class="sd-title">Part 1 test: terrain</h2>
+    <ul>
+      <li><b>Fly</b>: click the view, mouse looks, WASD moves, Shift is fast, Space up, Ctrl down. On a phone: left thumb moves, right thumb looks.</li>
+      <li><b>Walk</b>: the placeholder capsule on the real ground; cliffs steeper than 48° stop you.</li>
+      <li>Click the minimap (or pick a place) to teleport.</li>
+      <li>F1 or Tune: chunk distances and toggles. Esc pauses.</li>
+      <li>Console: <code>__game.sys('terrain').getHeightAt(x, z)</code>, <code>__game.debug.teleport(x, z)</code></li>
+    </ul>
+    <div class="tt-row">
+      <button class="sd-button" type="button" id="mode">Switch to walk</button>
+      <select id="places" aria-label="Teleport to a place"></select>
+    </div>
+    <div class="tt-row">
+      <label><input type="checkbox" id="wire"> Wireframe</label>
+      <label><input type="checkbox" id="lods"> LOD colours</label>
+      <label><input type="checkbox" id="horizon" checked> Horizon</label>
+    </div>
+    <details>
+      <summary>Noise sliders (regenerates the world, about 2 s)</summary>
+      <div id="sliders"></div>
+      <div class="tt-row"><button class="sd-button" type="button" id="regen">Regenerate</button><button class="sd-button" type="button" id="reset">Reset</button></div>
+    </details>
+    <div class="tt-row"><button class="sd-button" type="button" id="hide">Hide this card</button></div>
+  </aside>
+  <aside class="sd-panel tt-map">
+    <canvas id="minimap" width="512" height="512" aria-label="Minimap: click to teleport"></canvas>
+    <pre class="tt-stats" id="stats">loading…</pre>
+  </aside>
+  <div class="tt-wait" id="wait">Shaping Ashwater County…</div>
+  <script type="module">
+    import * as THREE from 'three';
+    import { Game } from '../src/core/Game.js';
+    import Player from '../src/characters/Player.js';
+    import Terrain, { TUNING as TERRAIN } from '../src/world/Terrain.js';
+    import { TUNING as HEIGHT } from '../src/world/terrain/HeightField.js';
+    import { WORLD } from '../src/data/world.js';
+    import { NONE } from '../src/world/terrain/Grid.js';
+
+    const $ = (id) => document.getElementById(id);
+    const game = new Game({ canvas: $('game-canvas'), uiRoot: $('ui-root'), touchRoot: $('touch-root'), debug: true });
+    await game.initCore();
+    const terrain = new Terrain(game);
+    game.register('terrain', terrain, 10);
+    game.register('player', new Player(game), 25);
+    await game.initModules([{ id: 'terrain' }, { id: 'sky' }, { id: 'vfx' }]);
+    game.start();
+    game._dirty = true;
+    const start = WORLD.locations.copperbell;
+    game.player.teleport(start.x + 20, start.z + 20);
+    game.setState('playing');
+    $('wait').remove();
+
+    // ---------- fly camera (test page only: wraps the camera rig)
+    const rig = game.cameraRig, follow = rig.lateUpdate.bind(rig), cam = game.camera;
+    const fly = { on: true, yaw: -0.6, pitch: -0.25, pos: new THREE.Vector3(start.x - 60, 90, start.z + 120) };
+    const fwd = new THREE.Vector3(), right = new THREE.Vector3();
+    rig.lateUpdate = (dt, rawDt) => {
+      if (!fly.on || game.state !== 'playing') return follow(dt, rawDt);
+      const inp = game.input;
+      if (!game.ui.isScreenOpen()) { fly.yaw -= inp.look.x; fly.pitch = Math.max(-1.5, Math.min(1.5, fly.pitch - inp.look.y)); }
+      const speed = (inp.isDown('sprint') ? 160 : 35) * rawDt, cp = Math.cos(fly.pitch);
+      fwd.set(-Math.sin(fly.yaw) * cp, Math.sin(fly.pitch), -Math.cos(fly.yaw) * cp); right.set(Math.cos(fly.yaw), 0, -Math.sin(fly.yaw));
+      fly.pos.addScaledVector(fwd, inp.move.y * speed).addScaledVector(right, inp.move.x * speed);
+      if (inp.isDown('jump')) fly.pos.y += speed; if (inp.isDown('crouch')) fly.pos.y -= speed;
+      fly.pos.x = Math.max(-1150, Math.min(1150, fly.pos.x)); fly.pos.z = Math.max(-1150, Math.min(1150, fly.pos.z));
+      fly.pos.y = Math.max(fly.pos.y, terrain.getHeightAt(fly.pos.x, fly.pos.z) + 1.2);
+      cam.position.copy(fly.pos); cam.rotation.set(fly.pitch, fly.yaw, 0, 'YXZ');
+    };
+    const setMode = (flying) => {
+      fly.on = flying; game.player.setControl(!flying);
+      $('mode').textContent = flying ? 'Switch to walk' : 'Switch to fly';
+      if (!flying) { game.player.teleport(fly.pos.x, fly.pos.z); rig.yaw = fly.yaw; rig.snap(); }
+      else { fly.pos.copy(game.player.position).add({ x: 0, y: 3, z: 0 }); fly.yaw = rig.yaw; }
+    };
+    setMode(true);
+    $('mode').addEventListener('click', () => setMode(!fly.on));
+    const teleport = (x, z) => {
+      game.player.teleport(x, z);
+      if (fly.on) fly.pos.set(x, terrain.getHeightAt(x, z) + 40, z + 60), fly.pitch = -0.45, fly.yaw = 0;
+    };
+
+    // ---------- places
+    const places = $('places');
+    places.append(new Option('Teleport to…', ''));
+    for (const [id, l] of Object.entries(WORLD.locations)) places.append(new Option(l.name, id));
+    places.append(new Option('Waterfall', 'waterfall'), new Option('Ranch bridge', 'bridge'), new Option('Saltmesa ford', 'ford'));
+    places.addEventListener('change', () => {
+      const v = places.value; places.value = '';
+      if (v === 'waterfall') return teleport(terrain.waterfall.x + 40, terrain.waterfall.z + 30);
+      if (v === 'bridge') return teleport(terrain.bridges[0].x + 12, terrain.bridges[0].z + 12);
+      if (v === 'ford') return teleport(terrain.fords[0].x + 15, terrain.fords[0].z + 15);
+      const l = WORLD.locations[v]; if (l) teleport(l.x, l.z);
+    });
+
+    // ---------- toggles
+    $('wire').addEventListener('change', (e) => { TERRAIN.wireframe = e.target.checked; });
+    $('lods').addEventListener('change', (e) => { TERRAIN.lodColors = e.target.checked; });
+    $('horizon').addEventListener('change', (e) => { TERRAIN.showHorizon = e.target.checked; });
+    $('hide').addEventListener('click', () => { $('help').hidden = true; });
+
+    // ---------- noise sliders
+    const SL = { valleyAmp: [0, 30, 0.5], hillsAmp: [0, 100, 1], mountainAmp: [60, 320, 5], mountainScale: [150, 900, 10], mesaHeight: [0, 100, 1], canyonWidth: [0.03, 0.25, 0.005], edgeWarp: [0, 200, 5] };
+    const overrides = {};
+    for (const [key, [min, max, step]] of Object.entries(SL)) {
+      const row = document.createElement('label'); row.className = 'tt-slider';
+      const input = Object.assign(document.createElement('input'), { type: 'range', min, max, step, value: HEIGHT[key] });
+      const out = document.createElement('span'); out.textContent = HEIGHT[key];
+      input.addEventListener('input', () => { overrides[key] = Number(input.value); out.textContent = input.value; });
+      row.append(Object.assign(document.createElement('span'), { textContent: key }), input, out);
+      $('sliders').append(row);
+    }
+    const regen = async (o) => {
+      const wait = Object.assign(document.createElement('div'), { className: 'tt-wait', textContent: 'Regenerating…' });
+      document.body.append(wait);
+      try { await terrain.regenerate(o); drawMap(); } finally { wait.remove(); }
+    };
+    $('regen').addEventListener('click', () => regen({ ...overrides }));
+    $('reset').addEventListener('click', () => { for (const k of Object.keys(overrides)) delete overrides[k]; $('sliders').querySelectorAll('input').forEach((i, n) => { const k = Object.keys(SL)[n]; i.value = HEIGHT[k]; i.nextSibling.textContent = HEIGHT[k]; }); regen({}); });
+
+    // ---------- minimap: biomes, hillshade, water, roads, places
+    const map = $('minimap'), mctx = map.getContext('2d'), base = document.createElement('canvas');
+    base.width = base.height = 512;
+    const BIOME_RGB = [[184, 162, 90], [128, 140, 72], [70, 96, 70], [238, 241, 244], [201, 130, 74]];
+    function drawMap() {
+      const d = terrain.data, n = d.n, bctx = base.getContext('2d'), img = bctx.createImageData(512, 512);
+      for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) {
+        const i = x * 2, j = y * 2, k = j * n + i, h = d.heights[k];
+        const dx = d.heights[j * n + Math.min(n - 1, i + 2)] - h, dz = d.heights[Math.min(n - 1, j + 2) * n + i] - h;
+        const shade = Math.max(0.45, Math.min(1.3, 0.85 - (dx + dz) * 0.08));
+        let c = BIOME_RGB[d.biome[k]];
+        if (d.splat1[k * 4] > 140) c = d.tint[k] > 128 ? [164, 80, 47] : [124, 127, 134];
+        if (d.waterY[k] !== NONE) c = [62, 110, 140];
+        const o = (y * 512 + x) * 4;
+        img.data[o] = c[0] * shade; img.data[o + 1] = c[1] * shade; img.data[o + 2] = c[2] * shade; img.data[o + 3] = 255;
+      }
+      bctx.putImageData(img, 0, 0);
+      bctx.lineCap = 'round';
+      for (const r of d.roads) {
+        bctx.strokeStyle = r.trail ? 'rgba(80,55,30,0.8)' : 'rgba(60,38,20,0.95)'; bctx.lineWidth = r.trail ? 1.5 : 2.5;
+        bctx.setLineDash(r.trail ? [4, 3] : []); bctx.beginPath();
+        for (let i = 0; i < r.points.length; i += 3) { const px = (r.points[i] + 1024) / 4, pz = (r.points[i + 2] + 1024) / 4; i ? bctx.lineTo(px, pz) : bctx.moveTo(px, pz); }
+        bctx.stroke();
+      }
+      bctx.setLineDash([]); bctx.font = '12px Georgia, serif';
+      for (const l of Object.values(WORLD.locations)) {
+        const px = (l.x + 1024) / 4, pz = (l.z + 1024) / 4;
+        bctx.fillStyle = '#2b1d12'; bctx.beginPath(); bctx.arc(px, pz, 4, 0, Math.PI * 2); bctx.fill();
+        bctx.fillStyle = '#fff6e0'; bctx.fillText(l.name, Math.min(px + 6, 400), pz - 4);
+      }
+    }
+    drawMap();
+    const pick = (e) => {
+      const r = map.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * 2048 - 1024, z = ((e.clientY - r.top) / r.height) * 2048 - 1024;
+      teleport(Math.max(-990, Math.min(990, x)), Math.max(-990, Math.min(990, z)));
+    };
+    map.addEventListener('pointerdown', (e) => { e.stopPropagation(); pick(e); });
+
+    // ---------- live readout
+    let acc = 0, worst = 0;
+    const loop = () => {
+      requestAnimationFrame(loop);
+      const s = terrain.chunks.stats; worst = Math.max(worst * 0.995, s.updateMs);
+      if ((acc = (acc + 1) % 10)) return;
+      const p = fly.on ? fly.pos : game.player.position, x = p.x, z = p.z;
+      mctx.drawImage(base, 0, 0);
+      mctx.fillStyle = '#e8402a'; mctx.strokeStyle = '#2b1d12'; mctx.lineWidth = 2;
+      const yaw = fly.on ? fly.yaw : rig.yaw, mx = (x + 1024) / 4, mz = (z + 1024) / 4;
+      mctx.beginPath(); mctx.moveTo(mx - Math.sin(yaw) * 12, mz - Math.cos(yaw) * 12); mctx.lineTo(mx + Math.cos(yaw) * 5, mz - Math.sin(yaw) * 5); mctx.lineTo(mx - Math.cos(yaw) * 5, mz + Math.sin(yaw) * 5); mctx.closePath(); mctx.fill(); mctx.stroke();
+      const road = terrain.getRoadInfo(x, z), info = game.renderer.info.render;
+      $('stats').textContent = [
+        `${fly.on ? 'fly' : 'walk'}  x ${x.toFixed(0)}  z ${z.toFixed(0)}  ground ${terrain.getHeightAt(x, z).toFixed(1)} m`,
+        `${terrain.getRegionAt(x, z)} · ${terrain.getBiomeAt(x, z)} · ${terrain.getSurfaceAt(x, z)}${terrain.isWater(x, z) ? ` · water ${terrain.getWaterDepth(x, z).toFixed(1)} m` : ''}`,
+        `road ${road.onRoad ? 'on' : road.distance.toFixed(0) + ' m'}${road.bridge ? ' (bridge)' : ''}${road.trail ? ' (trail)' : ''}`,
+        `chunks L0 ${s.visible[0]}  L1 ${s.visible[1]}  L2 ${s.visible[2]}  blocks ${s.visible[3]}  queue ${s.queued}`,
+        `terrain ${s.updateMs.toFixed(2)} ms (peak ${worst.toFixed(1)})  built ${s.built}`,
+        `${game.fps.toFixed(0)} fps · ${info.calls} calls · ${(info.triangles / 1000).toFixed(0)}k tris · ${terrain.stats.source} ${Math.round(terrain.stats.loadMs)} ms`,
+      ].join('\n');
+    };
+    loop();
+    window.__fly = fly;
+    game.ui.notify('Terrain ready. Nothing here is saved.');
+  </script>
+</body>
+</html>

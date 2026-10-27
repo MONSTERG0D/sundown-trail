@@ -54,3 +54,42 @@ One entry per part, newest last. Paste this file into every build chat with GAME
 - Part 16: replace the `Storage` backend with Capacitor Preferences, and vendor Three.js into /lib.
 
 **Fix (Part 0 browser test, 27 Oct 2026):** CameraRig could clip into crates, walls and posts (about 1.4% of close-quarters poses): a 0.4 m minimum boom length pushed the camera through blocking geometry, the boom ray could start inside a collider when the shoulder offset overlapped it, and pull-in was smoothed instead of instant. The boom is now a five-ray probe, the shoulder offset and the lagged pivot are swept against colliders, and pull-in is instant while push-out still eases. Tunables: added `probeRadius` and `shoulderOut`; removed the unused `zoomIn`. No public API changed.
+
+## Part 1: Terrain and world layout (28 Oct 2026)
+
+**Built:** the whole 2048 m world from `data/world.js` and WORLD_SEED. A pure generator (runs in a module worker, falls back to main-thread slices) builds a 1025 × 1025 grid at 2 m: the natural land on a 4 m lattice (Greywind Range with ridged peaks to ~258 m, a river valley through it, a granite step for the waterfall and a 182 m snowy pass at the lumber camp; rolling Ashwater Valley; Blackstone Hills; Saltmesa's terraced mesas, canyon maze round the hideout and a flat salt pan), then carves the river (meanders pinned at the waterfall, bridge and ford; water level never above the land; ~2 m in the valley), Mirror Lake, flat pads at every location and the roads (smoothed, grade-limited profiles, cut-and-fill shoulders, a bridge deck and a ford). Biome, footstep-surface and splat maps come from the finished heights. The result is cached in IndexedDB. Rendering: 128 m chunks with 2/4/8 m LODs plus 512 m far blocks at 16 m, skirts against cracks, nearest-first streaming within a 4 ms budget; one splat material (8 canvas-painted layers in a texture array in the Bible palettes, biplanar rock tinted granite/sandstone/mesa red, pine-floor tint in the highlands, two-scale anti-tiling, macro variation, detail normal near the camera); a low-detail horizon ring; invisible walls at ±1000 m. The placeholder capsule now walks the real world, with a 48° slope limit.
+
+**Files:** new: src/world/Terrain.js; src/world/terrain/: Generator, HeightField, Carving, Maps, Grid, Splines, TerrainData, Chunks, Splat, Horizon, Cache, worker; tests/test-terrain.html. Changed: core/Physics.js (slope limit), core/Fallbacks.js (lighter fog once terrain exists), core/Events.js (loading:progress), core/Save.js (save location uses region names), core/UI.js (title footnote), main.js (loading bar follows loading:progress), tests/node/run-tests.mjs (8 new tests), README.md.
+
+**Public API (terrain, beyond the Bible):**
+- `getNormalAt(x, z, out?)`, `getWaterLevelAt(x, z)` → number or null, `getRoadInfo()` → `{ onRoad, distance, trail, bridge }`, `raycast()` → `{ point, normal, distance, surface }` or null.
+- Data for later parts: `terrain.river` `{ xs, zs, s, level, halfWidth, depth, length, knots, ford, waterfall }` (centreline every ~4 m), `terrain.lake` `{ x, z, radius, level }`, `terrain.waterfall` `{ x, z, top, bottom }`, `terrain.pads` `[{ id, x, z, y, flatRadius, radius }]`, `terrain.roads` `[{ id, from, to, trail, halfWidth, length, points }]` (Float32Array x, y, z every 2 m), `terrain.bridges` `[{ roadId, x, z, y, dirX, dirZ, length, waterLevel }]`, `terrain.fords` `[{ roadId, x, z, y }]`.
+- Raw grids in `terrain.data` (1025², 2 m, index j·1025+i from (−1024, −1024)): heights, waterY (−10000 = none), riverDist, roadDist, roadKind (1 road, 2 trail, 3 bridge), biome and surface codes (BIOMES / SURFACES in terrain/Maps.js), splat0/splat1/tint.
+- `terrain.ready`, `terrain.regenerate(heightFieldOverrides)` (test pages), `terrain.chunks.stats`.
+- Physics: `TUNING.maxSlope` (48°) and `moveCapsule(..., { maxSlope })`.
+
+**Events:** added `loading:progress {progress, label}`. Terrain emits it during generation and listens to `game:start` (prebuilds chunks around the player).
+
+**Decisions:**
+- getHeightAt interpolates the same triangle split as the LOD0 mesh; measured 0.000 m difference over 900 browser samples.
+- River: waterfall at (150, −642), top 65 m, bottom 35 m. Ranch-road bridge at (−15, −30), deck y 4.1, 1.8 m above the water. Saltmesa ford at (−72, 330), depth ≤ 0.35 m. Mirror Lake level 25.6 m. Copperbell pad 6.6 m; lumber camp pad 182 m (snow biome).
+- Roads lock to pad heights; grade limit 16% (trails 28%), spread evenly between pads; shoulders widen with cut/fill depth (slope 1:1.6); roads never tilt a location pad.
+- Splat `tint`: 0 highland (granite rock, pine-floor grass), 0.5 valley and hills (sandstone), 1 desert (mesa red).
+- Cache key = GENERATOR_VERSION (2) + hash of every generation TUNING + WORLD. Bump GENERATOR_VERSION when generation code changes; `?nocache` regenerates.
+- The fallback sky's fog thins to 0.0011 once terrain exists (Part 2 replaces it).
+
+**Tunables:** HeightField (regions, noise, mountain shape, pass, waterfall, river valley), Carving (river widths/depths/banks, lake, pads, road widths/grades/smoothing), Maps (snow line, rock steepness), Splat (tile scales, detail, macro, highland tint), Chunks (LOD distances, budget, cache), Terrain (worker, cache, wireframe, LOD colours, horizon). The debug panel shows Terrain and Terrain chunks.
+
+**Tests:** `npm test` passes 18 (8 new: slope limit, splines and grade limiting, determinism and height range, regions, river, pads and roads, terrain queries). `npm run check`: 51 files pass. Browser (desktop Chrome pane): cold first launch to the title in 1.3–1.6 s (worker 1.1–1.25 s), cached about 0.6 s; terrain costs 0.06 ms per frame at rest and ~1 ms (max 4.8) while streaming at 180 m/s; main game 49–69 draw calls and 115–130k triangles at a locked 30 fps (High); no cracks with LOD colours on; no console errors beyond the 33 expected "not built yet" 404s.
+
+**Known issues:**
+- The Greywind road averages ~20% grade (40% max near the switchbacks): it climbs 175 m in 890 m. If horses struggle in Part 5, add switchback points to greywindRoad in world.js.
+- River and lake have no water surface yet; the channel shows as a bed until Part 3.
+- Not yet measured on a phone: first-launch generation (estimated 4–8 s, then cached) and Medium fps. Two-scale sampling and the detail normal can be dropped on Low/Medium if phones need it.
+- Two ~51 ms tasks at load (module start-up, final mesh and shader setup), on the loading screen only.
+- Texture tiling is reduced but still visible on big flat areas from high up.
+
+**Hooks left for later parts:**
+- Part 2: Sky replaces the fallback fog and lights; Weather can bias by `getRegionAt`/`getBiomeAt`; snow above 180 m matches the splat snow line.
+- Part 3: Water renders from `data.waterY`, `terrain.river`, `terrain.lake`, `terrain.waterfall`. Props use `terrain.roads`, `terrain.bridges` (deck height and direction), `terrain.fords`, `terrain.pads`. Vegetation keeps clear of roadDist, riverDist, water and pads.
+- Part 9: towns place buildings inside `terrain.pads` flat radii.

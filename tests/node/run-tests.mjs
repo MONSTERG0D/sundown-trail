@@ -180,6 +180,18 @@ await test('data: honor tiers, item catalog, pelts, ranch total', () => {
 });
 
 console.log('terrain (Part 1)');
+await test('physics: slopes steeper than maxSlope cannot be climbed', () => {
+  const g = fakeGame(), ph = new Physics(g); g.physics = ph;
+  // A 60° ramp rising toward +x; the slope limit is 48°.
+  const k = Math.tan(Math.PI / 3);
+  g.systems.set('terrain', { getHeightAt: (x) => Math.max(0, x) * k, getNormalAt: (x, z, out) => (x > 0 ? out.set(-k, 1, 0).normalize() : out.set(0, 1, 0)), getSurfaceAt: () => 'rock' });
+  const p = new Vector3(0.5, 0.5 * k, 0), v = new Vector3(4, 0, 0);
+  for (let i = 0; i < 30; i++) { v.x = 4; ph.moveCapsule(p, v, 0.35, 1.8, 1 / 30, { wasGrounded: true }); }
+  assert.ok(p.x < 0.6, `blocked on the cliff, x=${p.x}`);
+  const q = new Vector3(0.5, 0.5 * k, 0), w = new Vector3(-4, 0, 0);
+  ph.moveCapsule(q, w, 0.35, 1.8, 1 / 30, { wasGrounded: true });
+  assert.ok(q.x < 0.5, 'walking downhill still works');
+});
 await test('splines pass through control points and space samples evenly', () => {
   const sp = sampleCatmullRom([[0, 0], [100, 0], [100, 100], [0, 100]], 2);
   near(sp.xs[0], 0); near(sp.zs[sp.zs.length - 1], 100, 1e-6);

@@ -10,15 +10,16 @@ import { WORLD, WORLD_SEED } from '../../data/world.js';
 export const TUNING = {
   edgeWarp: 70, edgeWarpScale: 520,
   valleyBase: 10, valleyAmp: 10, valleyScale: 560, valleyDetail: 2.5, valleyDetailScale: 85, valleyFloor: 5,
-  mountainStartZ: -250, mountainFullZ: -590, mountainBase: 55, mountainAmp: 205, mountainShape: 1.6, mountainScale: 430, mountainNorthBoost: 15,
+  mountainStartZ: -250, mountainFullZ: -590, mountainBase: 50, mountainAmp: 215, mountainShape: 1.5, mountainScale: 620, mountainOctaves: 4, mountainRound: 0.3, mountainNorthBoost: 15,
   hillsStartX: 220, hillsFullX: 520, hillsBase: 10, hillsAmp: 46, hillsScale: 300,
   desertStartX: -190, desertFullX: -330, desertStartZ: 300, desertFullZ: 440, desertBase: 7,
   mesaScale: 260, mesaThreshold: 0.05, mesaHeight: 58, mesaStep: 11,
   canyonRadius: 280, canyonFade: 150, canyonTop: 44, canyonFloor: 9, canyonScale: 120, canyonWidth: 0.11,
   saltPanX: -470, saltPanZ: 905, saltPanRadius: 150, saltPanFade: 130, saltPanHeight: 0.9,
   lakeFoothill: 0.78, ranchHill: 9, oakRise: 4,
-  passHeight: 186, passInner: 70, passOuter: 300, passRiverClear: 40, passRiverFade: 170,
+  passHeight: 190, passInner: 70, passOuter: 300, passRiverClear: 40, passRiverFade: 170,
   waterfallLift: 25, waterfallRadius: 60, waterfallFade: 110, peakKnee: 238, peakRoom: 26,
+  riverValleySource: 105, riverValleyAboveFall: 74, riverValleyBelowFall: 44, riverValleyExit: 16, riverValleyInner: 30, riverValleyOuter: 230,
 };
 
 export const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -87,14 +88,24 @@ export function createHeightField(seed = WORLD_SEED, tuning = {}) {
       h = v;
     }
     if (M > 0) {
-      const r = ridged2(n, x / T.mountainScale + 40.2, z / T.mountainScale - 13.7, 5);
+      const r = ridged2(n, x / T.mountainScale + 40.2, z / T.mountainScale - 13.7, T.mountainOctaves);
+      const round = 0.5 + 0.5 * fbm2(n, x / (T.mountainScale * 0.6) - 8.3, z / (T.mountainScale * 0.6) + 2.9, 3);
       const north = sstep(-600, -980, z);
-      let m = T.mountainBase + T.mountainAmp * (1 - (1 - r) ** T.mountainShape) + T.mountainNorthBoost * north;
+      const shape = (1 - T.mountainRound) * (1 - (1 - r) ** T.mountainShape) + T.mountainRound * round; // ridged crests softened by rounded fbm
+      let m = T.mountainBase + T.mountainAmp * shape + T.mountainNorthBoost * north;
       // The lumber camp's pass sits just above the snow line; the river corridor keeps its own valley.
       const dc = Math.hypot(x - camp.x, z - camp.z);
       if (dc < T.passOuter) {
         const w = (1 - sstep(T.passInner, T.passOuter, dc)) * sstep(T.passRiverClear, T.passRiverFade, riverLineDistance(x, z));
         if (w > 0) m = lerp(m, Math.max(m, T.passHeight + 6 * fbm2(n, x / 90, z / 90, 2)), w);
+      }
+      // The river's own valley through the range: a floor that descends to the waterfall, drops, then runs out.
+      const dr = riverLineDistance(x, z);
+      if (dr < T.riverValleyOuter) {
+        const upper = lerp(T.riverValleySource, T.riverValleyAboveFall, sstep(-1000, fall.z, z));
+        const lower = lerp(T.riverValleyBelowFall, T.riverValleyExit, sstep(fall.z, -380, z));
+        const floor = lerp(upper, lower, sstep(fall.z - 10, fall.z + 8, z)) + 6 * fbm2(n, x / 120, z / 120, 2);
+        m = lerp(floor, m, sstep(T.riverValleyInner, T.riverValleyOuter, dr));
       }
       // A granite step for the waterfall: the land just north of it is lifted.
       const df = Math.hypot(x - fall.x, z - fall.z);
