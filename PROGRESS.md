@@ -52,3 +52,5 @@ One entry per part, newest last. Paste this file into every build chat with GAME
 - Part 11: register sounds with `audio.register`. The UI already plays `notify`, `ui_click`, `ui_open`, `ui_close`, `honor_up` and `honor_down`.
 - Part 14: upgrade `core/UI.js` without renaming methods; the touch layout editor can reuse the slot classes.
 - Part 16: replace the `Storage` backend with Capacitor Preferences, and vendor Three.js into /lib.
+
+**Fix (Part 0 browser test, 27 Oct 2026):** CameraRig could clip into crates, walls and posts (about 1.4% of close-quarters poses): a 0.4 m minimum boom length pushed the camera through blocking geometry, the boom ray could start inside a collider when the shoulder offset overlapped it, and pull-in was smoothed instead of instant. The boom is now a five-ray probe, the shoulder offset and the lagged pivot are swept against colliders, and pull-in is instant while push-out still eases. Tunables: added `probeRadius` and `shoulderOut`; removed the unused `zoomIn`. No public API changed.
