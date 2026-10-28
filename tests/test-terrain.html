@@ -47,6 +47,7 @@
       <label><input type="checkbox" id="wire"> Wireframe</label>
       <label><input type="checkbox" id="lods"> LOD colours</label>
       <label><input type="checkbox" id="horizon" checked> Horizon</label>
+      <label><input type="checkbox" id="baked" checked> Blender textures</label>
     </div>
     <details>
       <summary>Noise sliders (regenerates the world, about 2 s)</summary>
@@ -129,6 +130,8 @@
     $('wire').addEventListener('change', (e) => { TERRAIN.wireframe = e.target.checked; });
     $('lods').addEventListener('change', (e) => { TERRAIN.lodColors = e.target.checked; });
     $('horizon').addEventListener('change', (e) => { TERRAIN.showHorizon = e.target.checked; });
+    $('baked').checked = TERRAIN.bakedTextures;
+    $('baked').addEventListener('change', (e) => { TERRAIN.bakedTextures = e.target.checked; });
     $('hide').addEventListener('click', () => { $('help').hidden = true; });
 
     // ---------- noise sliders
@@ -207,6 +210,7 @@
         `chunks L0 ${s.visible[0]}  L1 ${s.visible[1]}  L2 ${s.visible[2]}  blocks ${s.visible[3]}  queue ${s.queued}`,
         `terrain ${s.updateMs.toFixed(2)} ms (peak ${worst.toFixed(1)})  built ${s.built}`,
         `${game.fps.toFixed(0)} fps · ${info.calls} calls · ${(info.triangles / 1000).toFixed(0)}k tris · ${terrain.stats.source} ${Math.round(terrain.stats.loadMs)} ms`,
+        `textures: ${terrain.textures?.baked ? `Blender ${terrain.textures.size} px` : 'painted'}`,
       ].join('\n');
     };
     loop();

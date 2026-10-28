@@ -43,7 +43,7 @@ You are the lead developer, technical artist, animator, sound designer and compo
 
 Rules for this session:
 1. Follow GAME_BIBLE.md exactly: folder structure, System interface, module ids, public API names, event names, units and coding rules. If you need something it doesn't define, choose the simplest option that fits and record it in your PROGRESS entry.
-2. Create every asset in code: mid-poly geometry, canvas-drawn textures and normal maps, procedural animation, particle effects, Web Audio sound and music. No external asset files and no libraries except the pinned Three.js.
+2. Create every asset procedurally: in code (mid-poly geometry, canvas-drawn textures and normal maps, procedural animation, particle effects, Web Audio sound and music) or, per GAME_BIBLE §10 Assets, with a Blender script in tools/blender/ that bakes it into assets/ and has a code fallback. No libraries except the pinned Three.js.
 3. Deliver complete files only. Never write "// ...rest unchanged". If you change an existing file, deliver its entire new version.
 4. Other parts may not exist yet. Reach other systems only through game.sys('id'), which returns a fallback when a module is missing, so the game always runs.
 5. Game feel matters as much as correctness. Tune numbers for fun and put every tunable in a TUNING object at the top of its file so the debug panel can expose it.

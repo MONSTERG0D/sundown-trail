@@ -39,6 +39,17 @@ All keys can be rebound in Settings.
 
 Put `GAME_BIBLE.md` in this folder: download the GAME_BIBLE.md tab of the build-kit doc as Markdown. Then follow the build kit: one part per chat, extract each part's zip over this folder, test, append the PROGRESS entry and commit.
 
+## Re-baking the Blender textures
+
+The realistic ground textures in `assets/terrain/` come from `tools/blender/terrain_materials.py`. To change one, edit its recipe, then in Blender's Python console (or through Claude with the Blender MCP) run:
+
+```python
+ns = {}; exec(open(r"E:/sundown-trail/tools/blender/terrain_materials.py").read(), ns)
+ns["bake_layer"]("dirt")   # or ns["bake_all"](); then ns["cleanup"]()
+```
+
+Each layer takes 5–30 s on the CPU. Then press Ctrl+F5 in the browser. Without `assets/`, the game falls back to textures painted in code; the terrain test page has a "Blender textures" switch to compare.
+
 ## Developer checks
 
 Needs Node 20.6 or newer.
@@ -55,6 +66,8 @@ src/core/                 engine: Game, input, camera, physics, UI, audio, saves
 src/data/                 world layout, items, weapons, economy, honor (from GAME_BIBLE.md)
 src/world/Terrain.js      terrain system: generation in a worker, cache, chunked LOD rendering, terrain API
 src/world/terrain/        height field, river/lake/pad/road carving, biome and splat maps, chunks, splat shader, horizon
+assets/terrain/           ground textures baked in Blender (colour + normal/roughness WebP); optional
+tools/blender/            Blender scripts that make everything in assets/
 src/characters/Player.js  placeholder player; Part 4 replaces it
 tests/                    test pages per part, plus Node unit tests in tests/node
 ```

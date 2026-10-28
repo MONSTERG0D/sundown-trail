@@ -17,7 +17,7 @@ import { GENERATOR_VERSION, hashKey, loadCached, saveCached } from './terrain/Ca
  * Generation runs in a module worker and is cached in IndexedDB; rendering streams 128 m chunks with LODs.
  */
 export const TUNING = {
-  useWorker: true, useCache: true, wireframe: false, lodColors: false, showHorizon: true,
+  useWorker: true, useCache: true, bakedTextures: true, wireframe: false, lodColors: false, showHorizon: true,
   wallHeight: 600, wallThickness: 4,
 };
 
@@ -26,14 +26,15 @@ export default class Terrain extends System {
     super(game);
     this.ready = false; this.data = null; this.td = null; this.walls = [];
     this.stats = { source: 'none', loadMs: 0 };
-    this._applied = { wireframe: false, lodColors: false, showHorizon: true };
+    this._applied = { wireframe: false, lodColors: false, showHorizon: true, bakedTextures: TUNING.bakedTextures };
+    this._texSets = {};
   }
 
   async init() {
     const g = this.game, t0 = performance.now();
     const params = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
     const useCache = TUNING.useCache && !params.has('nocache');
-    const texturesPromise = createTerrainTextures(g.renderer); // paints in small slices while the worker generates
+    const texturesPromise = this._textures(TUNING.bakedTextures); // loads or paints in small slices while the worker generates
     const data = await this._obtain({}, useCache);
     this.textures = await texturesPromise;
     this._setData(data);
@@ -113,6 +114,19 @@ export default class Terrain extends System {
   }
 
   // ---------------------------------------------------------------- rendering
+  /** Blender-baked textures from assets/terrain (falls back to painted ones), or the painted set. Cached per mode. */
+  _textures(baked) {
+    const k = baked ? 'baked' : 'painted';
+    if (!this._texSets[k]) this._texSets[k] = createTerrainTextures(this.game.renderer, { baked, quality: this.game.quality?.name });
+    return this._texSets[k];
+  }
+
+  _rebuildMaterials() {
+    const old = new Set(this.materials);
+    this.materials = this._makeMaterials(); this.chunks.setMaterials(this.materials);
+    for (const m of old) m.dispose();
+  }
+
   _makeMaterials() {
     const make = (tint) => { const m = createTerrainMaterial(this.textures, { lodTint: tint }); m.wireframe = TUNING.wireframe; return m; };
     if (!TUNING.lodColors) { const m = make(null); return [m, m, m, m]; }
@@ -135,10 +149,12 @@ export default class Terrain extends System {
   _applyDebugToggles() {
     const a = this._applied;
     if (a.wireframe !== TUNING.wireframe || a.lodColors !== TUNING.lodColors) {
-      const old = new Set(this.materials);
-      this.materials = this._makeMaterials(); this.chunks.setMaterials(this.materials);
-      for (const m of old) m.dispose();
+      this._rebuildMaterials();
       a.wireframe = TUNING.wireframe; a.lodColors = TUNING.lodColors;
+    }
+    if (a.bakedTextures !== TUNING.bakedTextures) {
+      a.bakedTextures = TUNING.bakedTextures;
+      this._textures(TUNING.bakedTextures).then((t) => { this.textures = t; this._rebuildMaterials(); });
     }
     if (a.showHorizon !== TUNING.showHorizon) { this.horizon.visible = TUNING.showHorizon; a.showHorizon = TUNING.showHorizon; }
   }
@@ -166,7 +182,7 @@ export default class Terrain extends System {
   dispose() {
     this.chunks?.dispose();
     for (const m of new Set(this.materials || [])) m.dispose();
-    this.textures?.array.dispose(); this.textures?.detail.dispose();
+    for (const p of Object.values(this._texSets)) p.then((t) => { t.array.dispose(); t.nrm.dispose(); t.detail.dispose(); });
     if (this.horizon) { this.horizon.removeFromParent(); this.horizon.geometry.dispose(); this.horizon.material.dispose(); }
     for (const w of this.walls) this.game.physics.removeCollider(w);
     this.walls.length = 0;

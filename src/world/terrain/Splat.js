@@ -2,16 +2,24 @@ import * as THREE from 'three';
 import { RNG } from '../../core/utils/rng.js';
 
 /**
- * Terrain look (GAME_BIBLE §7): eight ground layers painted on canvas in the Bible palettes, packed in one
- * texture array, blended per vertex by the splat weights. Rock is biplanar so cliffs don't stretch and is
- * tinted from granite grey to mesa red in Saltmesa. A tiling detail normal map adds grain near the camera.
+ * Terrain look (GAME_BIBLE §7). Ground layers live in two texture arrays: colour (sRGB) and "nrm"
+ * (normal X/Y + roughness, linear). They come either from realistic textures baked in Blender
+ * (assets/terrain/, made by tools/blender/terrain_materials.py) or, if those are missing or switched off,
+ * from layers painted on canvas in the Bible palettes. Splat weights blend them per vertex; rock is
+ * biplanar (granite in the highlands, sandstone in the valley, red rock in Saltmesa) so cliffs don't stretch.
  */
 export const TUNING = {
   textureSize: 256, detailFade: 70, detailStrength: 0.35, macroScale: 140, macroAmount: 0.5, highlandGreen: 0.75,
-  // metres per texture repeat, per layer: grass, dryGrass, dirt, road, rock, sand, snow, salt
-  scales: [5, 5.5, 4, 4.5, 11, 6, 6, 9],
+  bakedSize: { low: 512, medium: 512, high: 1024 }, bakedNormal: 0.9, bakedDetail: 0.1, bakedHighlandGreen: 0.3,
+  antiTile: 0.4, bakedAntiTile: 0.22, anisotropy: { low: 2, medium: 4, high: 8 },
+  // metres per texture repeat, per layer: grass, dryGrass, dirt, road, granite, sand, snow, salt, (macro), sandstone, red rock
+  scales: [5, 5.5, 4, 4.5, 11, 6, 6, 9, 140, 11, 11],
 };
-export const LAYER_COUNT = 9; // 8 ground layers + 1 macro-variation layer
+/** Array layer order. Index 8 is the painted macro-variation layer (no baked file). */
+export const LAYERS_ORDER = ['grass', 'dryGrass', 'dirt', 'road', 'granite', 'sand', 'snow', 'salt', 'macro', 'sandstone', 'redrock'];
+export const LAYER_COUNT = LAYERS_ORDER.length;
+const PAINTED_ROUGHNESS = [0.93, 0.92, 0.93, 0.9, 0.82, 0.95, 0.62, 0.85, 0.9, 0.86, 0.86];
+const BAKED_DIR = new URL('../../../assets/terrain/', import.meta.url);
 
 const PALETTE = {
   grass: '#8c8a46', grassDark: '#5f6634', grassLight: '#a7a65c',
@@ -127,42 +135,99 @@ function paintDetailNormal(size) {
   return tex;
 }
 
+/** sRGB byte → linear float, and back (for tinting painted rock into sandstone and red rock). */
+const toLin = (b) => { const c = b / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+const toByte = (l) => { const c = l <= 0.0031308 ? l * 12.92 : 1.055 * l ** (1 / 2.4) - 0.055; return Math.max(0, Math.min(255, Math.round(c * 255))); };
+function tinted(px, from, to) {
+  const a = new THREE.Color(from), b = new THREE.Color(to), r = [b.r / a.r, b.g / a.g, b.b / a.b], out = new Uint8Array(px.length);
+  for (let i = 0; i < px.length; i += 4) { for (let c = 0; c < 3; c++) out[i + c] = toByte(toLin(px[i + c]) * r[c]); out[i + 3] = 255; }
+  return out;
+}
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+async function loadPixels(url, size) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url} (${res.status})`);
+  const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', resizeWidth: size, resizeHeight: size, resizeQuality: 'high' });
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(bmp, 0, 0, size, size); bmp.close?.();
+  return ctx.getImageData(0, 0, size, size).data;
+}
+
+function scalePixels(px, from, to) {
+  if (from === to) return px;
+  const c = document.createElement('canvas'); c.width = c.height = from;
+  c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px), from, from), 0, 0);
+  const d = document.createElement('canvas'); d.width = d.height = to;
+  const ctx = d.getContext('2d', { willReadFrequently: true }); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(c, 0, 0, to, to);
+  return ctx.getImageData(0, 0, to, to).data;
+}
+
+function makeArray(data, size, srgb, renderer, aniso = 4) {
+  const t = new THREE.DataArrayTexture(data, size, size, LAYER_COUNT);
+  t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true; t.anisotropy = Math.min(aniso, renderer?.capabilities?.getMaxAnisotropy?.() || 1); t.needsUpdate = true;
+  return t;
+}
+
 /**
- * Paints every layer once and returns the shared textures. Async: it yields between layers so the main
- * thread never stalls for long (each layer takes a few tens of milliseconds on a laptop).
+ * Builds the colour and nrm arrays. Async: yields between layers so the main thread never stalls for long.
+ * @param {THREE.WebGLRenderer} renderer
+ * @param {{ baked?: boolean, quality?: string }} [opts] baked: try assets/terrain first; quality picks the baked size
+ * @returns {Promise<{ array: THREE.DataArrayTexture, nrm: THREE.DataArrayTexture, detail: THREE.DataTexture, baked: boolean, size: number }>}
  */
-export async function createTerrainTextures(renderer) {
-  const S = TUNING.textureSize, painters = layerPainters(S), data = new Uint8Array(S * S * 4 * LAYER_COUNT);
-  for (let i = 0; i < painters.length; i++) {
-    data.set(painters[i](), i * S * S * 4);
-    await new Promise((r) => setTimeout(r, 0));
+export async function createTerrainTextures(renderer, opts = {}) {
+  const painters = layerPainters(TUNING.textureSize);
+  let baked = null, size = TUNING.textureSize;
+  if (opts.baked) {
+    const bs = TUNING.bakedSize[opts.quality] || 1024;
+    try {
+      const names = LAYERS_ORDER.filter((n) => n !== 'macro');
+      const files = await Promise.all(names.flatMap((n) => [`${n}_albedo.webp`, `${n}_nrm.webp`].map((f) => loadPixels(new URL(f, BAKED_DIR).href, bs))));
+      baked = {}; names.forEach((n, i) => { baked[n] = { albedo: files[i * 2], nrm: files[i * 2 + 1] }; });
+      size = bs;
+    } catch (err) { console.info(`[terrain] baked textures unavailable, using painted ones (${err.message})`); baked = null; }
   }
-  const array = new THREE.DataArrayTexture(data, S, S, LAYER_COUNT);
-  array.format = THREE.RGBAFormat; array.type = THREE.UnsignedByteType; array.colorSpace = THREE.SRGBColorSpace;
-  array.wrapS = array.wrapT = THREE.RepeatWrapping; array.magFilter = THREE.LinearFilter; array.minFilter = THREE.LinearMipmapLinearFilter;
-  array.generateMipmaps = true; array.anisotropy = Math.min(4, renderer?.capabilities?.getMaxAnisotropy?.() || 1); array.needsUpdate = true;
-  return { array, detail: paintDetailNormal(S) };
+  const layerBytes = size * size * 4, color = new Uint8Array(layerBytes * LAYER_COUNT), nrm = new Uint8Array(layerBytes * LAYER_COUNT);
+  let painted = [];
+  for (let i = 0; i < 9; i++) { painted.push(painters[i]()); await tick(); }
+  const rockPx = painted[4];
+  painted.push(tinted(rockPx, PALETTE.granite, PALETTE.sandstone), tinted(rockPx, PALETTE.granite, PALETTE.mesa));
+  for (let i = 0; i < LAYER_COUNT; i++) {
+    const name = LAYERS_ORDER[i], b = baked?.[name];
+    color.set(b ? b.albedo : scalePixels(painted[i], TUNING.textureSize, size), i * layerBytes);
+    if (b) nrm.set(b.nrm, i * layerBytes);
+    else { const r = Math.round(PAINTED_ROUGHNESS[i] * 255); for (let o = i * layerBytes, e = o + layerBytes; o < e; o += 4) { nrm[o] = 128; nrm[o + 1] = 128; nrm[o + 2] = r; nrm[o + 3] = 255; } }
+    if (i % 3 === 2) await tick();
+  }
+  painted = null;
+  const aniso = TUNING.anisotropy[opts.quality] || 4;
+  return { array: makeArray(color, size, true, renderer, aniso), nrm: makeArray(nrm, size, false, renderer, aniso), detail: paintDetailNormal(TUNING.textureSize), baked: !!baked, size };
 }
 
 const linear = (h) => new THREE.Color(h); // THREE.Color stores linear values
 
 /**
  * MeshStandardMaterial with the splat blend injected. Geometry needs splat0, splat1 (Uint8 normalized vec4) and rockTint.
- * @param {{array: THREE.DataArrayTexture, detail: THREE.DataTexture}} textures
+ * @param {{array: THREE.DataArrayTexture, nrm: THREE.DataArrayTexture, detail: THREE.DataTexture, baked: boolean}} textures
  * @param {{ lodTint?: THREE.Color }} [opts]
  */
 export function createTerrainMaterial(textures, opts = {}) {
-  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94, metalness: 0 });
-  const g = linear(PALETTE.granite), m = linear(PALETTE.mesa), b = linear(PALETTE.sandstone), p = linear(PALETTE.pineFloor), q = linear(PALETTE.grass);
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
+  const p = linear(PALETTE.pineFloor), q = linear(PALETTE.grass), baked = !!textures.baked;
   const uniforms = {
-    terrainLayers: { value: textures.array }, terrainDetail: { value: textures.detail },
-    uScales: { value: TUNING.scales.map((s) => 1 / s) }, uRockRed: { value: new THREE.Vector3(m.r / g.r, m.g / g.g, m.b / g.b) },
-    uRockBrown: { value: new THREE.Vector3(b.r / g.r, b.g / g.g, b.b / g.b) }, uPine: { value: new THREE.Vector3(p.r / q.r, p.g / q.g, p.b / q.b) }, uHighland: { value: TUNING.highlandGreen },
-    uDetail: { value: new THREE.Vector2(TUNING.detailFade, TUNING.detailStrength) }, uMacro: { value: new THREE.Vector2(1 / TUNING.macroScale, TUNING.macroAmount) },
-    uLodTint: { value: opts.lodTint || new THREE.Color(1, 1, 1) },
+    terrainLayers: { value: textures.array }, terrainNrm: { value: textures.nrm }, terrainDetail: { value: textures.detail },
+    uScales: { value: TUNING.scales.map((s) => 1 / s) }, uPine: { value: new THREE.Vector3(p.r / q.r, p.g / q.g, p.b / q.b) },
+    uHighland: { value: baked ? TUNING.bakedHighlandGreen : TUNING.highlandGreen },
+    uDetail: { value: new THREE.Vector2(TUNING.detailFade, baked ? TUNING.bakedDetail : TUNING.detailStrength) },
+    uMacro: { value: new THREE.Vector2(1 / TUNING.macroScale, TUNING.macroAmount) },
+    uNormalStrength: { value: baked ? TUNING.bakedNormal : 0 }, uLodTint: { value: opts.lodTint || new THREE.Color(1, 1, 1) },
+    uAntiTile: { value: baked ? TUNING.bakedAntiTile : TUNING.antiTile },
   };
   mat.userData.terrainUniforms = uniforms;
-  mat.customProgramCacheKey = () => 'sundown-terrain-2';
+  mat.customProgramCacheKey = () => 'sundown-terrain-4';
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -174,41 +239,60 @@ vSplat0 = splat0; vSplat1 = splat1; vRockTint = rockTint;
 vTerrainPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vTerrainNormal = normalize(mat3(modelMatrix) * objectNormal);`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform highp sampler2DArray terrainLayers; uniform sampler2D terrainDetail;
-uniform float uScales[8]; uniform vec3 uRockRed; uniform vec3 uRockBrown; uniform vec3 uPine; uniform float uHighland; uniform vec2 uDetail; uniform vec2 uMacro; uniform vec3 uLodTint;
+uniform highp sampler2DArray terrainLayers; uniform highp sampler2DArray terrainNrm; uniform sampler2D terrainDetail;
+uniform float uScales[11]; uniform vec3 uPine; uniform float uHighland; uniform vec2 uDetail; uniform vec2 uMacro; uniform float uNormalStrength; uniform vec3 uLodTint; uniform float uAntiTile;
 varying vec4 vSplat0; varying vec4 vSplat1; varying float vRockTint; varying vec3 vTerrainPos; varying vec3 vTerrainNormal;
-vec3 tLayer(vec2 uv, vec2 dx, vec2 dy, float s, float layer) { return textureGrad(terrainLayers, vec3(uv * s, layer), dx * s, dy * s).rgb; }
 vec2 tRot(vec2 v) { return vec2(v.x * 0.8 - v.y * 0.6, v.x * 0.6 + v.y * 0.8); }
-// Two scales, the second rotated, so the repeat of one tile never lines up with the other.
-vec3 tLayer2(vec2 uv, vec2 dx, vec2 dy, float s, float layer) { return mix(tLayer(uv, dx, dy, s, layer), tLayer(tRot(uv), tRot(dx), tRot(dy), s * 0.29, layer), 0.45); }`)
+vec2 tUnrot(vec2 v) { return vec2(v.x * 0.8 + v.y * 0.6, -v.x * 0.6 + v.y * 0.8); }
+// Top-projected layer (uv = world xz), sampled at two scales (the second rotated) so the repeat never lines up.
+void tTop(float w, float L, float s, vec2 uv, vec2 dx, vec2 dy, inout vec3 alb, inout vec3 pert, inout float rough) {
+  vec3 a = textureGrad(terrainLayers, vec3(uv * s, L), dx * s, dy * s).rgb;
+  vec3 n = textureGrad(terrainNrm, vec3(uv * s, L), dx * s, dy * s).rgb;
+  float s2 = s * 0.29; vec2 r = tRot(uv) * s2, rdx = tRot(dx) * s2, rdy = tRot(dy) * s2;
+  vec3 a2 = textureGrad(terrainLayers, vec3(r, L), rdx, rdy).rgb, n2 = textureGrad(terrainNrm, vec3(r, L), rdx, rdy).rgb;
+  a = mix(a, a2, uAntiTile);
+  vec2 d = mix(n.xy * 2.0 - 1.0, tUnrot(n2.xy * 2.0 - 1.0), uAntiTile);
+  alb += w * a; pert += w * vec3(d.x, 0.0, d.y); rough += w * mix(n.z, n2.z, uAntiTile);
+}
+// Biplanar rock: x, y and z projections blended by the surface normal.
+void tRock(float w, float L, float s, vec3 bw, inout vec3 alb, inout vec3 pert, inout float rough) {
+  vec2 ux = vTerrainPos.zy * s, uy = vTerrainPos.xz * s, uz = vTerrainPos.xy * s;
+  vec2 xdx = dFdx(ux), xdy = dFdy(ux), ydx = dFdx(uy), ydy = dFdy(uy), zdx = dFdx(uz), zdy = dFdy(uz);
+  vec4 ax = textureGrad(terrainLayers, vec3(ux, L), xdx, xdy), ay = textureGrad(terrainLayers, vec3(uy, L), ydx, ydy), az = textureGrad(terrainLayers, vec3(uz, L), zdx, zdy);
+  vec4 nx = textureGrad(terrainNrm, vec3(ux, L), xdx, xdy), ny = textureGrad(terrainNrm, vec3(uy, L), ydx, ydy), nz = textureGrad(terrainNrm, vec3(uz, L), zdx, zdy);
+  vec2 dX = nx.xy * 2.0 - 1.0, dY = ny.xy * 2.0 - 1.0, dZ = nz.xy * 2.0 - 1.0;
+  alb += w * (ax.rgb * bw.x + ay.rgb * bw.y + az.rgb * bw.z);
+  pert += w * (bw.x * vec3(0.0, dX.y, dX.x) + bw.y * vec3(dY.x, 0.0, dY.y) + bw.z * vec3(dZ.x, dZ.y, 0.0));
+  rough += w * (nx.z * bw.x + ny.z * bw.y + nz.z * bw.z);
+}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 vec2 tuv = vTerrainPos.xz; vec2 tdx = dFdx(tuv), tdy = dFdy(tuv);
-vec2 zuv = vTerrainPos.zy, xuv = vTerrainPos.xy; vec2 zdx = dFdx(zuv), zdy = dFdy(zuv), xdx = dFdx(xuv), xdy = dFdy(xuv);
-vec3 alb = vec3(0.0);
+vec3 alb = vec3(0.0), tPert = vec3(0.0), grassAlb = vec3(0.0); float tRough = 0.0;
 float highland = 1.0 - smoothstep(0.1, 0.45, vRockTint);
-vec3 grassCol = vec3(0.0);
-if (vSplat0.r > 0.004) grassCol += vSplat0.r * tLayer2(tuv, tdx, tdy, uScales[0], 0.0);
-if (vSplat0.g > 0.004) grassCol += vSplat0.g * tLayer2(tuv, tdx, tdy, uScales[1], 1.0);
-alb += grassCol * mix(vec3(1.0), uPine, highland * uHighland);
-if (vSplat0.b > 0.004) alb += vSplat0.b * tLayer2(tuv, tdx, tdy, uScales[2], 2.0);
-if (vSplat0.a > 0.004) alb += vSplat0.a * tLayer(tuv, tdx, tdy, uScales[3], 3.0);
+if (vSplat0.r > 0.004) tTop(vSplat0.r, 0.0, uScales[0], tuv, tdx, tdy, grassAlb, tPert, tRough);
+if (vSplat0.g > 0.004) tTop(vSplat0.g, 1.0, uScales[1], tuv, tdx, tdy, grassAlb, tPert, tRough);
+alb += grassAlb * mix(vec3(1.0), uPine, highland * uHighland);
+if (vSplat0.b > 0.004) tTop(vSplat0.b, 2.0, uScales[2], tuv, tdx, tdy, alb, tPert, tRough);
+if (vSplat0.a > 0.004) tTop(vSplat0.a, 3.0, uScales[3], tuv, tdx, tdy, alb, tPert, tRough);
 if (vSplat1.r > 0.004) {
   vec3 bw = pow(abs(normalize(vTerrainNormal)), vec3(4.0)); bw /= (bw.x + bw.y + bw.z);
-  vec3 rock = tLayer(zuv, zdx, zdy, uScales[4], 4.0) * bw.x + tLayer(tuv, tdx, tdy, uScales[4], 4.0) * bw.y + tLayer(xuv, xdx, xdy, uScales[4], 4.0) * bw.z;
-  vec3 rockMul = vRockTint < 0.5 ? mix(vec3(1.0), uRockBrown, vRockTint * 2.0) : mix(uRockBrown, uRockRed, vRockTint * 2.0 - 1.0);
-  alb += vSplat1.r * rock * rockMul;
+  float wG = 1.0 - smoothstep(0.15, 0.4, vRockTint), wR = smoothstep(0.6, 0.85, vRockTint), wS = max(0.0, 1.0 - wG - wR);
+  if (wG > 0.01) tRock(vSplat1.r * wG, 4.0, uScales[4], bw, alb, tPert, tRough);
+  if (wS > 0.01) tRock(vSplat1.r * wS, 9.0, uScales[9], bw, alb, tPert, tRough);
+  if (wR > 0.01) tRock(vSplat1.r * wR, 10.0, uScales[10], bw, alb, tPert, tRough);
 }
-if (vSplat1.g > 0.004) alb += vSplat1.g * tLayer2(tuv, tdx, tdy, uScales[5], 5.0);
-if (vSplat1.b > 0.004) alb += vSplat1.b * tLayer(tuv, tdx, tdy, uScales[6], 6.0);
-if (vSplat1.a > 0.004) alb += vSplat1.a * tLayer(tuv, tdx, tdy, uScales[7], 7.0);
+if (vSplat1.g > 0.004) tTop(vSplat1.g, 5.0, uScales[5], tuv, tdx, tdy, alb, tPert, tRough);
+if (vSplat1.b > 0.004) tTop(vSplat1.b, 6.0, uScales[6], tuv, tdx, tdy, alb, tPert, tRough);
+if (vSplat1.a > 0.004) tTop(vSplat1.a, 7.0, uScales[7], tuv, tdx, tdy, alb, tPert, tRough);
 float macro = textureGrad(terrainLayers, vec3(tuv * uMacro.x, 8.0), tdx * uMacro.x, tdy * uMacro.x).r;
 alb *= (1.0 - uMacro.y * 0.5) + uMacro.y * macro * 1.6;
 diffuseColor.rgb *= alb * uLodTint;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor *= 1.0 - 0.3 * vSplat1.b;`)
+roughnessFactor = clamp(tRough, 0.04, 1.0);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+if (uNormalStrength > 0.0) normal = normalize(normal + (viewMatrix * vec4(tPert * uNormalStrength, 0.0)).xyz);
 float tdist = length(vTerrainPos - cameraPosition), tfade = 1.0 - smoothstep(uDetail.x * 0.35, uDetail.x, tdist);
-if (tfade > 0.0) {
+if (tfade > 0.0 && uDetail.y > 0.0) {
   vec2 dn = textureGrad(terrainDetail, tuv * 0.4, tdx * 0.4, tdy * 0.4).xy * 2.0 - 1.0;
   normal = normalize(normal + (viewMatrix * vec4(dn.x, 0.0, dn.y, 0.0)).xyz * uDetail.y * tfade);
 }`);

@@ -96,3 +96,17 @@ One entry per part, newest last. Paste this file into every build chat with GAME
 
 **Fix (Part 1, 28 Oct 2026):** the Cinder Boys hideout area looked spiky: canyon walls and terrace risers were sampled on the 4 m lattice (jagged rims), the maze made disconnected pits, the hideout trail cut deep notches through the mesas, and its 3.5 m splat stripe stair-stepped on the 2 m grid. Saltmesa is now sampled exactly at 2 m, canyon walls and risers are softer and longer-connected, the hideout sits in a box canyon (pad 6 m) reached along a canyon corridor (trail grade max 22%, average 2%, was 38%/11%), and road/trail splat edges are at least two cells wide. GENERATOR_VERSION 4. First-launch generation ~1.3 s on desktop (was ~1.2 s).
 **Fix (Part 1, 28 Oct 2026):** Saltmesa rims were still knife-edged. The generator now rounds them with two passes of a small blur inside the desert mask, before pads and roads are carved (Generator TUNING.rimRounding = 2; 3 smooths the terraces away, 0 restores sharp rims). GENERATOR_VERSION 6.
+
+## Part 1 addition: Blender-baked terrain textures (28 Oct 2026)
+
+**Built:** realistic ground textures baked in Blender 5.2 through the Blender MCP. `tools/blender/terrain_materials.py` builds ten procedural Cycles materials (grass, dry grass, dirt, road, granite, sand, snow, salt, sandstone, red rock; every noise on a flat 4D torus, so every bake tiles seamlessly) and bakes each to `assets/terrain/<layer>_albedo.webp` (colour) and `<layer>_nrm.webp` (normal X/Y + roughness), 1024 px, ~9 MB in all. Splat.js loads them into two texture arrays (512 px on Low/Medium, 1024 px on High), adds per-layer normal mapping and roughness, three rock types chosen by the splat tint (granite / sandstone / red rock, biplanar), and falls back to the painted textures if the files are missing.
+
+**Files:** new: tools/blender/terrain_materials.py, assets/terrain/*.webp (20). Changed: src/world/terrain/Splat.js, src/world/Terrain.js (TUNING.bakedTextures, cached texture sets), tests/test-terrain.html ("Blender textures" switch), GAME_BIBLE.md (version 1.2: §7 and §10 allow Blender-baked assets with code fallbacks; folders assets/ and tools/blender/), Start here.md (Session Starter rule 2), README.md (re-baking).
+
+**Public API:** Splat `createTerrainTextures(renderer, { baked, quality })` (async) → `{ array, nrm, detail, baked, size }`; `LAYERS_ORDER` (11 array layers; index 8 is the painted macro layer). Terrain `TUNING.bakedTextures`; `terrain.textures`.
+
+**Decisions:** the nrm WebP packs tangent-space normal X/Y (OpenGL, +Y = +V) in R/G and roughness in B; no alpha (canvas premultiplication would corrupt it). Ground layers sample two scales with a 0.22 anti-tile blend (painted: 0.4). Anisotropy 2/4/8 by preset. GPU memory: ~120 MB on High, ~30 MB on Low/Medium.
+
+**Known issues:** close up, ground textures are still a little soft where two layers blend; Part 2's lighting and Part 3's 3D grass will carry most of the realism from here. The nrm files (6.4 MB) can be shrunk with lossier WebP if download size matters. Not yet measured on a phone.
+
+**Hooks:** Part 3 can bake bark, foliage cards, rocks and props the same way (tools/blender + assets/ + code fallback).

@@ -1,6 +1,6 @@
 # GAME\_BIBLE.md — Sundown Trail
 
-Single source of truth for every build chat. Version 1.1, 27 Oct 2026 (mobile-first update). When a part changes a rule, update this file and note the change in PROGRESS.md.
+Single source of truth for every build chat. Version 1.2, 28 Oct 2026 (Blender-baked assets allowed). When a part changes a rule, update this file and note the change in PROGRESS.md.
 
 ## 1. Vision
 
@@ -152,7 +152,7 @@ Time and death. One in-game day lasts 40 real minutes (tunable), and a new game 
 
 ## 7. Art direction
 
-Stylized mid-poly: smooth-shaded forms with bevelled edges, PBR materials (MeshStandardMaterial) and procedural textures drawn on canvas — wood grain, leather, cloth weave, bark, rock strata — plus generated normal and roughness maps for detail the geometry doesn't carry. The target sits between a stylized indie game and RDR2's realism: readable silhouettes, believable materials, and light, fog and color grading carrying the mood. Faces have modeled eyes that blink, brows, nose, lips and ears, with beard, mustache and hair variants; clothing and hats define each character.
+Stylized mid-poly: smooth-shaded forms with bevelled edges, PBR materials (MeshStandardMaterial) and procedural textures — baked in Blender from procedural materials (see §10, Assets) or drawn on canvas — wood grain, leather, cloth weave, bark, rock strata, plus normal and roughness maps for detail the geometry doesn't carry. The target sits between a stylized indie game and RDR2's realism: readable silhouettes, believable materials, and light, fog and color grading carrying the mood. Faces have modeled eyes that blink, brows, nose, lips and ears, with beard, mustache and hair variants; clothing and hats define each character.
 
 Mid-poly triangle budgets per level of detail (LOD0 near, LOD1 mid, LOD2 far):
 
@@ -272,7 +272,9 @@ Haptics pulse on shots, hits and hard landings, and gyro aiming is an optional s
 
 Every part must match this section exactly; it is what lets parts built weeks apart plug together.
 
-Stack. Three.js r160 through an import map from jsDelivr, vanilla JavaScript ES modules, no build step, no other libraries and no external asset files (optional Google Font "Rye" with a serif fallback). The game runs from any static server such as `python -m http.server`, and saves go to localStorage (Capacitor Preferences on phones). Part 16 packages the same files as Android and iOS apps with Capacitor and adds a web manifest and service worker; those builds load Three.js and fonts from local files instead of the CDN.
+Stack. Three.js r160 through an import map from jsDelivr, vanilla JavaScript ES modules, no build step and no other libraries (optional Google Font "Rye" with a serif fallback).
+
+Assets (from version 1.2). Everything is still made procedurally, but it may be baked in Blender (5.x, driven through the Blender MCP) instead of generated at runtime: a Python script in `tools/blender/` builds procedural materials or models and writes the results into `assets/` (WebP textures, at most 1024 px, colour plus a packed normal/roughness map; later glTF models within the §7 triangle budgets). Rules: every baked asset is reproducible from its script, original (no third-party textures or models unless their licence allows redistribution inside the game), loaded asynchronously, and backed by a code-generated fallback so the game still runs if `assets/` is missing. Phones load textures at 512 px (Low and Medium) and laptops at 1024 px (High). The game runs from any static server such as `python -m http.server`, and saves go to localStorage (Capacitor Preferences on phones). Part 16 packages the same files as Android and iOS apps with Capacitor and adds a web manifest and service worker; those builds load Three.js and fonts from local files instead of the CDN.
 
 ```html
 <script type="importmap">
@@ -308,6 +310,8 @@ sundown-trail/
     ranch/           Part 13: Ranch, RanchBuilder, Ledger, Companions
     ui/              Part 14: HUD, Minimap, MapScreen, Menus, Satchel, Journal; Part 16: PhotoMode
     missions/        Part 15: MissionSystem, Duel, Encounters, missions/, encounters/
+  assets/            baked asset files (Part 1: terrain/ ground textures); always optional, code fallbacks exist
+  tools/blender/     Blender scripts that bake everything in assets/ (Part 1: terrain_materials.py)
   tests/             one standalone page per part: test-core.html, test-terrain.html, ...
 ```
 
