@@ -3,7 +3,7 @@
  * (a few seconds on a phone) and every later launch loads it in a fraction of that.
  * Bump GENERATOR_VERSION whenever generation code changes in a way TUNING values don't capture.
  */
-export const GENERATOR_VERSION = 2;
+export const GENERATOR_VERSION = 4;
 const DB = 'sundown-trail', STORE = 'terrain';
 
 function open() {

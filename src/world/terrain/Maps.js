@@ -58,8 +58,9 @@ export function computeMaps(g, T = TUNING) {
       w[2] = 0.25 * sstep(0.15, 0.55, n2) + (1 - sstep(0.5, T.mudBand + 1, near)) * 0.9; w[3] = 0; w[4] = 0; w[6] = 0;
       const kd = roadKind[k], rd = roadDist[k];
       let road = 0, trail = 0;
-      if (kd === 1 || kd === 3) road = 1 - sstep(CARVE.roadHalfWidth * 0.7, CARVE.roadHalfWidth + 1.2, rd);
-      else if (kd === 2) trail = 1 - sstep(CARVE.trailHalfWidth * 0.5, CARVE.trailHalfWidth + 0.8, rd);
+      // Soft edges at least ~2 grid cells wide, so the splat never stair-steps along the 2 m vertex grid.
+      if (kd === 1 || kd === 3) road = 1 - sstep(CARVE.roadHalfWidth * 0.55, CARVE.roadHalfWidth + 2.2, rd);
+      else if (kd === 2) trail = 0.85 * (1 - sstep(0, CARVE.trailHalfWidth + 2.6, rd));
       let sum = 0; for (let l = 0; l < 8; l++) sum += w[l];
       const keep = (1 - rock) * (1 - snow) * (1 - road) * (1 - trail) / (sum || 1);
       for (let l = 0; l < 8; l++) w[l] *= keep;

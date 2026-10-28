@@ -13,8 +13,9 @@ export const TUNING = {
   mountainStartZ: -250, mountainFullZ: -590, mountainBase: 50, mountainAmp: 215, mountainShape: 1.5, mountainScale: 620, mountainOctaves: 4, mountainRound: 0.3, mountainNorthBoost: 15,
   hillsStartX: 220, hillsFullX: 520, hillsBase: 10, hillsAmp: 46, hillsScale: 300,
   desertStartX: -190, desertFullX: -330, desertStartZ: 300, desertFullZ: 440, desertBase: 7,
-  mesaScale: 260, mesaThreshold: 0.05, mesaHeight: 58, mesaStep: 11,
-  canyonRadius: 280, canyonFade: 150, canyonTop: 44, canyonFloor: 9, canyonScale: 120, canyonWidth: 0.11,
+  mesaScale: 260, mesaThreshold: 0.05, mesaEdge: 0.16, mesaHeight: 58, mesaStep: 11, terraceRiser: 0.5,
+  canyonRadius: 280, canyonFade: 150, canyonTop: 44, canyonFloor: 9, canyonScale: 150, canyonWidth: 0.13,
+  hideoutBasin: 55, hideoutWall: 40, trailCanyon: 11,
   saltPanX: -470, saltPanZ: 905, saltPanRadius: 150, saltPanFade: 130, saltPanHeight: 0.9,
   lakeFoothill: 0.78, ranchHill: 9, oakRise: 4,
   passHeight: 190, passInner: 70, passOuter: 300, passRiverClear: 40, passRiverFade: 170,
@@ -37,6 +38,7 @@ export function createHeightField(seed = WORLD_SEED, tuning = {}) {
   const T = { ...TUNING, ...tuning }, n = new SimplexNoise(seed);
   const L = WORLD.locations, lake = L.mirrorLake, ranch = L.ranch, oak = L.hangingOak, hide = L.cinderHideout, camp = L.lumberCamp;
   const fall = WORLD.waterfall, river = WORLD.river;
+  const trail = WORLD.roads.find((r) => r.id === 'hideoutTrail')?.points || [];
 
   /** Distance to the river's control polyline: keeps the pass plateau out of the river corridor. */
   function riverLineDistance(x, z) {
@@ -50,20 +52,40 @@ export function createHeightField(seed = WORLD_SEED, tuning = {}) {
     return best;
   }
 
+  /** Distance to the hideout trail's control polyline: the trail runs along a canyon floor, never over a rim. */
+  const tb = trail.reduce((b, [px, pz]) => [Math.min(b[0], px), Math.min(b[1], pz), Math.max(b[2], px), Math.max(b[3], pz)], [Infinity, Infinity, -Infinity, -Infinity]);
+  function trailDistance(x, z) {
+    const pad = T.trailCanyon + T.hideoutWall;
+    if (x < tb[0] - pad || x > tb[2] + pad || z < tb[1] - pad || z > tb[3] + pad) return Infinity; // far from the trail: skip the segment loop
+    let best = Infinity;
+    for (let i = 0; i < trail.length - 1; i++) {
+      const [ax, az] = trail[i], [bx, bz] = trail[i + 1], dx = bx - ax, dz = bz - az;
+      let t = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz); t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const d = Math.hypot(ax + dx * t - x, az + dz * t - z);
+      if (d < best) best = d;
+    }
+    return best;
+  }
+
   function desert(x, z) {
     const base = T.desertBase + 2.5 * fbm2(n, x / 140 + 9.1, z / 140 + 2.3, 3);
     const m = fbm2(n, x / T.mesaScale + 71.3, z / T.mesaScale - 33.2, 4);
-    let top = sstep(T.mesaThreshold, T.mesaThreshold + 0.1, m) * T.mesaHeight * (0.75 + 0.25 * fbm2(n, x / 600, z / 600, 2));
+    let top = sstep(T.mesaThreshold, T.mesaThreshold + T.mesaEdge, m) * T.mesaHeight * (0.75 + 0.25 * fbm2(n, x / 600, z / 600, 2));
     const dk = Math.hypot(x - hide.x, z - hide.z), K = 1 - sstep(T.canyonRadius, T.canyonRadius + T.canyonFade, dk);
     if (K > 0) {
+      // Canyons follow the zero contours of a noise field, so they form long connected corridors.
       const c = Math.abs(fbm2(n, x / T.canyonScale - 5.5, z / T.canyonScale + 12.1, 3));
-      const open = 1 - sstep(T.canyonWidth * 0.55, T.canyonWidth, c);
+      const open = 1 - sstep(T.canyonWidth * 0.35, T.canyonWidth * 1.15, c);
       const maze = lerp(T.canyonTop + 5 * fbm2(n, x / 200, z / 200, 2) - base, T.canyonFloor - base, open);
       top = lerp(top, Math.max(0, maze), K);
     }
-    // Terraces: mostly flat steps with short risers, like stacked sandstone.
+    // The hideout sits in a box canyon, reached along a canyon floor that the trail follows.
+    const basin = 1 - sstep(T.hideoutBasin, T.hideoutBasin + T.hideoutWall, dk);
+    const corridor = 1 - sstep(T.trailCanyon, T.trailCanyon + T.hideoutWall * 0.6, trailDistance(x, z));
+    top *= 1 - Math.max(basin, corridor);
+    // Terraces: flat steps with sloping risers, like stacked sandstone.
     const t = top / T.mesaStep, f = Math.floor(t), fr = t - f;
-    let h = base + (f + sstep(0.62, 1, fr)) * T.mesaStep;
+    let h = base + (f + sstep(T.terraceRiser, 1, fr)) * T.mesaStep;
     const dp = Math.hypot(x - T.saltPanX, z - T.saltPanZ), P = 1 - sstep(T.saltPanRadius, T.saltPanRadius + T.saltPanFade, dp);
     if (P > 0) h = lerp(h, T.saltPanHeight + 0.12 * fbm2(n, x / 60, z / 60, 2), P);
     return h;

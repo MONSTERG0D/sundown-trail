@@ -10,7 +10,7 @@ import { computeMaps, TUNING as MAPS } from './Maps.js';
  * Written as a generator so it can run in a Web Worker in one go, or on the main thread in time slices.
  * The natural landscape is evaluated on a 4 m lattice and refined to the 2 m grid with fine detail noise.
  */
-export const TUNING = { coarse: 2, detailAmp: 0.35, detailScale: 18, rowsPerYield: 24 };
+export const TUNING = { coarse: 2, detailAmp: 0.35, detailScale: 18, rowsPerYield: 24, exactDesert: 0.02 };
 
 /**
  * @param {{ seed?: number, tuning?: object, carve?: object }} [options] tuning overrides HeightField TUNING; carve overrides Carving TUNING
@@ -48,8 +48,9 @@ export function* generateWorld(options = {}) {
       maskS[k] = cs[k0] * w00 + cs[k0 + 1] * w10 + cs[k1] * w01 + cs[k1 + 1] * w11;
       greenN[k] = cg[k0] * w00 + cg[k0 + 1] * w10 + cg[k1] * w01 + cg[k1 + 1] * w11;
       patchN[k] = cp[k0] * w00 + cp[k0 + 1] * w10 + cp[k1] * w01 + cp[k1 + 1] * w11;
-      heights[k] = coarse[k0] * w00 + coarse[k0 + 1] * w10 + coarse[k1] * w01 + coarse[k1 + 1] * w11
-        + T.detailAmp * fbm2(noise, gx(i) / T.detailScale, z / T.detailScale, 2) * (1 - 0.7 * maskS[k]);
+      // Saltmesa's terrace risers and canyon walls are too sharp for the 4 m lattice: sample them exactly at 2 m.
+      const nat = maskS[k] > T.exactDesert ? hf.height(gx(i), z) : coarse[k0] * w00 + coarse[k0 + 1] * w10 + coarse[k1] * w01 + coarse[k1 + 1] * w11;
+      heights[k] = nat + T.detailAmp * fbm2(noise, gx(i) / T.detailScale, z / T.detailScale, 2) * (1 - 0.7 * maskS[k]);
     }
     if (j % (T.rowsPerYield * 4) === 0) yield { phase: 'detail', progress: 0.55 + 0.15 * (j / N) };
   }
