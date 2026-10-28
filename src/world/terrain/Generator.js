@@ -10,7 +10,7 @@ import { computeMaps, TUNING as MAPS } from './Maps.js';
  * Written as a generator so it can run in a Web Worker in one go, or on the main thread in time slices.
  * The natural landscape is evaluated on a 4 m lattice and refined to the 2 m grid with fine detail noise.
  */
-export const TUNING = { coarse: 2, detailAmp: 0.35, detailScale: 18, rowsPerYield: 24, exactDesert: 0.02 };
+export const TUNING = { coarse: 2, detailAmp: 0.35, detailScale: 18, rowsPerYield: 24, exactDesert: 0.02, rimRounding: 2 };
 
 /**
  * @param {{ seed?: number, tuning?: object, carve?: object }} [options] tuning overrides HeightField TUNING; carve overrides Carving TUNING
@@ -54,6 +54,9 @@ export function* generateWorld(options = {}) {
     }
     if (j % (T.rowsPerYield * 4) === 0) yield { phase: 'detail', progress: 0.55 + 0.15 * (j / N) };
   }
+  // 2b. Erode Saltmesa's rims: a small blur rounds the lip where flat terrace tops meet the cliff walls.
+  roundRims(heights, maskS, T.rimRounding);
+  yield { phase: 'detail', progress: 0.72 };
   // 3. River, lake, pads, roads.
   const waterY = new Float32Array(count).fill(NONE), riverDist = new Float32Array(count).fill(FAR), riverIdx = new Float32Array(count).fill(-1);
   const lakeEdge = new Float32Array(count).fill(FAR);
@@ -88,6 +91,29 @@ export function* generateWorld(options = {}) {
     },
     lake: lakeInfo, pads, roads: roads.paths, bridges: roads.bridges, fords: roads.fords,
   };
+}
+
+/**
+ * Repeated 3 × 3 box blur (≈ Gaussian, σ ≈ 0.8 · √passes cells) of the heights inside the desert mask only,
+ * blended by the mask so the valley and mountains are untouched.
+ */
+function roundRims(h, mask, passes) {
+  if (!(passes > 0)) return;
+  let i0 = N, i1 = -1, j0 = N, j1 = -1;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (mask[j * N + i] > 0.01) { if (i < i0) i0 = i; if (i > i1) i1 = i; if (j < j0) j0 = j; if (j > j1) j1 = j; }
+  if (i1 < 0) return;
+  i0 = Math.max(1, i0 - 2); j0 = Math.max(1, j0 - 2); i1 = Math.min(N - 2, i1 + 2); j1 = Math.min(N - 2, j1 + 2);
+  const w = i1 - i0 + 1, src = new Float32Array(w * (j1 - j0 + 1));
+  for (let pass = 0; pass < passes; pass++) {
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) src[(j - j0) * w + (i - i0)] = h[j * N + i];
+    for (let j = j0 + 1; j < j1; j++) for (let i = i0 + 1; i < i1; i++) {
+      const m = mask[j * N + i];
+      if (m <= 0.01) continue;
+      const r = (j - j0) * w + (i - i0);
+      const avg = (src[r - w - 1] + src[r - w] + src[r - w + 1] + src[r - 1] + src[r] + src[r + 1] + src[r + w - 1] + src[r + w] + src[r + w + 1]) / 9;
+      h[j * N + i] = src[r] + (avg - src[r]) * Math.min(1, m * 1.5);
+    }
+  }
 }
 
 /** Runs the whole generator synchronously (workers and Node tests). */
