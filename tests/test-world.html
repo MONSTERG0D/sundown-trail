@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Part 3 test: vegetation, water, props</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap">
+  <link rel="stylesheet" href="../style.css">
+  <script type="importmap">
+  { "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  } }
+  </script>
+  <style>
+    .tw-help { position: fixed; left: calc(12px + var(--safe-left)); top: calc(12px + var(--safe-top)); z-index: 55; width: min(350px, 82vw); padding: 12px 14px; font-size: 13px; line-height: 1.35; max-height: calc(100vh - 24px); overflow: auto; }
+    .tw-help h2 { font-size: 19px; margin-bottom: 4px; }
+    .tw-help p { margin: 2px 0 6px; }
+    .tw-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; align-items: center; }
+    .tw-row .sd-button { min-height: 48px; padding: 6px 10px; font-size: 13px; width: auto; flex: 1 1 auto; }
+    .tw-row label { display: flex; gap: 6px; align-items: center; min-height: 36px; }
+    .tw-slider { display: grid; grid-template-columns: 96px 1fr 44px; gap: 6px; align-items: center; margin: 2px 0; min-height: 32px; }
+    .tw-slider input { width: 100%; }
+    .tw-stats { position: fixed; right: calc(12px + var(--safe-right)); top: calc(12px + var(--safe-top)); z-index: 55; padding: 8px 10px; font: 11px/1.35 ui-monospace, Consolas, monospace; white-space: pre; }
+    .tw-wait { position: fixed; inset: 0; display: grid; place-items: center; z-index: 80; background: rgba(29, 22, 16, 0.6); color: #efe2c2; font: 20px Rye, Georgia, serif; }
+    .tw-show { position: fixed; left: calc(12px + var(--safe-left)); bottom: calc(12px + var(--safe-bottom)); z-index: 55; min-height: 48px; width: auto; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="ui-root"></div>
+  <div id="touch-root"></div>
+  <aside class="sd-panel tw-help" id="help">
+    <h2 class="sd-title">Part 3 test: the dressed world</h2>
+    <p>Fly: click the view, mouse looks, WASD moves, Shift fast, Space up, Ctrl down. Phone: thumbs. Walk mode puts the cowboy on the ground (trees and rocks block him). F1 or Tune: every TUNING value.</p>
+    <div class="tw-row">
+      <select id="places" aria-label="Go to a place"></select>
+      <button class="sd-button" type="button" id="mode">Walk</button>
+    </div>
+    <div class="tw-slider"><span>Tree density</span><input type="range" id="density" min="0.2" max="2" step="0.1" value="1"><span id="densityOut">1</span></div>
+    <div class="tw-slider"><span>Grass density</span><input type="range" id="grass" min="0" max="1.5" step="0.05" value="1"><span id="grassOut">1</span></div>
+    <div class="tw-slider"><span>Wind</span><input type="range" id="wind" min="0" max="3" step="0.05" value="1"><span id="windOut">1</span></div>
+    <div class="tw-slider"><span>LOD distance</span><input type="range" id="lod" min="0.3" max="2" step="0.05" value="1"><span id="lodOut">1</span></div>
+    <div class="tw-slider"><span>Time</span><input type="range" id="time" min="0" max="24" step="0.05"><span id="timeOut"></span></div>
+    <div class="tw-row">
+      <label><input type="checkbox" id="lodc"> LOD colours</label>
+      <label><input type="checkbox" id="trees" checked> Trees</label>
+      <label><input type="checkbox" id="small" checked> Shrubs &amp; rocks</label>
+      <label><input type="checkbox" id="grassOn" checked> Grass</label>
+      <label><input type="checkbox" id="props" checked> Props</label>
+      <label><input type="checkbox" id="water" checked> Water</label>
+    </div>
+    <div class="tw-row">
+      <button class="sd-button" type="button" data-w="clear">clear</button>
+      <button class="sd-button" type="button" data-w="storm">storm</button>
+      <label>Quality <select id="quality"><option>low</option><option>medium</option><option>high</option></select></label>
+      <button class="sd-button" type="button" id="hide">Hide</button>
+    </div>
+  </aside>
+  <button class="sd-button tw-show" type="button" id="show" hidden>Controls</button>
+  <pre class="sd-panel tw-stats" id="stats">loading…</pre>
+  <div class="tw-wait" id="wait">Planting Ashwater County…</div>
+  <script type="module">
+    import * as THREE from 'three';
+    import { Game } from '../src/core/Game.js';
+    import { loadModules } from '../src/core/ModuleLoader.js';
+    import { MODULES } from '../src/core/modules.js';
+    import { WORLD } from '../src/data/world.js';
+    import { TUNING as SKY } from '../src/world/Sky.js';
+    import { TUNING as WEATHER } from '../src/world/Weather.js';
+    import { TUNING as VEG } from '../src/world/Vegetation.js';
+    import { TUNING as SCATTER } from '../src/world/vegetation/Scatter.js';
+    import { TUNING as GRASS } from '../src/world/vegetation/Grass.js';
+
+    const $ = (id) => document.getElementById(id);
+    const game = new Game({ canvas: $('game-canvas'), uiRoot: $('ui-root'), touchRoot: $('touch-root'), debug: true });
+    await game.initCore();
+    const want = new Set(['terrain', 'sky', 'weather', 'vegetation', 'water', 'props', 'player', 'vfx', 'postfx']);
+    const manifest = MODULES.filter((m) => want.has(m.id));
+    const t0 = performance.now();
+    const report = await loadModules(game, manifest);
+    await game.initModules(manifest);
+    const loadMs = performance.now() - t0;
+    game.start();
+    game._dirty = true;
+    const veg = game.get('vegetation'), water = game.get('water'), props = game.get('props'), sky = game.sys('sky'), terrain = game.sys('terrain');
+    const ground = (x, z) => terrain.getHeightAt(x, z);
+    const start = WORLD.locations.copperbell;
+    game.player.teleport(start.x - 60, start.z + 120);
+    sky.setTime(16.5); SKY.freezeTime = true; WEATHER.auto = false;
+    game.setState('playing');
+    $('wait').remove();
+
+    // ---------- fly camera (as in the other test pages)
+    const rig = game.cameraRig, follow = rig.lateUpdate.bind(rig), cam = game.camera;
+    const fly = { on: true, yaw: 2.4, pitch: -0.08, pos: new THREE.Vector3(start.x - 60, ground(start.x - 60, start.z + 120) + 8, start.z + 120) };
+    const fwd = new THREE.Vector3(), right = new THREE.Vector3();
+    rig.lateUpdate = (dt, rawDt) => {
+      if (!fly.on || game.state !== 'playing') return follow(dt, rawDt);
+      const inp = game.input;
+      if (!game.ui.isScreenOpen()) { fly.yaw -= inp.look.x; fly.pitch = Math.max(-1.5, Math.min(1.5, fly.pitch - inp.look.y)); }
+      const speed = (inp.isDown('sprint') ? 90 : 18) * rawDt, cp = Math.cos(fly.pitch);
+      fwd.set(-Math.sin(fly.yaw) * cp, Math.sin(fly.pitch), -Math.cos(fly.yaw) * cp); right.set(Math.cos(fly.yaw), 0, -Math.sin(fly.yaw));
+      fly.pos.addScaledVector(fwd, inp.move.y * speed).addScaledVector(right, inp.move.x * speed);
+      if (inp.isDown('jump')) fly.pos.y += speed; if (inp.isDown('crouch')) fly.pos.y -= speed;
+      fly.pos.x = Math.max(-1000, Math.min(1000, fly.pos.x)); fly.pos.z = Math.max(-1000, Math.min(1000, fly.pos.z));
+      fly.pos.y = Math.max(fly.pos.y, ground(fly.pos.x, fly.pos.z) + 1.2);
+      cam.position.copy(fly.pos); cam.rotation.set(fly.pitch, fly.yaw, 0, 'YXZ');
+      game.player.position.set(fly.pos.x, ground(fly.pos.x, fly.pos.z), fly.pos.z);
+    };
+    const setMode = (flying) => {
+      fly.on = flying; game.player.setControl(!flying); $('mode').textContent = flying ? 'Walk' : 'Fly';
+      if (!flying) { game.player.teleport(fly.pos.x, fly.pos.z); rig.yaw = fly.yaw; rig.snap(); }
+      else { fly.pos.copy(game.player.position).add({ x: 0, y: 3, z: 0 }); fly.yaw = rig.yaw; }
+    };
+    setMode(true);
+    $('mode').addEventListener('click', () => setMode(!fly.on));
+
+    // ---------- places: views worth checking
+    const PLACES = {
+      valley: ['Ashwater Valley oaks', -60, 180, 8, 2.4, -0.08],
+      forest: ['Greywind pine forest', 260, -560, 6, 0.3, -0.05],
+      aspen: ['Aspen stand, foothills', 120, -330, 5, 0.6, -0.05],
+      river: ['River and reeds', -55, 230, 3, 1.2, -0.12],
+      bridge: ['Ranch road bridge', -5, -10, 6, 2.2, -0.2],
+      waterfall: ['Waterfall', 180, -600, 20, 0.5, -0.1],
+      lake: ['Mirror Lake', -170, -470, 8, 0.9, -0.1],
+      ranch: ['Rourke Ranch ruin', -380, -130, 10, 0.8, -0.2],
+      oak: ['Hanging Oak', -125, 400, 6, 0.9, -0.1],
+      mission: ['Old Mission ruins', 510, 650, 10, 0.8, -0.15],
+      arch: ['Stone Arch', -660, 450, 10, 0.8, -0.1],
+      desert: ['Saltmesa cacti', -520, 600, 5, -1.0, -0.05],
+      telegraph: ['Fort Granger road', 700, -40, 6, 1.5, -0.05],
+    };
+    const places = $('places');
+    places.append(new Option('Go to…', ''));
+    for (const [id, [name]] of Object.entries(PLACES)) places.append(new Option(name, id));
+    places.addEventListener('change', () => {
+      const p = PLACES[places.value]; places.value = '';
+      if (!p) return;
+      const [, x, z, h, yaw, pitch] = p;
+      if (!fly.on) setMode(true);
+      fly.pos.set(x, ground(x, z) + h, z); fly.yaw = yaw; fly.pitch = pitch;
+      game.player.teleport(x, z);
+    });
+
+    // ---------- controls
+    const slider = (id, apply) => $(id).addEventListener('input', (e) => { $(id + 'Out').textContent = e.target.value; apply(Number(e.target.value)); });
+    let rescatterT = null;
+    slider('density', (v) => { SCATTER.density = v; clearTimeout(rescatterT); rescatterT = setTimeout(() => veg?.rescatter(), 300); });
+    slider('grass', (v) => { GRASS.density = v; });
+    slider('wind', (v) => { VEG.windScale = v; GRASS.windBend = v; });
+    slider('lod', (v) => { VEG.lodBias = v; if (veg) veg._dirty = true; });
+    $('time').addEventListener('input', (e) => sky.setTime(Number(e.target.value)));
+    $('lodc').addEventListener('change', (e) => { VEG.lodColors = e.target.checked; if (veg) veg._dirty = true; });
+    $('trees').addEventListener('change', (e) => { VEG.showTrees = e.target.checked; if (veg) veg._dirty = true; });
+    $('small').addEventListener('change', (e) => { VEG.showSmall = e.target.checked; if (veg) veg._dirty = true; });
+    $('grassOn').addEventListener('change', (e) => { VEG.showGrass = e.target.checked; });
+    $('props').addEventListener('change', (e) => { if (props?.group) props.group.visible = e.target.checked; });
+    $('water').addEventListener('change', (e) => { if (water?.group) water.group.visible = e.target.checked; });
+    document.querySelectorAll('[data-w]').forEach((b) => b.addEventListener('click', () => game.sys('weather').set?.(b.dataset.w, 3)));
+    $('quality').value = game.quality.name;
+    $('quality').addEventListener('change', (e) => { game.settings.set('quality', e.target.value); game.applyQuality(); });
+    $('hide').addEventListener('click', () => { $('help').hidden = true; $('show').hidden = false; });
+    $('show').addEventListener('click', () => { $('help').hidden = false; $('show').hidden = true; });
+
+    // ---------- readout
+    let n = 0;
+    const loop = () => {
+      requestAnimationFrame(loop);
+      if ((n = (n + 1) % 10)) return;
+      if (document.activeElement !== $('time')) $('time').value = sky.timeOfDay;
+      $('timeOut').textContent = `${String(Math.floor(sky.timeOfDay)).padStart(2, '0')}:${String(Math.floor((sky.timeOfDay % 1) * 60)).padStart(2, '0')}`;
+      const info = game.renderer.info.render, p = cam.position, v = veg?.stats || {};
+      $('stats').textContent = [
+        `${game.fps.toFixed(0)} fps · cpu ${game.frameMs.toFixed(1)} ms · ${info.calls} draw calls · ${(info.triangles / 1000).toFixed(0)}k tris · ${game.quality.name}`,
+        `trees LOD0 ${v.lod0 ?? '-'}  LOD1 ${v.lod1 ?? '-'}  impostors ${v.impostor ?? '-'}  shrubs/rocks ${v.small ?? '-'}`,
+        `colliders ${v.colliders ?? '-'}  small chunks ${v.smallChunks ?? '-'}  grass clumps ${veg?.grass?.count ?? 0}`,
+        `water ${water ? (water.stats?.tris ?? 'on') : 'not built'} · props ${props ? (props.stats?.objects ?? 'on') : 'not built'}`,
+        `x ${p.x.toFixed(0)} y ${p.y.toFixed(0)} z ${p.z.toFixed(0)} · ${terrain.getBiomeAt(p.x, p.z)} · load ${(loadMs / 1000).toFixed(1)} s (veg ${Math.round(v.initMs ?? 0)} ms)`,
+        `missing: ${report.missing.join(', ') || 'none'}`,
+      ].join('\n');
+    };
+    loop();
+    window.__fly = fly;
+    game.ui.notify('World test ready. Nothing here is saved.');
+  </script>
+</body>
+</html>

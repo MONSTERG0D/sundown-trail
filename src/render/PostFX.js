@@ -103,7 +103,13 @@ export default class PostFX extends System {
     r.getDrawingBufferSize(_size); this._ensureTargets(_size.x, _size.y);
     camera.layers.enable(VFX_LAYER);
     r.setRenderTarget(this.targets.scene);
-    try { r.compile(scene, camera); } finally { r.setRenderTarget(prev); }
+    try {
+      r.compile(scene, camera);
+      r.render(scene, camera); // one real frame also builds the shadow-map (depth) shaders
+      // the passes draw into linear targets (the composite draws to the screen): compile them that way
+      r.setRenderTarget(this.targets.qA);
+      for (const m of [...Object.values(this.mats), this.raysMat]) if (m) { this.quad.material = m; r.compile(this.quadScene, this.quadCam); }
+    } finally { r.setRenderTarget(prev); }
   }
   setDOF({ enabled = true, distance = this.dof.distance, range = this.dof.range, amount = this.dof.amount } = {}) {
     Object.assign(this.dof, { enabled, distance, range, amount });
