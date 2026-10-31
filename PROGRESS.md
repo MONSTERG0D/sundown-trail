@@ -280,3 +280,105 @@ One entry per part, newest last. Paste this file into every build chat with GAME
 - The heat-haze strength is not yet tuned against real Saltmesa views.
 
 **Phone check (Part 2, 31 Oct 2026):** the user tested the main game and the Part 2 test pages on a Vivo X50 over Wi-Fi (`http://<PC IP>:8000`; Windows Firewall rule for TCP 8000) and reported that they run well. Exact FPS figures were not recorded.
+
+## Part 3: vegetation, water and props (1 Nov 2026)
+
+**Built:**
+- **3A world/Vegetation.js** (+ world/vegetation/).
+  - **Textures.js**: one 1024 px canvas atlas with pine, oak, aspen and dead-wood bark, cactus skin, and leaf cards (pine, two oaks, aspen gold, sage, reed, tuft, twigs, prickly-pear pad, rock).
+  - **Species.js** generates mid-poly plants, each with LOD0 and LOD1:
+    - pine ×3, oak ×3, aspen, dead tree, saguaro (ribbed, with arms), prickly pear, sagebrush, reeds, grass tufts and 5 rock shapes
+    - foliage cards have normals pointing out from the crown, so canopies shade as volumes
+    - an `aSway` attribute drives wind sway
+  - **Scatter.js**: seeded Poisson-disk sampling per 128 m chunk.
+    - Species are chosen by biome, slope, forest and grove noise, and snow and rock weights.
+    - Roads, water, river and lake banks (reeds only), and location pads stay clear.
+    - The tree layer for the whole map is built at load (≈0.36 s in Node). Shrubs and rocks fill in one chunk per frame within 170 m of the camera.
+  - **Impostors.js** photographs each tree species from the side into a 4×4 atlas. All far trees draw as crossed quads in one instanced draw call.
+  - **Vegetation.js**:
+    - one shared material (alpha-tested atlas plus a wind-sway vertex shader using `weather.wind`)
+    - an InstancedMesh per species per LOD
+    - rebuilds instance buffers every 0.2 s while the camera moves (~1–2.5 ms)
+    - trunk and rock cylinder colliders for chunks within 90 m of the player
+    - LOD colours for debugging
+  - **Grass.js**: the GPU grass field.
+    - 20 m on Medium, 45 m on High, off on Low.
+    - Clumps of 7 blades at world-stable positions wrap around the camera.
+    - Exact terrain height comes from a float texture with the same triangle split as the terrain mesh. A density map gives lush/dry, pine floor and wildflowers.
+    - Rolling gust waves, and it bends away from the player and (from Part 5) the horse.
+  - **Ambient.js** registers falling_leaves (near aspens), pollen (sunny valley), tumbleweed (rolling, bouncing twig balls blown downwind in Saltmesa) and dust_devil, plus a director that spawns them.
+- **3B world/Water.js**:
+  - River and Mirror Lake surfaces built from the carved `waterY` grid in 128 m chunks (29 meshes, 27k triangles). Each vertex stores flow and depth.
+  - Two-phase flow-mapped normals follow the river downstream, and speed rises with the river's slope.
+  - Colour runs from shallow tan to deep teal; banks and fast water (the waterfall run) foam.
+  - Sky and sun reflections come from the Part 2 environment map, and rain ripples the surface.
+  - waterfall_mist: rolling spray plus droplets where the falls land.
+  - `getFlowAt(x, z)`.
+- **3C world/Props.js** (+ world/props/):
+  - **Kit.js**: tiling canvas materials with UVs in metres (weathered and grey wood, barn red, charred wood, adobe, stone, hay, iron, rope, oak bark, sandstone) and a builder that merges each area into one mesh per material.
+  - **Builders.js**:
+    - rail fences: along roads 125–280 m from Copperbell and approaching the estate, plus the estate perimeter with a gate
+    - telegraph lines along the Fort Granger and estate roads, with sagging wires
+    - the ranch-road bridge (deck, stringers, pilings, rails, a walkable deck collider) and ford stepping stones
+    - 3 roadside wagons
+    - haystacks, barrels and crates at the outposts and the hideout
+    - 5 signposts with painted place names
+    - Hanging Oak with its rope
+    - the Old Mission ruins: eroded adobe nave, bell facade with arches and bell, leaning cross, scattered bricks
+    - the Stone Arch
+    - the burned Rourke Ranch: stone chimney still standing, charred house walls on the foundation, a half-collapsed red barn with its roof slumped, a burned corral fence
+  - In total: 265 objects, 22 merged meshes, 60k triangles and 802 colliders, all placed on terrain height.
+- **tests/test-world.html**.
+
+**Files:**
+- new: src/world/Vegetation.js, src/world/vegetation/{Textures,Species,Scatter,Impostors,Grass,Ambient}.js, src/world/Water.js, src/world/Props.js, src/world/props/{Kit,Builders}.js, tests/test-world.html
+- changed:
+  - src/render/PostFX.js: `compileScene` also renders one frame (shadow shaders) and compiles the passes for linear targets
+  - src/render/VFX.js: `spawn` returns the inert handle before init
+  - tests/node/run-tests.mjs: 2 tests
+  - README.md
+
+**Public API (additions):**
+- Vegetation:
+  - methods: `counts()` (instances per species), `rescatter()`
+  - properties: `stats`, `atlas`, `species`, `nearestAspen`, `grass` (GrassField)
+  - exports: `TUNING`; Scatter `TUNING` (density, spacings), `poisson`, `createScatter`, `scatterWorld`; Grass `TUNING`; Ambient `TUNING`
+- Water: `getFlowAt(x, z, out)`, `stats`, `TUNING`.
+- Props: `areas` (one group per area: roads, ranch, hangingOak, mission, stoneArch, estate, outposts), `stats`, `TUNING`.
+- New VFX library effects: falling_leaves, pollen, tumbleweed, dust_devil, waterfall_mist.
+
+**Decisions:**
+- One atlas and one material for all plants, so draw calls are per species and LOD (~30–60 for vegetation in view), plus one for every far tree.
+- Grass is fully GPU-placed; the CPU only updates uniforms.
+- Colliders exist only near the player.
+- The ranch ruin is a single area group, so Part 13 can hide `props.areas.ranch` and build the restored ranch in its place.
+
+**Tests:**
+- `npm test`: 25 pass. New:
+  - Poisson minimum distance
+  - scatter is deterministic, every plant sits on the ground, none in water (except reeds) or on roads, Greywind has forest and Saltmesa has cacti
+- Browser (desktop, High):
+  - Every place in the test page renders: forest, oak groves, aspens with falling leaves, river, bridge, waterfall, lake, ranch ruin, Hanging Oak, mission, arch and signposts.
+  - Measured frames (sync forced): 5–6.5 ms on the CPU and GPU together, 87–117 draw calls, 650–880k triangles (High grass is most of them).
+  - No shader compiles after loading: the program count stays at 50 while touring five regions.
+  - The main game starts at Fort Granger with 896 colliders and grass around the player.
+
+**Fixes during testing:**
+- Water spawned its mist before VFX was initialised.
+- The ranch builder misread point pairs, putting the barn and chimney 150 m away.
+- The arch tube was sampled by parameter instead of arc length.
+- The mission walls looked crenellated, and oak cards had round or square silhouettes.
+- Grass and leaves were too shiny from sky reflections.
+
+**Known issues:**
+- High-quality grass is ~400k triangles; fine on desktop, and phones use Medium (20 m, ~60k).
+- Filling in shrubs and rocks costs ~5 ms for one frame per new chunk while moving fast.
+- Shadows of trees don't sway (the depth material has no wind).
+- Copperbell itself is still bare until Part 9.
+- Not yet checked on a phone.
+
+**Hooks:**
+- Part 5: `vegetation.grass` already reads `horses.playerHorse.position` to push grass aside.
+- Part 9: towns go inside the pads, which vegetation and fences already avoid.
+- Part 13: restore the ranch by replacing `props.areas.ranch`.
+- Part 10: wildlife can use `vegetation.counts()` and the chunk lists for cover.

@@ -26,6 +26,9 @@ import { sampleCatmullRom, segmentDistance, smoothProfile } from '../../src/worl
 import { limitGrade } from '../../src/world/terrain/Carving.js';
 import { triangleHeight, N as GRID_N } from '../../src/world/terrain/Grid.js';
 import Sky, { TUNING as SKY_TUNING, SKY_KEYS } from '../../src/world/Sky.js';
+import { SPECIES } from '../../src/world/vegetation/Species.js';
+import { poisson, createScatter, STRIDE as VSTRIDE } from '../../src/world/vegetation/Scatter.js';
+import { mulberry32 } from '../../src/core/utils/rng.js';
 import Weather, { STATES as WEATHER_STATES, TUNING as WEATHER_TUNING } from '../../src/world/Weather.js';
 
 let passed = 0, failed = 0;
@@ -287,6 +290,36 @@ await test('terrain queries: heights match the mesh triangles, normals, biomes, 
   const flat = new Vector3(0, 0, -1), o = new Vector3(150, 60, -300); // north into the Greywind Range
   const hit = td.raycast(o, flat, 1500); assert.ok(hit && hit.distance > 50 && hit.point.y >= td.getHeightAt(hit.point.x, hit.point.z) - 0.05);
   assert.equal(td.raycast(new Vector3(0, 400, 0), new Vector3(0, 1, 0), 100), null);
+});
+
+console.log('vegetation');
+await test('poisson disk: points stay inside and never closer than the minimum distance', () => {
+  const pts = poisson(100, 200, 64, 3, mulberry32(7));
+  assert.ok(pts.length / 2 > 150, `enough points (${pts.length / 2})`);
+  for (let i = 0; i < pts.length; i += 2) {
+    assert.ok(pts[i] >= 100 && pts[i] < 164 && pts[i + 1] >= 200 && pts[i + 1] < 264);
+    for (let j = i + 2; j < pts.length; j += 2) assert.ok(Math.hypot(pts[i] - pts[j], pts[i + 1] - pts[j + 1]) >= 3 - 1e-9);
+  }
+});
+await test('scatter: deterministic, on the ground, off roads and out of the water; forests in Greywind, cacti in Saltmesa', () => {
+  const a = createScatter(world, SPECIES), b = createScatter(world, SPECIES), ids = Object.fromEntries(SPECIES.map((s, i) => [s.id, i]));
+  const counts = SPECIES.map(() => 0), check = [[8, 3], [10, 2], [3, 13], [2, 14], [7, 7], [5, 9]]; // forest, valley, desert chunks
+  for (const [cx, cz] of check) {
+    const c1 = a.chunk(cx, cz), c2 = b.chunk(cx, cz);
+    c1.lists.forEach((l, si) => {
+      assert.deepEqual(Array.from(l), Array.from(c2.lists[si]), 'same seed, same plants');
+      counts[si] += l.length / VSTRIDE;
+      for (let o = 0; o < l.length; o += VSTRIDE) {
+        const x = l[o], y = l[o + 1], z = l[o + 2], g = td.getHeightAt(x, z);
+        assert.ok(y <= g + 0.01 && y > g - 0.6, `${SPECIES[si].id} sits on the ground (${(y - g).toFixed(2)})`);
+        if (SPECIES[si].id !== 'reed') assert.ok(!td.isWater(x, z), `${SPECIES[si].id} not in water`);
+        assert.ok(!td.getRoadInfo(x, z).onRoad, `${SPECIES[si].id} not on a road`);
+      }
+    });
+  }
+  const pines = counts[ids.pine1] + counts[ids.pine2] + counts[ids.pine3];
+  assert.ok(pines > 50, `Greywind has a forest (${pines} pines)`);
+  assert.ok(counts[ids.saguaro] + counts[ids.sage] > 20, 'Saltmesa has cacti and sage');
 });
 
 console.log('sky & weather');

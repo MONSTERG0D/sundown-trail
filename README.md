@@ -2,7 +2,7 @@
 
 An original open-world western for Android, iOS and desktop browsers, inspired by the feel of Red Dead Redemption 2 and built part by part with Claude. Everything (models, animation, effects, sound, music) is generated in code.
 
-**Status:** Part 2, sky, light, weather and effects. The placeholder cowboy walks the whole 2 × 2 km Ashwater County under a 40-minute day: dawn, golden hour, moonlit nights with stars, drifting clouds, rain, storms with lightning and thunder, snow above the snow line, morning valley fog, wet ground, a rainbow after storms, heat haze over Saltmesa and fireflies at dusk. A filmic camera look adds bloom, god rays, colour grading, motion blur and the Focus look. Vegetation and water arrive in Part 3.
+**Status:** Part 3, a dressed and living world. Ashwater County now has pine forests on the Greywind Range, oak groves and golden aspen stands in the valley, saguaros, prickly pear and sagebrush in Saltmesa, rocks everywhere, and a grass field that sways in the wind and parts around the cowboy. The river flows downstream to Mirror Lake, past the waterfall's mist. Fences, telegraph poles, the ranch-road bridge, wagons, signposts and the landmarks are in place: Hanging Oak, the Old Mission ruins, the Stone Arch and the burned Rourke Ranch. All of this sits under Part 2's sky, weather and effects. Characters arrive in Part 4.
 
 ## Run it
 
@@ -20,6 +20,7 @@ Useful extras:
 - `http://localhost:8000/tests/test-core.html` drops you straight onto the old flat test ground with debug tools on. Nothing there is saved.
 - `http://localhost:8000/tests/test-terrain.html` flies you over the world: fly or walk mode, a clickable minimap, wireframe and LOD colours, and noise sliders that regenerate the land.
 - `http://localhost:8000/tests/test-sky.html` is the sky and weather lab: scrub the time of day, change the day length, pick any weather or let it run on its own, strike lightning, switch colour grades, Focus look, depth of field and quality, and fly to the valley, desert, highlands or lake.
+- `http://localhost:8000/tests/test-world.html` tours the dressed world. You can jump to 13 places (forest, aspen stand, river, bridge, waterfall, lake, ranch ruin, Hanging Oak, mission, arch, cacti, telegraph road), fly or walk, change tree and grass density, wind and LOD distance, show LOD colours, and toggle trees, shrubs, grass, props and water. The readout shows draw calls and instance counts.
 - `http://localhost:8000/tests/test-vfx.html` is the effects gallery: it spawns every effect in front of the camera, toggles looping ones, and shows decals, trails, light flashes and screen shake. It also has a burst multiplier, quality switching and a live particle, draw-call and shader-program readout. The program count should not rise as you fire effects.
 - Add `?nocache` to any URL to regenerate the world instead of loading the cached copy.
 

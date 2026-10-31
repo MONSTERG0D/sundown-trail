@@ -116,6 +116,7 @@ export default class VFX extends System {
   spawn(name, opts = {}) {
     const def = this.defs.get(name);
     if (!def) { this._warnOnce(name); return NULL_HANDLE; }
+    if (!this.pools) return NULL_HANDLE; // before init (world systems initialise first)
     if (def.minTier && TIERS.indexOf(this.tier) < TIERS.indexOf(def.minTier)) return NULL_HANDLE;
     _pos.copy(opts.position || (opts.parent ? opts.parent.getWorldPosition(_t1) : this.game.camera.position));
     _dir.copy(opts.normal || opts.direction || UP);
