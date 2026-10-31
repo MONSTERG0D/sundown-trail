@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import System from '../core/System.js';
 import { EVENTS } from '../core/Events.js';
 import { damp, smoothstep } from '../core/utils/math.js';
-import { QUAD_VERT, DOWNSAMPLE_FRAG, BRIGHT_FRAG, BLUR_FRAG, RAYS_FRAG, SSAO_FRAG, COMPOSITE_FRAG, DEPTH_PROBE_FRAG } from './postfx/Shaders.js';
+import { QUAD_VERT, DOWNSAMPLE_FRAG, BRIGHT_FRAG, BLUR_FRAG, RAYS_FRAG, SSAO_FRAG, COMPOSITE_FRAG, DEPTH_PROBE_FRAG, LINEAR_DEPTH_FRAG } from './postfx/Shaders.js';
+import { SHARED as VFX_SHARED, VFX_LAYER } from './vfx/Shared.js';
 
 /**
  * PostFX (Part 2): renders the frame (GAME_BIBLE §7 "Camera" row, §11 postfx API).
@@ -15,7 +16,7 @@ export const TUNING = {
   raysStrength: 0.55, raysDensity: 0.85, raysDecay: 0.965,
   motionBlur: 0.5, aoStrength: 0.55, aoRadius: 1.4,
   warmth: 0.0, saturation: 1.0, contrast: 1.0, lift: 0.0, gamma: 1.0, gain: 1.0,
-  grain: 0.035, vignette: 0.32, dither: 1 / 255, gradeBlend: 1.2, focusBlend: 0.3,
+  grain: 0.035, vignette: 0.32, heatHaze: 1.0, dither: 1 / 255, gradeBlend: 1.2, focusBlend: 0.3,
 };
 
 /** Grade presets for setGrade(name). 'auto' follows the sky (time of day) and weather only. */
@@ -29,9 +30,9 @@ export const GRADES = {
 
 /** What each quality preset turns on. */
 const TIERS = {
-  low: { msaa: 0, depth: false, eighth: false, rays: 0, raysScale: 0, ao: false, motion: 0, dof: false },
-  medium: { msaa: 0, depth: true, eighth: true, rays: 12, raysScale: 8, ao: false, motion: 4, dof: false },
-  high: { msaa: 4, depth: true, eighth: true, rays: 32, raysScale: 4, ao: true, motion: 8, dof: true },
+  low: { msaa: 0, depth: false, eighth: false, rays: 0, raysScale: 0, ao: false, motion: 0, dof: false, soft: false },
+  medium: { msaa: 0, depth: true, eighth: true, rays: 12, raysScale: 8, ao: false, motion: 4, dof: false, soft: false },
+  high: { msaa: 4, depth: true, eighth: true, rays: 32, raysScale: 4, ao: true, motion: 8, dof: true, soft: true },
 };
 
 const _size = new THREE.Vector2(), _v = new THREE.Vector3(), _m = new THREE.Matrix4(), _fwd = new THREE.Vector3();
@@ -44,6 +45,7 @@ export default class PostFX extends System {
     this._flash = { color: new THREE.Color(), amount: 0, peak: 0, t: 0, seconds: 0 };
     this.dof = { enabled: false, distance: 10, range: 6, amount: 1 };
     this._w = 0; this._h = 0; this._tier = null; this.targets = {}; this.enabled = true;
+    this._zoom = { amount: 0, peak: 0, t: 0, seconds: 1 }; this.heat = 0;
     this._prevVP = new THREE.Matrix4(); this._prevCam = new THREE.Vector3(); this._hasPrev = false;
   }
 
@@ -59,6 +61,7 @@ export default class PostFX extends System {
       down: mat(DOWNSAMPLE_FRAG, { tInput: { value: null }, uTexel: { value: new THREE.Vector2() } }),
       bright: mat(BRIGHT_FRAG, { tInput: { value: null }, uThreshold: { value: 1 }, uKnee: { value: 0.5 }, uExposure: { value: 1 } }),
       blur: mat(BLUR_FRAG, { tInput: { value: null }, uDir: { value: new THREE.Vector2() } }),
+      linear: mat(LINEAR_DEPTH_FRAG, { tDepth: { value: null }, uNear: { value: 0.1 }, uFar: { value: 1000 } }),
       ssao: mat(SSAO_FRAG, {
         tDepth: { value: null }, uInvProj: { value: new THREE.Matrix4() }, uProj: { value: new THREE.Matrix4() }, uNear: { value: 0.1 }, uFar: { value: 1000 },
         uRadius: { value: 1 }, uTexel: { value: new THREE.Vector2() }, uTime: { value: 0 },
@@ -87,6 +90,21 @@ export default class PostFX extends System {
     this.gradeName = name; this._gradeTarget = GRADES[name];
   }
   /** Depth of field for cutscenes and photo mode (High only). Added in Part 2. */
+  /** Extra radial (zoom) blur that fades over `seconds` — vfx.screen({ blur }). Medium and High. Added in Part 2B. */
+  blur(amount = 0.3, seconds = 0.3) { this._zoom.peak = Math.max(this._zoom.amount, amount); this._zoom.amount = this._zoom.peak; this._zoom.t = 0; this._zoom.seconds = Math.max(0.02, seconds); }
+  /** Heat shimmer over distant ground, 0..1 (the heat_haze effect drives it). Medium and High. Added in Part 2B. */
+  setHeatHaze(v) { this.heat = Math.max(0, Math.min(1, v || 0)); }
+  /**
+   * Compile every material in `scene` exactly as the frame will draw it: into the HDR target (no tone mapping,
+   * linear output) with the soft-effects layer visible. VFX.warmup calls this during loading. Added in Part 2B.
+   */
+  compileScene(scene, camera) {
+    const r = this.game.renderer, prev = r.getRenderTarget();
+    r.getDrawingBufferSize(_size); this._ensureTargets(_size.x, _size.y);
+    camera.layers.enable(VFX_LAYER);
+    r.setRenderTarget(this.targets.scene);
+    try { r.compile(scene, camera); } finally { r.setRenderTarget(prev); }
+  }
   setDOF({ enabled = true, distance = this.dof.distance, range = this.dof.range, amount = this.dof.amount } = {}) {
     Object.assign(this.dof, { enabled, distance, range, amount });
   }
@@ -112,7 +130,7 @@ export default class PostFX extends System {
         uInvViewProj: u(new THREE.Matrix4()), uPrevViewProj: u(new THREE.Matrix4()), uMotion: u(0), uAOStrength: u(0),
         uNear: u(0.1), uFar: u(1000), uDof: u(new THREE.Vector3()),
         uWarmth: u(0), uSaturation: u(1), uContrast: u(1), uLift: u(new THREE.Vector3()), uGamma: u(new THREE.Vector3(1, 1, 1)), uGain: u(new THREE.Vector3(1, 1, 1)), uSepia: u(0),
-        uFocus: u(0), uVignette: u(0.3), uGrain: u(0.03), uFlash: u(new THREE.Vector4()), uDither: u(1 / 255),
+        uFocus: u(0), uVignette: u(0.3), uGrain: u(0.03), uFlash: u(new THREE.Vector4()), uDither: u(1 / 255), uHeat: u(0), uRadial: u(0),
       },
     });
     this.raysMat = tier.rays > 0 ? new THREE.ShaderMaterial({
@@ -125,7 +143,7 @@ export default class PostFX extends System {
   }
 
   _ensureTargets(w, h) {
-    if (w === this._w && h === this._h) return;
+    if (w === this._w && h === this._h && this.targets.scene) return;
     this._w = w; this._h = h;
     for (const t of Object.values(this.targets)) t?.dispose();
     const tier = this._tier, type = this.halfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType;
@@ -138,6 +156,7 @@ export default class PostFX extends System {
     if (tier.rays > 0) T.rays = rt(Math.ceil(w / tier.raysScale), Math.ceil(h / tier.raysScale));
     if (tier.ao) T.ao = rt(Math.ceil(w / 2), Math.ceil(h / 2), { type: THREE.UnsignedByteType });
     if (tier.dof) T.dof = rt(qw, qh);
+    if (tier.soft) T.depthLin = rt(w, h, { type: this.halfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType });
     this.targets = T;
     this._black = this._black || new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
     this._black.needsUpdate = true;
@@ -187,6 +206,8 @@ export default class PostFX extends System {
     for (const key of ['lift', 'gamma', 'gain']) for (let i = 0; i < 3; i++) G[key][i] = damp(G[key][i], S[key][i], k, rawDt);
     const f = this._flash;
     if (f.amount > 0) { f.t += rawDt; const x = Math.max(0, 1 - f.t / f.seconds); f.amount = f.peak * x * x; }
+    const b = this._zoom;
+    if (b.amount > 0) { b.t += rawDt; const x = Math.max(0, 1 - b.t / b.seconds); b.amount = b.peak * x * x; }
   }
 
   /** Renders the frame (called by Game every frame instead of renderer.render). */
@@ -198,9 +219,23 @@ export default class PostFX extends System {
     this._ensureTargets(_size.x, _size.y);
     const T = this.targets, tier = this._tier, M = this.mats, P = TUNING;
 
-    // 1. scene → HDR
+    // 1. scene → HDR. Soft effects (VFX layer) draw in a second pass on High, after the opaque depth is copied.
+    const vfx = game.get('vfx'), soft = tier.soft && T.depthLin && vfx?.hasSoft;
+    if (soft) cam.layers.disable(VFX_LAYER); else cam.layers.enable(VFX_LAYER);
     r.setRenderTarget(T.scene);
     r.render(scene, cam);
+    VFX_SHARED.uResolution.value.set(_size.x, _size.y);
+    VFX_SHARED.uSoft.value = 0;
+    if (soft) {
+      const LU = M.linear.uniforms; LU.tDepth.value = T.scene.depthTexture; LU.uNear.value = cam.near; LU.uFar.value = cam.far;
+      this._pass(M.linear, T.depthLin);
+      VFX_SHARED.tDepthLin.value = T.depthLin.texture; VFX_SHARED.uSoft.value = 1;
+      const mask = cam.layers.mask, autoClear = r.autoClear, shadows = r.shadowMap.autoUpdate;
+      cam.layers.set(VFX_LAYER); r.autoClear = false; r.shadowMap.autoUpdate = false;
+      r.setRenderTarget(T.scene);
+      r.render(scene, cam);
+      cam.layers.mask = mask; cam.layers.enable(VFX_LAYER); r.autoClear = autoClear; r.shadowMap.autoUpdate = shadows;
+    }
 
     // 2. quarter-res copy, bloom chain
     M.down.uniforms.tInput.value = T.scene.texture; M.down.uniforms.uTexel.value.set(1 / _size.x, 1 / _size.y);
@@ -263,6 +298,7 @@ export default class PostFX extends System {
     C.uExposure.value = exposure; C.uBloom.value = P.bloomStrength;
     C.uInvViewProj.value.copy(vp).invert(); C.uPrevViewProj.value.copy(this._prevVP);
     C.uMotion.value = P.motionBlur * (tier.motion >= 8 ? 1 : 0.5) * (game.state === 'paused' ? 0 : 1);
+    C.uRadial.value = this._zoom.amount * 0.06; C.uHeat.value = tier.depth ? this.heat * P.heatHaze : 0;
     C.uNear.value = cam.near; C.uFar.value = cam.far;
     const G = this.grade, auto = look || { warmth: 0, saturation: 1, contrast: 1, night: 0 };
     const night = auto.night || 0;

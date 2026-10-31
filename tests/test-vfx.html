@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Part 2 test: effects gallery</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap">
+  <link rel="stylesheet" href="../style.css">
+  <script type="importmap">
+  { "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  } }
+  </script>
+  <style>
+    .tv-help { position: fixed; left: calc(12px + var(--safe-left)); top: calc(12px + var(--safe-top)); z-index: 55; width: min(360px, 84vw); padding: 12px 14px; font-size: 13px; line-height: 1.35; max-height: calc(100vh - 24px); overflow: auto; }
+    .tv-help h2 { font-size: 19px; margin-bottom: 4px; }
+    .tv-help h3 { font-size: 14px; margin: 8px 0 2px; }
+    .tv-help p { margin: 2px 0 6px; }
+    .tv-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; align-items: center; }
+    .tv-row .sd-button { min-height: 48px; padding: 6px 10px; font-size: 13px; width: auto; flex: 1 1 auto; }
+    .tv-row .sd-button.on { outline: 3px solid #8a3b1e; }
+    .tv-row label { display: flex; gap: 6px; align-items: center; min-height: 36px; }
+    .tv-slider { display: grid; grid-template-columns: 92px 1fr 48px; gap: 6px; align-items: center; margin: 2px 0; min-height: 32px; }
+    .tv-slider input { width: 100%; }
+    .tv-stats { position: fixed; right: calc(12px + var(--safe-right)); top: calc(12px + var(--safe-top)); z-index: 55; padding: 8px 10px; font: 11px/1.35 ui-monospace, Consolas, monospace; white-space: pre; }
+    .tv-wait { position: fixed; inset: 0; display: grid; place-items: center; z-index: 80; background: rgba(29, 22, 16, 0.6); color: #efe2c2; font: 20px Rye, Georgia, serif; }
+    .tv-show { position: fixed; left: calc(12px + var(--safe-left)); bottom: calc(12px + var(--safe-bottom)); z-index: 55; min-height: 48px; width: auto; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="ui-root"></div>
+  <div id="touch-root"></div>
+  <aside class="sd-panel tv-help" id="help">
+    <h2 class="sd-title">Part 2 test: effects</h2>
+    <p>Effects spawn 12 m in front of the camera. Looping effects toggle on and off. Fly: click the view, WASD, mouse; phone: thumbs. F1 or Tune: TUNING.</p>
+    <h3>Burst effects</h3><div class="tv-row" id="bursts"></div>
+    <h3>Looping effects</h3><div class="tv-row" id="loops"></div>
+    <h3>Engine</h3>
+    <div class="tv-row">
+      <button class="sd-button" type="button" id="decal">Decals</button>
+      <button class="sd-button" type="button" id="trail">Trail</button>
+      <button class="sd-button" type="button" id="flash">Light flash</button>
+      <button class="sd-button" type="button" id="shake">Shake + flash + blur</button>
+      <button class="sd-button" type="button" id="storm">Storm</button>
+      <button class="sd-button" type="button" id="clear">Clear all</button>
+    </div>
+    <div class="ts-slider tv-slider"><span>Time</span><input type="range" id="time" min="0" max="24" step="0.01"><span id="timeOut"></span></div>
+    <div class="tv-slider"><span>Burst ×</span><input type="range" id="mult" min="1" max="20" step="1" value="1"><span id="multOut">1</span></div>
+    <div class="tv-row">
+      <label>Quality <select id="quality"><option>low</option><option>medium</option><option>high</option></select></label>
+      <label><input type="checkbox" id="auto"> Auto-fire every effect</label>
+      <button class="sd-button" type="button" id="hide">Hide</button>
+    </div>
+  </aside>
+  <button class="sd-button tv-show" type="button" id="show" hidden>Controls</button>
+  <pre class="sd-panel tv-stats" id="stats">loading…</pre>
+  <div class="tv-wait" id="wait">Lighting the lamps…</div>
+  <script type="module">
+    import * as THREE from 'three';
+    import { Game } from '../src/core/Game.js';
+    import { loadModules } from '../src/core/ModuleLoader.js';
+    import { MODULES } from '../src/core/modules.js';
+    import { WORLD } from '../src/data/world.js';
+    import { TUNING as SKY } from '../src/world/Sky.js';
+    import { TUNING as WEATHER } from '../src/world/Weather.js';
+
+    const $ = (id) => document.getElementById(id);
+    const game = new Game({ canvas: $('game-canvas'), uiRoot: $('ui-root'), touchRoot: $('touch-root'), debug: true });
+    await game.initCore();
+    const want = new Set(['terrain', 'sky', 'weather', 'player', 'vfx', 'postfx']);
+    const manifest = MODULES.filter((m) => want.has(m.id));
+    await loadModules(game, manifest);
+    const t0 = performance.now();
+    await game.initModules(manifest); // includes vfx.warmup()
+    const warmMs = performance.now() - t0;
+    game.start();
+    game._dirty = true;
+    const vfx = game.sys('vfx'), sky = game.sys('sky'), weather = game.sys('weather');
+    const ground = (x, z) => game.sys('terrain').getHeightAt(x, z);
+    const start = game.get('terrain') ? WORLD.locations.copperbell : { x: 0, z: 0 };
+    game.player.teleport(start.x + 20, start.z + 20);
+    sky.setTime(18.2); SKY.freezeTime = true; WEATHER.auto = false;
+    game.setState('playing');
+    $('wait').remove();
+
+    // ---------- fly camera
+    const rig = game.cameraRig, follow = rig.lateUpdate.bind(rig), cam = game.camera;
+    const fly = { on: true, yaw: 1.2, pitch: -0.12, pos: new THREE.Vector3(start.x - 30, ground(start.x - 30, start.z + 60) + 3, start.z + 60) };
+    const fwd = new THREE.Vector3(), right = new THREE.Vector3();
+    rig.lateUpdate = (dt, rawDt) => {
+      if (!fly.on || game.state !== 'playing') return follow(dt, rawDt);
+      const inp = game.input;
+      if (!game.ui.isScreenOpen()) { fly.yaw -= inp.look.x; fly.pitch = Math.max(-1.5, Math.min(1.5, fly.pitch - inp.look.y)); }
+      const speed = (inp.isDown('sprint') ? 60 : 10) * rawDt, cp = Math.cos(fly.pitch);
+      fwd.set(-Math.sin(fly.yaw) * cp, Math.sin(fly.pitch), -Math.cos(fly.yaw) * cp); right.set(Math.cos(fly.yaw), 0, -Math.sin(fly.yaw));
+      fly.pos.addScaledVector(fwd, inp.move.y * speed).addScaledVector(right, inp.move.x * speed);
+      if (inp.isDown('jump')) fly.pos.y += speed; if (inp.isDown('crouch')) fly.pos.y -= speed;
+      fly.pos.y = Math.max(fly.pos.y, ground(fly.pos.x, fly.pos.z) + 1.2);
+      cam.position.copy(fly.pos); cam.rotation.set(fly.pitch, fly.yaw, 0, 'YXZ');
+      game.player.position.set(fly.pos.x, ground(fly.pos.x, fly.pos.z), fly.pos.z);
+    };
+    game.player.setControl(false);
+
+    /** A point on the ground 12 m ahead of the camera. */
+    const ahead = (dist = 12, up = 0) => {
+      const d = new THREE.Vector3(-Math.sin(fly.yaw), 0, -Math.cos(fly.yaw));
+      const p = fly.pos.clone().addScaledVector(d, dist);
+      p.y = ground(p.x, p.z) + up;
+      return p;
+    };
+    const UP = new THREE.Vector3(0, 1, 0);
+
+    // ---------- gallery
+    const LOOPS = new Set(['fog_bank', 'god_rays', 'heat_haze', 'rainbow', 'lamp_glow', 'dust_motes', 'fireflies']);
+    const SPAWN = {
+      lightning_bolt: () => ({ position: ahead(220) }),
+      shooting_star: () => ({}),
+      god_rays: () => ({ position: ahead(14, 0), scale: 6 }),
+      lamp_glow: () => ({ position: ahead(8, 2), flicker: 0.2 }),
+      dust_motes: () => ({ position: ahead(6, 1.6) }),
+      fireflies: () => ({ position: ahead(10) }),
+      fog_bank: () => ({ position: ahead(40) }),
+      rainbow: () => ({ strength: 1 }),
+      heat_haze: () => ({ strength: 1 }),
+    };
+    const handles = new Map();
+    let mult = 1;
+    const fire = (name) => {
+      const opts = SPAWN[name] ? SPAWN[name]() : { position: ahead(12, 0.05), normal: UP };
+      if (LOOPS.has(name)) {
+        const h = handles.get(name);
+        if (h) { h.stop(); handles.delete(name); }
+        else handles.set(name, vfx.spawn(name, opts));
+        return;
+      }
+      for (let i = 0; i < mult; i++) {
+        const o = { ...opts };
+        if (o.position && mult > 1) o.position = o.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 0, (Math.random() - 0.5) * 6));
+        vfx.spawn(name, o);
+      }
+    };
+    for (const name of [...vfx.defs.keys()].sort()) {
+      const b = Object.assign(document.createElement('button'), { className: 'sd-button', type: 'button', textContent: name.replace(/_/g, ' ') });
+      b.dataset.fx = name;
+      b.addEventListener('click', () => fire(name));
+      $(LOOPS.has(name) ? 'loops' : 'bursts').append(b);
+    }
+    $('decal').addEventListener('click', () => {
+      for (const [i, n] of ['scorch', 'bulletHole', 'hoofprint', 'footprint'].entries()) {
+        const p = ahead(7 + i * 1.2, 0); const nrm = game.sys('terrain').getNormalAt(p.x, p.z, new THREE.Vector3());
+        vfx.decal(n, { position: p, normal: nrm, size: n === 'scorch' ? 2.5 : 0.45, lifetime: 20, angle: fly.yaw });
+      }
+    });
+    let orb = null;
+    $('trail').addEventListener('click', () => {
+      if (!orb) { orb = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 8), new THREE.MeshStandardMaterial({ color: 0xffd080, emissive: 0xffa040, emissiveIntensity: 4 })); game.scene.add(orb); }
+      orb.userData.t = 0; orb.userData.c = ahead(10, 1.5); orb.visible = true;
+      orb.userData.h?.stop(); orb.userData.h = vfx.trail(orb, { width: 0.25, color: 0xffb060, life: 0.5, additive: true });
+    });
+    $('flash').addEventListener('click', () => vfx.lightFlash({ position: ahead(5, 1.2), color: 0xffa040, intensity: 3, radius: 10, seconds: 0.25 }));
+    $('shake').addEventListener('click', () => vfx.screen({ shake: 0.6, flash: 0.35, blur: 0.6, seconds: 0.4 }));
+    $('storm').addEventListener('click', () => weather.set(weather.current === 'storm' ? 'clear' : 'storm', 3));
+    $('clear').addEventListener('click', () => { for (const h of handles.values()) h.stop(); handles.clear(); vfx.pools.alpha.clear(); vfx.pools.additive.clear(); });
+    $('mult').addEventListener('input', (e) => { mult = Number(e.target.value); $('multOut').textContent = mult; });
+    $('time').addEventListener('input', (e) => sky.setTime(Number(e.target.value)));
+    $('quality').value = game.quality.name;
+    $('quality').addEventListener('change', (e) => { game.settings.set('quality', e.target.value); game.applyQuality(); });
+    $('hide').addEventListener('click', () => { $('help').hidden = true; $('show').hidden = false; });
+    $('show').addEventListener('click', () => { $('help').hidden = false; $('show').hidden = true; });
+
+    // ---------- per-frame: orbit the trail orb, auto-fire, readout
+    let n = 0, autoT = 0, autoI = 0, peakMs = 0;
+    const bursts = [...vfx.defs.keys()].filter((k) => !LOOPS.has(k));
+    let last = performance.now();
+    const loop = () => {
+      requestAnimationFrame(loop);
+      const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
+      if (orb?.visible) { const u = orb.userData; u.t += dt; orb.position.set(u.c.x + Math.cos(u.t * 3) * 3, u.c.y + Math.sin(u.t * 5) * 0.6, u.c.z + Math.sin(u.t * 3) * 3); if (u.t > 6) { orb.visible = false; u.h.stop(); } }
+      if ($('auto').checked && (autoT -= dt) <= 0) { autoT = 0.5; fire(bursts[autoI++ % bursts.length]); }
+      peakMs = Math.max(peakMs * 0.98, game.frameMs);
+      if ((n = (n + 1) % 10)) return;
+      if (document.activeElement !== $('time')) $('time').value = sky.timeOfDay;
+      $('timeOut').textContent = `${String(Math.floor(sky.timeOfDay)).padStart(2, '0')}:${String(Math.floor((sky.timeOfDay % 1) * 60)).padStart(2, '0')}`;
+      document.querySelectorAll('[data-fx]').forEach((b) => b.classList.toggle('on', handles.has(b.dataset.fx)));
+      const info = game.renderer.info.render;
+      $('stats').textContent = [
+        `particles ${vfx.countParticles()} / ${vfx.pools.alpha.capacity + vfx.pools.additive.capacity}  emitters ${vfx.stats.emitters}  custom ${vfx.stats.customs}`,
+        `trails ${vfx.trails.active}  spawned ${vfx.stats.spawned}  tier ${vfx.tier}  warmup ${warmMs.toFixed(0)} ms`,
+        `${game.fps.toFixed(0)} fps · cpu ${game.frameMs.toFixed(1)} ms (peak ${peakMs.toFixed(1)}) · ${info.calls} calls · ${(info.triangles / 1000).toFixed(0)}k tris`,
+        `programs ${game.renderer.info.programs.length} · weather ${weather.current} · soft ${game.sys('postfx').targets?.depthLin ? 'on' : 'off'}`,
+      ].join('\n');
+    };
+    loop();
+    window.__fly = fly; window.__fire = fire;
+    game.ui.notify('Effects gallery ready. Nothing here is saved.');
+  </script>
+</body>
+</html>

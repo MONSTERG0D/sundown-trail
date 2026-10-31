@@ -79,7 +79,7 @@ export class Precipitation {
     });
     this.mesh = new THREE.Mesh(this.geometry, this.material);
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 50; this.mesh.name = kind === 'snow' ? 'Snow' : 'Rain';
-    this.mesh.visible = false;
+    this.mesh.visible = false; this.mesh.userData.warmup = true; // VFX.warmup compiles it while hidden
     this.setQuality(quality);
   }
 

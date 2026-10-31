@@ -202,3 +202,79 @@ One entry per part, newest last. Paste this file into every build chat with GAME
 - Fog is uniform exponential. Valley fog is a density boost near the ground, not banks (fog banks come with 2B VFX).
 - Cloud shadows on the ground are not done yet.
 - Snow cover is a flat overlay; snow on props comes later.
+
+## Part 2B: the shared VFX engine and the weather and light effects (31 Oct 2026)
+
+**Built:**
+- **render/VFX.js** is the effects engine every part spawns through.
+  - **Particles**: GPU-instanced in two pools, alpha and additive. Capacity is `quality.maxParticles` × 0.6 and × 0.45 (at least 256 each).
+    - All motion runs in the vertex shader from the birth state: velocity, gravity, drag, wind, size and colour over life, fade-in/out, spin, flipbook frames.
+    - Flags select velocity-stretched streaks, flat ground quads, ambient-lit smoke and pulsing glows.
+    - Bursts write into a ring buffer with one partial upload per frame and allocate nothing.
+    - Continuous emitters are pooled behind `{ stop(), setPosition() }` handles. They can follow a parent object, prewarm, and sit a set height above the terrain.
+  - **Decals**: instanced and fading, in a ring buffer (64/160/400 by quality preset).
+  - **Trails**: 12 pooled camera-facing ribbons.
+  - **Light flashes**: pooled point lights (1/2/4 by quality preset). They are always in the scene, so the shader light count never changes.
+  - **Screen feedback**: shake, flash and zoom blur.
+  - **Quality tiers**: counts ×0.35/0.65/1, and effects can declare `minTier`.
+  - **Soft particles on High**: PostFX copies linear depth after the opaque pass, then draws the VFX layer (layer 2) in a second pass. On Low and Medium the layer draws in the main pass.
+- **render/vfx/Atlas.js**: a canvas-drawn 4×4 atlas. Frames: dot, three smoke puffs, spark, ring, rain crown, glint, glow, leaf, mote, scorch, bullet hole, hoofprint, footprint, fog wisp.
+- **Weather effects library**:
+  - rain_splash and ripple, spawned by Weather around the camera at 160/s in full rain, with ripples on water
+  - fog_bank (Medium+): ground-hugging wisps that follow the camera on fog mornings and in the fog state
+  - lightning_bolt: a branching midpoint-displacement bolt, HDR so it blooms, with a matching flicker and a light flash when near
+  - rainbow: primary and faint secondary bows around the antisolar point. It fades with `weather.afterStorm`, needs the sun below about 35°, and appears after a storm once the rain eases.
+  - heat_haze: a screen-space shimmer over distant ground. Weather turns it on over Saltmesa on clear afternoons.
+- **Light effects library**:
+  - god_rays (Medium+): soft shafts along the sun direction
+  - lamp_glow: pooled flickering halos
+  - dust_motes (Medium+)
+  - shooting_star: Sky fires one every 20–70 s on clear nights
+  - fireflies (Medium+): Sky spawns them around the player at dusk, 18:54–22:30, in the valley and along the river
+- **PostFX additions**: `blur(amount, seconds)` (zoom blur), `setHeatHaze(v)`, `compileScene(scene, camera)` and the soft-effects pass.
+- **Weather and Sky additions**:
+  - Weather TUNING: `fogBanks`, `rainbows`, `heatHaze`
+  - Sky TUNING: `shootingStarMin`, `shootingStarMax`, `fireflies`
+  - Sky's lights and the VFX point lights are also on layer 2.
+- **Shader warmup**: `vfx.warmup()` shows every hidden effect mesh (and anything with `userData.warmup`, such as rain and snow), then compiles the whole scene into PostFX's HDR target. The tone-mapping and colour-space variants therefore match the real frame.
+- **tests/test-vfx.html**: a gallery of every defined effect (bursts fire, loops toggle), decals, a trail on an orbiting orb, a light flash, shake/flash/blur, a storm toggle, a time slider, a burst multiplier, quality switching, auto-fire, and a readout of particles, emitters, draw calls and shader programs.
+
+**Files:**
+- new: src/render/VFX.js, src/render/vfx/Atlas.js, Shared.js, ParticlePool.js, Decals.js, Trails.js, library/weather.js, library/light.js, tests/test-vfx.html
+- changed: src/render/PostFX.js, src/render/postfx/Shaders.js (linear depth, heat haze, radial blur), src/world/Weather.js, src/world/Sky.js, src/world/weather/Precipitation.js, README.md
+
+**Public API (Bible §11 VFX API unchanged):**
+- `spawn(name, { position, normal, direction, scale, color, parent, count })` returns a handle. Bursts return a shared inert handle.
+- `decal(name, { position, normal, size, lifetime, color, angle })`. `name` is an effect with a `decal` block or an atlas frame name.
+- `trail(object3d, { width, color, life, additive })`
+- `lightFlash({ position, color, intensity, radius, seconds })`
+- `screen({ shake, flash, blur, seconds })`
+- `define(name, def)` (the definition format is documented at the top of VFX.js)
+- `warmup()`
+- Extras: `countParticles()`, `tierFactor(part)`, `stats`, `pools`, `defs`
+- Exports: VFX `TUNING`, `NULL_HANDLE`, `FRAMES`; vfx/Shared `SHARED`, `VFX_LAYER`, `SHARED_FRAG_GLSL`, `withShared`; ParticlePool `FLAG`, `STRIDE`
+
+**Decisions:**
+- Later parts add their own effects by calling `vfx.define` from their own files (Gunplay in Part 6, Riding in Part 5, Fire in Parts 9 and 10, Nature in Part 3 or 10). They reuse the atlas frames or add frames to it.
+- The effect shader inputs (time, wind, ambient light, fog colour and density, the soft-depth texture) are shared uniform objects, so one write per frame updates every effect.
+- Effects are fogged in their own shaders, using the scene's FogExp2 colour and density.
+
+**Tests:**
+- Browser (desktop pane, High):
+  - Every effect spawns, and so do decals, trails, flashes, screen shake, storm, lightning and snow. The shader program count stays at 41 before and after: no mid-game compiles.
+  - God rays, lamp glow, motes, a lightning bolt in a storm, fog banks at dawn, a rainbow after rain and decals all render as intended.
+  - CPU time 1.0–1.9 ms per frame with effects running.
+- `npm test` still passes 23 (VFX needs WebGL, so it is covered by the browser gallery).
+
+**Fixes during testing:**
+- PostFX: a `_blur` property clashed with the `_blur()` method.
+- PostFX: targets were not rebuilt when the drawing buffer was 0×0, which happens when the pane is hidden.
+- Rainbow: two handles fought over the same mesh.
+- Light flashes were 4× too bright.
+- Shaders compiled at first draw because warmup compiled the on-screen variants; it now compiles for the HDR target.
+
+**Known issues:**
+- Shooting stars and fireflies were only seen briefly, and the soft-particle pass is not yet profiled on a phone.
+- Medium's god rays are the cheap ⅛ version; light shafts (god_rays) are Medium+ only.
+- Bolt geometry is built per strike (a few KB, at most one strike every 6 s).
+- The heat-haze strength is not yet tuned against real Saltmesa views.

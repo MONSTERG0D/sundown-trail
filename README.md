@@ -2,7 +2,7 @@
 
 An original open-world western for Android, iOS and desktop browsers, inspired by the feel of Red Dead Redemption 2 and built part by part with Claude. Everything (models, animation, effects, sound, music) is generated in code.
 
-**Status:** Part 1, terrain and world layout. The placeholder cowboy walks the whole 2 × 2 km Ashwater County: the Greywind Range with its waterfall and snowy lumber-camp pass, the Ashwater Valley and its river, the Blackstone Hills, Saltmesa's mesas, canyon maze and salt pan, Mirror Lake, and the roads between every location. Sky, vegetation and water arrive in Parts 2 and 3.
+**Status:** Part 2, sky, light, weather and effects. The placeholder cowboy walks the whole 2 × 2 km Ashwater County under a 40-minute day: dawn, golden hour, moonlit nights with stars, drifting clouds, rain, storms with lightning and thunder, snow above the snow line, morning valley fog, wet ground, a rainbow after storms, heat haze over Saltmesa and fireflies at dusk. A filmic camera look adds bloom, god rays, colour grading, motion blur and the Focus look. Vegetation and water arrive in Part 3.
 
 ## Run it
 
@@ -19,6 +19,8 @@ Useful extras:
 - `http://localhost:8000/?debug=1` shows an FPS and draw-call overlay, the tuning panel (F1 or the Tune button) and console helpers such as `__game.debug.teleport(20, 8)` and `__game.debug.giveMoney(50)`.
 - `http://localhost:8000/tests/test-core.html` drops you straight onto the old flat test ground with debug tools on. Nothing there is saved.
 - `http://localhost:8000/tests/test-terrain.html` flies you over the world: fly or walk mode, a clickable minimap, wireframe and LOD colours, and noise sliders that regenerate the land.
+- `http://localhost:8000/tests/test-sky.html` is the sky and weather lab: scrub the time of day, change the day length, pick any weather or let it run on its own, strike lightning, switch colour grades, Focus look, depth of field and quality, and fly to the valley, desert, highlands or lake.
+- `http://localhost:8000/tests/test-vfx.html` is the effects gallery: it spawns every effect in front of the camera, toggles looping ones, and shows decals, trails, light flashes and screen shake. It also has a burst multiplier, quality switching and a live particle, draw-call and shader-program readout. The program count should not rise as you fire effects.
 - Add `?nocache` to any URL to regenerate the world instead of loading the cached copy.
 
 ## Controls in Part 0

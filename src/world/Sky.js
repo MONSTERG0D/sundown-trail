@@ -5,6 +5,7 @@ import { WORLD, WORLD_SEED } from '../data/world.js';
 import { mulberry32 } from '../core/utils/rng.js';
 import { smoothstep, lerp } from '../core/utils/math.js';
 import { SKY_VERTEX, SKY_FRAGMENT, createCloudTexture } from './sky/SkyShader.js';
+import { VFX_LAYER } from '../render/vfx/Shared.js';
 
 /**
  * Sky (Part 2): time of day, sky dome, sun and moon, the key light with stable player-following shadows,
@@ -17,6 +18,7 @@ export const TUNING = {
   sunDisc: 38, sunHalo: 1.0, haze: 0.75, stars: 1.0, milkyWay: 1.0, cloudSpeed: 1.0,
   shadowRangeHigh: 80, shadowRangeMedium: 55, shadowDistance: 260, shadowBias: -0.00035, shadowNormalBias: 0.03,
   envEvery: 1.5, envSize: 64, fogBase: 0.0009, fogNoTerrain: 0.0035,
+  shootingStarMin: 20, shootingStarMax: 70, fireflies: true,
 };
 
 /**
@@ -67,6 +69,7 @@ export default class Sky extends System {
     Object.assign(key.shadow.camera, { near: 1, far: TUNING.shadowDistance * 2 });
     this.sunLight = key;
     this.hemiLight = new THREE.HemisphereLight(0xffffff, 0x000000, 0);
+    key.layers.enable(VFX_LAYER); this.hemiLight.layers.enable(VFX_LAYER); // present in PostFX's soft-effects pass too
     g.scene.add(key, key.target, this.hemiLight);
     g.scene.fog = new THREE.FogExp2(0xd1dbe2, TUNING.fogBase);
     g.scene.background = null;
@@ -140,6 +143,7 @@ export default class Sky extends System {
     this._envT += dt;
     const every = this.game.quality.name === 'low' ? TUNING.envEvery * 3 : TUNING.envEvery;
     if (this._envDirty || this._envT > every) this._updateEnv();
+    this._nightEffects(dt);
   }
 
   _events(prev, now) {
@@ -227,6 +231,23 @@ export default class Sky extends System {
     const L = this.look;
     L.exposure = P.exposure * (1 + dark * 0.1); L.warmth = P.warmth * (1 - dark * 0.7) - dark * 0.08;
     L.saturation = P.saturation * (1 - dark * 0.3); L.contrast = P.contrast; L.night = this.night; L.daylight = this.daylight;
+  }
+
+  /** Shooting stars on clear nights; fireflies at dusk in the valley and along the river (Part 2B VFX). */
+  _nightEffects(dt) {
+    const g = this.game, vfx = g.sys('vfx');
+    if (vfx.isFallback) return;
+    const w = g.get('weather'), clear = !w || (w.cloudCover < 0.55 && w.rain < 0.05);
+    this._starT = (this._starT ?? 30) - dt;
+    if (this._starT <= 0) {
+      this._starT = TUNING.shootingStarMin + Math.random() * (TUNING.shootingStarMax - TUNING.shootingStarMin);
+      if (this.night > 0.8 && clear) vfx.spawn('shooting_star');
+    }
+    const p = g.player?.position || g.camera.position, t = this.timeOfDay;
+    const biome = g.sys('terrain').getBiomeAt(p.x, p.z);
+    const want = TUNING.fireflies && clear && t > 18.9 && t < 22.5 && (biome === 'valley' || biome === 'riverbank') && (!w || w.wind.length() < 7);
+    if (want && !this._fireflies) this._fireflies = vfx.spawn('fireflies', { position: p });
+    if (this._fireflies) { if (!want) { this._fireflies.stop(); this._fireflies = null; } else this._fireflies.setPosition(p); }
   }
 
   /** Centre the shadow box on the player and snap it to whole shadow-map texels so edges don't crawl while moving. */

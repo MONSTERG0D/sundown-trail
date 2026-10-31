@@ -20,6 +20,7 @@ export const TUNING = {
   fogBase: 0.0009, fogMax: 0.0085, rainFog: 0.0011, valleyFog: 1.0, valleyFogChance: 0.55,
   lightningMin: 6, lightningMax: 20, lightningNear: 250, lightningFar: 1400, thunderSpeed: 343,
   gustStrength: 0.45, windTurn: 0.04, splashesPerSecond: 160, splashRadius: 14,
+  fogBanks: true, rainbows: true, heatHaze: true,
 };
 
 /** Target parameters of each state. cloud: cover 0..1, dark: overcast dimming, wind in m/s. */
@@ -91,7 +92,7 @@ export default class Weather extends System {
     this._dur = Math.max(0.01, seconds ?? this.rng.range(TUNING.transitionMin, TUNING.transitionMax));
     this.current = type;
     this._hold = this._dur + this.rng.range(TUNING.holdMin, TUNING.holdMax);
-    if (from === 'storm' && type !== 'storm') this.afterStorm = 1;
+    if (from === 'storm' && type !== 'storm') { this.afterStorm = 1; this._rainbowDue = true; }
     if (from !== type) this.game.events.emit(EVENTS.WEATHER_CHANGED, { from, to: type });
   }
 
@@ -148,6 +149,7 @@ export default class Weather extends System {
     this._snowLight.copy(this._light).multiplyScalar(1.6);
     this.snowFx.update(this.snow, cam, this.wind, this._snowLight, t, pixel);
     this._splashes(dt, cam);
+    this._effects(cam, hour, region);
     this._sound();
   }
 
@@ -266,7 +268,27 @@ export default class Weather extends System {
     }
   }
 
+  /** Effects that follow the weather (Part 2B VFX): valley fog banks, the rainbow after a storm, desert heat haze. */
+  _effects(cam, hour, region) {
+    const vfx = this.game.sys('vfx'), T = TUNING;
+    if (vfx.isFallback) return;
+    // fog banks around the camera on fog mornings and in the fog state
+    const fogWant = T.fogBanks && (this.valleyFog > 0.25 || this.params.fog > 0.6);
+    if (fogWant && !this._fogBank) this._fogBank = vfx.spawn('fog_bank', { position: cam });
+    if (this._fogBank) {
+      if (!fogWant && (this.valleyFog < 0.15 && this.params.fog < 0.45)) { this._fogBank.stop(); this._fogBank = null; }
+      else this._fogBank.setPosition(cam);
+    }
+    // a rainbow once the rain has eased after a storm (it fades itself with afterStorm and the sun)
+    if (this._rainbowDue && this.rain < 0.25) { this._rainbowDue = false; if (T.rainbows) vfx.spawn('rainbow'); }
+    // heat haze over Saltmesa on clear afternoons
+    const hazeWant = T.heatHaze && region === 'saltmesa' && this.cloudCover < 0.5 && this.rain < 0.05 && hour > 10.5 && hour < 17.5;
+    if (hazeWant && !this._haze) this._haze = vfx.spawn('heat_haze', { strength: 1 });
+    if (!hazeWant && this._haze) { this._haze.stop(); this._haze = null; }
+  }
+
   dispose() {
+    this._fogBank?.stop(); this._haze?.stop();
     this.rainFx?.dispose(); this.snowFx?.dispose();
     this._rainSound?.stop?.(0.5);
   }

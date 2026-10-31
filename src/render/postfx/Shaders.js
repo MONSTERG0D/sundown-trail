@@ -104,7 +104,7 @@ uniform vec2 uResolution; uniform float uTime; uniform float uExposure; uniform 
 uniform mat4 uInvViewProj; uniform mat4 uPrevViewProj; uniform float uMotion; uniform float uAOStrength;
 uniform float uNear; uniform float uFar; uniform vec3 uDof; // focus distance, focus range, amount
 uniform float uWarmth; uniform float uSaturation; uniform float uContrast; uniform vec3 uLift; uniform vec3 uGamma; uniform vec3 uGain; uniform float uSepia;
-uniform float uFocus; uniform float uVignette; uniform float uGrain; uniform vec4 uFlash; uniform float uDither;
+uniform float uFocus; uniform float uVignette; uniform float uGrain; uniform vec4 uFlash; uniform float uDither; uniform float uHeat; uniform float uRadial;
 varying vec2 vUv;
 
 vec3 RRTAndODTFit(vec3 v) { vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }
@@ -125,15 +125,22 @@ void main() {
     float edge = smoothstep(0.45, 0.95, r) * uFocus;
     uv += vec2(sin(uv.y * 40.0 + uTime * 3.0), cos(uv.x * 36.0 - uTime * 2.6)) * 0.0025 * edge;
   }
-  vec3 c = texture2D(tScene, uv).rgb;
 #ifdef USE_DEPTH
+  // desert heat haze: distant ground shimmers
+  if (uHeat > 0.001) {
+    float d0 = texture2D(tDepth, uv).x;
+    float vz0 = -perspectiveDepthToViewZ(d0, uNear, uFar);
+    float far = smoothstep(35.0, 160.0, vz0) * step(d0, 0.99999);
+    uv += vec2(sin(uv.y * 220.0 + uTime * 7.0), cos(uv.x * 160.0 + uTime * 5.3)) * 0.0011 * uHeat * far;
+  }
   float depth = texture2D(tDepth, uv).x;
 #endif
+  vec3 c = texture2D(tScene, uv).rgb;
 #if MOTION_SAMPLES > 0
   {
     vec4 wp = uInvViewProj * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0); wp /= wp.w;
     vec4 pp = uPrevViewProj * wp; vec2 prev = pp.xy / pp.w * 0.5 + 0.5;
-    vec2 vel = (uv - prev) * uMotion;
+    vec2 vel = (uv - prev) * uMotion + (uv - 0.5) * uRadial;
     float L = length(vel);
     if (L > 0.035) vel *= 0.035 / L;
     if (L > 0.0008) {
@@ -192,3 +199,9 @@ void main() {
 export const DEPTH_PROBE_FRAG = /* glsl */`
 uniform sampler2D tDepth; varying vec2 vUv;
 void main() { gl_FragColor = vec4(texture2D(tDepth, vUv).x, 0.0, 0.0, 1.0); }`;
+
+/** Linear view depth in metres (for soft particles). */
+export const LINEAR_DEPTH_FRAG = /* glsl */`
+#include <packing>
+uniform sampler2D tDepth; uniform float uNear; uniform float uFar; varying vec2 vUv;
+void main() { float d = texture2D(tDepth, vUv).x; gl_FragColor = vec4(d >= 1.0 ? 1e4 : -perspectiveDepthToViewZ(d, uNear, uFar), 0.0, 0.0, 1.0); }`;
