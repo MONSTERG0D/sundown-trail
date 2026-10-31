@@ -382,3 +382,9 @@ One entry per part, newest last. Paste this file into every build chat with GAME
 - Part 9: towns go inside the pads, which vegetation and fences already avoid.
 - Part 13: restore the ranch by replacing `props.areas.ranch`.
 - Part 10: wildlife can use `vegetation.counts()` and the chunk lists for cover.
+
+**Polish backlog (agreed with the user, 1 Nov 2026; do in a later polish part):**
+- Props textures: bake realistic weathered wood, charred wood, barn paint, stone, adobe and oak bark in Blender (as for the terrain) with normal and roughness maps, replacing the 256 px canvas patterns.
+- Water: screen-space refraction of the riverbed, depth fog from the depth buffer, sharper reflections, and a Blender-baked ripple normal map.
+- Waterfall: a real falling curtain mesh with scrolling streaks, a foam pool at the base and stronger spray, instead of the steep, foamy river surface.
+- Bridge and ranch geometry: individual planks with gaps, bevels and nails, more weathering variation, and more debris around the ruin.
