@@ -278,3 +278,5 @@ One entry per part, newest last. Paste this file into every build chat with GAME
 - Medium's god rays are the cheap ⅛ version; light shafts (god_rays) are Medium+ only.
 - Bolt geometry is built per strike (a few KB, at most one strike every 6 s).
 - The heat-haze strength is not yet tuned against real Saltmesa views.
+
+**Phone check (Part 2, 31 Oct 2026):** the user tested the main game and the Part 2 test pages on a Vivo X50 over Wi-Fi (`http://<PC IP>:8000`; Windows Firewall rule for TCP 8000) and reported that they run well. Exact FPS figures were not recorded.
