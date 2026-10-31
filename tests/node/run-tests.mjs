@@ -25,6 +25,8 @@ import { TerrainData } from '../../src/world/terrain/TerrainData.js';
 import { sampleCatmullRom, segmentDistance, smoothProfile } from '../../src/world/terrain/Splines.js';
 import { limitGrade } from '../../src/world/terrain/Carving.js';
 import { triangleHeight, N as GRID_N } from '../../src/world/terrain/Grid.js';
+import Sky, { TUNING as SKY_TUNING, SKY_KEYS } from '../../src/world/Sky.js';
+import Weather, { STATES as WEATHER_STATES, TUNING as WEATHER_TUNING } from '../../src/world/Weather.js';
 
 let passed = 0, failed = 0;
 async function test(name, fn) {
@@ -285,6 +287,78 @@ await test('terrain queries: heights match the mesh triangles, normals, biomes, 
   const flat = new Vector3(0, 0, -1), o = new Vector3(150, 60, -300); // north into the Greywind Range
   const hit = td.raycast(o, flat, 1500); assert.ok(hit && hit.distance > 50 && hit.point.y >= td.getHeightAt(hit.point.x, hit.point.z) - 0.05);
   assert.equal(td.raycast(new Vector3(0, 400, 0), new Vector3(0, 1, 0), 100), null);
+});
+
+console.log('sky & weather');
+await test('sky: sun rises east at 06:00, stands high in the south at noon, sets west at 18:30, stays continuous', () => {
+  const d = new Vector3(), prev = new Vector3();
+  Sky.directionFromAngle(Sky.sunAngle(SKY_TUNING.sunrise), d); near(d.y, 0, 1e-9); assert.ok(d.x > 0.9, 'east is +x');
+  Sky.directionFromAngle(Sky.sunAngle(12.25), d); assert.ok(d.y > 0.85 && d.z > 0.3, 'high, south (+z)');
+  Sky.directionFromAngle(Sky.sunAngle(SKY_TUNING.sunset), d); near(d.y, 0, 1e-9); assert.ok(d.x < -0.9, 'west');
+  Sky.directionFromAngle(Sky.sunAngle(0), d); assert.ok(d.y < -0.5, 'midnight below');
+  Sky.directionFromAngle(Sky.sunAngle(23.999), prev);
+  for (let m = 0; m <= 24 * 60; m++) { // one-minute steps: never jumps more than ~0.5°
+    Sky.directionFromAngle(Sky.sunAngle(m / 60), d);
+    assert.ok(d.clone().sub(prev).length() < 0.009, `jump at ${m} min`); prev.copy(d);
+  }
+});
+await test('sky: palette wraps at midnight and changes smoothly minute to minute', () => {
+  const g = fakeGame(); g.quality = { name: 'medium' }; const sky = new Sky(g);
+  assert.ok(SKY_KEYS[0].h === 0 && SKY_KEYS.at(-1).h < 24);
+  const at = (t) => { const p = sky._palette(t); return { e: p.exposure, r: p.horizon.r, g: p.zenith.g, w: p.warmth }; };
+  let last = at(0);
+  for (let m = 1; m <= 24 * 60; m++) {
+    const c = at((m / 60) % 24);
+    for (const k of Object.keys(c)) assert.ok(Math.abs(c[k] - last[k]) < 0.03, `${k} jumps at ${m} min`);
+    last = c;
+  }
+  const n = at(23), noon = at(12); assert.ok(n.e > noon.e * 1.5 && n.w < 0 && noon.w > 0, 'night exposure up, teal; noon warm');
+});
+await test('sky: time advances 24 h in dayMinutes, wraps the day, emits hour/dawn/dusk, round-trips', () => {
+  const g = fakeGame(); g.quality = { name: 'medium' }; const sky = new Sky(g);
+  sky._apply = () => {}; sky._updateEnv = () => {}; // no GPU in Node
+  const seen = { hour: 0, dawn: 0, dusk: 0 };
+  g.events.on(EVENTS.TIME_HOUR, () => seen.hour++); g.events.on(EVENTS.TIME_DAWN, () => seen.dawn++); g.events.on(EVENTS.TIME_DUSK, () => seen.dusk++);
+  sky.setTime(5);
+  const steps = SKY_TUNING.dayMinutes * 60 * 30;
+  for (let i = 0; i < steps; i++) sky.update(1 / 30);
+  near(sky.timeOfDay, 5, 0.01); assert.equal(sky.day, 2);
+  assert.equal(seen.hour, 24); assert.equal(seen.dawn, 1); assert.equal(seen.dusk, 1);
+  const s = new Sky(g); s._apply = () => {}; s.deserialize(sky.serialize()); near(s.timeOfDay, 5, 0.01); assert.equal(s.day, 2);
+  s.deserialize(undefined); s.deserialize({ time: 'x' });
+});
+await test('weather: transitions are continuous, wetness follows rain, snow above the snow line', () => {
+  const g = fakeGame(); g.camera = { position: new Vector3(0, 10, 0) }; g.player = null; g.quality = { name: 'medium' };
+  const played = []; g.audio = { ctx: null, play: (n) => played.push(n) }; const w = new Weather(g);
+  w.rainFx = w.snowFx = { update() {} };
+  WEATHER_TUNING.auto = false;
+  const changes = []; g.events.on(EVENTS.WEATHER_CHANGED, (e) => changes.push(e));
+  w.set('storm', 60); assert.deepEqual(changes, [{ from: 'clear', to: 'storm' }]); assert.equal(w.current, 'storm');
+  let last = w.cloudCover;
+  for (let i = 0; i < 30 * 70; i++) { w.update(1 / 30); assert.ok(Math.abs(w.cloudCover - last) < 0.002, 'smooth'); last = w.cloudCover; }
+  near(w.cloudCover, WEATHER_STATES.storm.cloud, 1e-6); assert.ok(w.rain > 0.95 && w.wetness > 0.2);
+  assert.ok(played.some((n) => n.startsWith('thunder')), 'lightning brings thunder');
+  g.camera.position.y = WORLD.snowLine + 20; w.update(1 / 30);
+  assert.ok(w.snow > 0.95 && w.rain < 0.01, 'rain turns to snow high up');
+  w.set('clear', 1); for (let i = 0; i < 30 * 120; i++) w.update(1 / 30);
+  assert.ok(w.rain === 0 && w.wetness < 0.95 && w.fogDensity >= WEATHER_TUNING.fogBase);
+  w.set('nonsense'); assert.equal(w.current, 'clear');
+  const w2 = new Weather(g); w2.deserialize(w.serialize()); assert.equal(w2.current, 'clear'); near(w2.wetness, w.wetness, 0.001);
+  WEATHER_TUNING.auto = true;
+});
+await test('weather: regional bias (Saltmesa rarely rains, Greywind is often overcast)', () => {
+  const pick = (region, from, y = 20) => {
+    const g = fakeGame(); g.camera = { position: new Vector3(0, y, 0) }; g.player = { position: new Vector3(0, y, 0) };
+    g.systems.set('terrain', { getRegionAt: () => region, getHeightAt: () => 0 });
+    const w = new Weather(g); w.current = from; const n = {};
+    for (let i = 0; i < 4000; i++) { const t = w._pickNext(); n[t] = (n[t] || 0) + 1; }
+    return n;
+  };
+  const desert = pick('saltmesa', 'cloudy'), valley = pick('copperbell', 'cloudy'), high = pick('greywind', 'clear');
+  assert.ok((desert.rain || 0) < (valley.rain || 0) * 0.3, `desert rain ${desert.rain} vs valley ${valley.rain}`);
+  assert.ok((high.cloudy || 0) > (pick('copperbell', 'clear').cloudy || 0) * 1.3, 'Greywind clouds over more');
+  assert.ok(!pick('copperbell', 'cloudy').snow, 'no snow in the valley');
+  assert.ok(pick('greywind', 'cloudy', WORLD.snowLine + 10).snow > 0, 'snow up high');
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

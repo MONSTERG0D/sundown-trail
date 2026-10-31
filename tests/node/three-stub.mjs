@@ -20,3 +20,23 @@ export class Vector3 {
 }
 export class Raycaster { constructor() { this.near = 0; this.far = Infinity; } set() {} intersectObjects() { return []; } }
 export const EquirectangularReflectionMapping = 303, SRGBColorSpace = 'srgb';
+// Part 2: Color (sRGB hex in, linear stored, like Three.js with colour management) and small extras.
+const toLinear = (c) => (c < 0.04045 ? c * 0.0773993808 : Math.pow(c * 0.9478672986 + 0.0521327014, 2.4));
+export class Color {
+  constructor(r, g, b) { this.r = 1; this.g = 1; this.b = 1; if (g !== undefined) this.setRGB(r, g, b); else if (r !== undefined) this.set(r); }
+  set(v) {
+    if (v instanceof Color) return this.copy(v);
+    const hex = typeof v === 'string' ? parseInt(v.replace('#', ''), 16) : v;
+    this.r = toLinear(((hex >> 16) & 255) / 255); this.g = toLinear(((hex >> 8) & 255) / 255); this.b = toLinear((hex & 255) / 255);
+    return this;
+  }
+  setRGB(r, g, b) { this.r = r; this.g = g; this.b = b; return this; }
+  copy(c) { this.r = c.r; this.g = c.g; this.b = c.b; return this; }
+  clone() { return new Color(this.r, this.g, this.b); }
+  lerp(c, t) { this.r += (c.r - this.r) * t; this.g += (c.g - this.g) * t; this.b += (c.b - this.b) * t; return this; }
+  multiplyScalar(s) { this.r *= s; this.g *= s; this.b *= s; return this; }
+  addScalar(s) { this.r += s; this.g += s; this.b += s; return this; }
+  offsetHSL() { return this; }
+}
+export class Vector2 { constructor(x = 0, y = 0) { this.x = x; this.y = y; } set(x, y) { this.x = x; this.y = y; return this; } }
+export class Vector4 { constructor(x = 0, y = 0, z = 0, w = 0) { this.x = x; this.y = y; this.z = z; this.w = w; } }

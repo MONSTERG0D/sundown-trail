@@ -225,9 +225,11 @@ export function createTerrainMaterial(textures, opts = {}) {
     uMacro: { value: new THREE.Vector2(1 / TUNING.macroScale, TUNING.macroAmount) },
     uNormalStrength: { value: baked ? TUNING.bakedNormal : 0 }, uLodTint: { value: opts.lodTint || new THREE.Color(1, 1, 1) },
     uAntiTile: { value: baked ? TUNING.bakedAntiTile : TUNING.antiTile },
+    // weather (Part 2): Terrain copies weather.wetness / snowCover / snowLevel here each frame
+    uWetness: { value: 0 }, uSnowCover: { value: 0 }, uSnowLevel: { value: 150 },
   };
   mat.userData.terrainUniforms = uniforms;
-  mat.customProgramCacheKey = () => 'sundown-terrain-4';
+  mat.customProgramCacheKey = () => 'sundown-terrain-5';
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -241,6 +243,7 @@ vTerrainPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vTerrainNormal = norma
       .replace('#include <common>', `#include <common>
 uniform highp sampler2DArray terrainLayers; uniform highp sampler2DArray terrainNrm; uniform sampler2D terrainDetail;
 uniform float uScales[11]; uniform vec3 uPine; uniform float uHighland; uniform vec2 uDetail; uniform vec2 uMacro; uniform float uNormalStrength; uniform vec3 uLodTint; uniform float uAntiTile;
+uniform float uWetness; uniform float uSnowCover; uniform float uSnowLevel;
 varying vec4 vSplat0; varying vec4 vSplat1; varying float vRockTint; varying vec3 vTerrainPos; varying vec3 vTerrainNormal;
 vec2 tRot(vec2 v) { return vec2(v.x * 0.8 - v.y * 0.6, v.x * 0.6 + v.y * 0.8); }
 vec2 tUnrot(vec2 v) { return vec2(v.x * 0.8 + v.y * 0.6, -v.x * 0.6 + v.y * 0.8); }
@@ -286,11 +289,22 @@ if (vSplat1.b > 0.004) tTop(vSplat1.b, 6.0, uScales[6], tuv, tdx, tdy, alb, tPer
 if (vSplat1.a > 0.004) tTop(vSplat1.a, 7.0, uScales[7], tuv, tdx, tdy, alb, tPert, tRough);
 float macro = textureGrad(terrainLayers, vec3(tuv * uMacro.x, 8.0), tdx * uMacro.x, tdy * uMacro.x).r;
 alb *= (1.0 - uMacro.y * 0.5) + uMacro.y * macro * 1.6;
-diffuseColor.rgb *= alb * uLodTint;`)
+diffuseColor.rgb *= alb * uLodTint;
+// weather: wet ground darkens and turns glossy (puddles in flat hollows); fresh snow settles on up-facing ground
+float tUpN = normalize(vTerrainNormal).y;
+float tWet = uWetness * (0.55 + 0.45 * smoothstep(0.75, 0.97, tUpN));
+float tPud = uWetness * uWetness * smoothstep(0.94, 0.99, tUpN) * smoothstep(0.5, 0.72, macro) * (1.0 - vSplat1.g - vSplat1.a);
+diffuseColor.rgb *= 1.0 - 0.4 * tWet - 0.15 * tPud;
+float tSnow = uSnowCover * smoothstep(0.6, 0.82, tUpN) * smoothstep(uSnowLevel - 15.0, uSnowLevel + 5.0, vTerrainPos.y);
+tSnow *= smoothstep(0.0, 0.35, macro * 0.6 + uSnowCover * 0.7 - 0.25);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.77, 0.81), tSnow);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = clamp(tRough, 0.04, 1.0);`)
+roughnessFactor = clamp(tRough, 0.04, 1.0);
+roughnessFactor = mix(roughnessFactor, 0.22, tWet * 0.8 * (1.0 - tSnow));
+roughnessFactor = mix(roughnessFactor, 0.06, tPud * (1.0 - tSnow));
+roughnessFactor = mix(roughnessFactor, 0.8, tSnow);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-if (uNormalStrength > 0.0) normal = normalize(normal + (viewMatrix * vec4(tPert * uNormalStrength, 0.0)).xyz);
+if (uNormalStrength > 0.0) normal = normalize(normal + (viewMatrix * vec4(tPert * uNormalStrength * (1.0 - tPud * 0.85) * (1.0 - tSnow * 0.3), 0.0)).xyz);
 float tdist = length(vTerrainPos - cameraPosition), tfade = 1.0 - smoothstep(uDetail.x * 0.35, uDetail.x, tdist);
 if (tfade > 0.0 && uDetail.y > 0.0) {
   vec2 dn = textureGrad(terrainDetail, tuv * 0.4, tdx * 0.4, tdy * 0.4).xy * 2.0 - 1.0;

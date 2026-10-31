@@ -143,6 +143,17 @@ export default class Terrain extends System {
     if (!this.ready) return;
     this._applyDebugToggles();
     this.chunks.update(this.game.camera.position);
+    this._applyWeather();
+  }
+
+  /** Wet and snowy ground from the weather (Part 2); the fallback weather is dry. */
+  _applyWeather() {
+    const w = this.game.get('weather');
+    const wet = w ? w.wetness : 0, snow = w ? w.snowCover : 0, level = w ? w.snowLevel ?? 150 : 150;
+    for (let i = 0; i < this.materials.length; i++) { // no allocation per frame
+      const u = this.materials[i].userData.terrainUniforms;
+      if (u?.uWetness) { u.uWetness.value = wet; u.uSnowCover.value = snow; u.uSnowLevel.value = level; }
+    }
   }
   update() {}
 

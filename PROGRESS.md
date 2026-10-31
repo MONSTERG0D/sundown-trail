@@ -110,3 +110,95 @@ One entry per part, newest last. Paste this file into every build chat with GAME
 **Known issues:** close up, ground textures are still a little soft where two layers blend; Part 2's lighting and Part 3's 3D grass will carry most of the realism from here. The nrm files (6.4 MB) can be shrunk with lossier WebP if download size matters. Not yet measured on a phone.
 
 **Hooks:** Part 3 can bake bark, foliage cards, rocks and props the same way (tools/blender + assets/ + code fallback).
+
+## Part 2A: sky, light, weather, post-processing (31 Oct 2026)
+
+**Built:**
+- **world/Sky.js** handles the time of day. A day lasts 40 real minutes and starts at 06:10. The sun rises in the east (+x) at 06:00, crosses high in the south and sets in the west at 18:30.
+- **Sky dome shader** (world/sky/SkyShader.js):
+  - palette gradient
+  - HDR sun disc with a Mie-like halo
+  - horizon haze that meets the fog colour
+  - two drifting cloud layers from a seamless CPU noise texture
+  - hashed stars, a faint Milky Way and a phased moon
+  - a lightning flash
+- **One key DirectionalLight**: the sun by day, the moon by night. It switches below the horizon while both are dark. Its shadow box follows the player and snaps to whole shadow texels: 80 m on High, 55 m on Medium.
+- **Lighting from a colour table** with 11 keys: the hemisphere light, fog colour, exposure and grade.
+- **scene.environment**: the dome is rendered into a 64 px cube and PMREM-filtered every 1.5 s (4.5 s on Low), so PBR materials get sky ambient and wet-ground reflections.
+- **Events**: time:hour, time:dawn and time:dusk.
+- **world/Weather.js**:
+  - six states with continuous parameters and 30–90 s transitions
+  - Markov auto-weather with regional bias (Saltmesa rarely rains, Greywind clouds over and snows high up, Blackstone storms more)
+  - morning valley fog on some days in the lowlands
+  - rain that turns to snow above the snow line
+  - gusting wind
+  - wetness and snow cover that build and dry over minutes
+  - lightning (flash envelope, sky and hemisphere flash, a PostFX flash for near strikes, thunder delayed by distance/343 m/s, a `lightning_bolt` VFX hook)
+  - rain splash and ripple spawns through VFX (no-ops until 2B)
+- **Weather helpers**:
+  - Precipitation.js draws instanced streaks or flakes in a world-stable box that wraps around the camera. The shader keeps them at least 1.5 px wide. Counts are 1200/3200/7000 rain and 700/1800/3600 snow by quality preset.
+  - WeatherSounds.js synthesizes rain_loop, thunder and thunder_close (only if nothing else registered those names).
+- **render/PostFX.js** + postfx/Shaders.js. The scene renders to a half-float target with a depth texture (4× MSAA on High, after a startup check that MSAA depth resolves). Passes:
+  - quarter-resolution bloom (+ an eighth level on Medium/High)
+  - god rays: 32 samples at ¼ resolution on High, a 12-sample ⅛ version on Medium
+  - light SSAO at half resolution on High
+  - DOF on High
+  - one merged composite: camera motion blur by depth reprojection (8 samples High, 4 Medium), AO, DOF, bloom, rays, exposure, three's ACES fit, warmth, lift/gamma/gain, contrast, saturation, sepia, the Focus look (sepia, heavy vignette, edge shimmer), vignette, grain, flash and dither
+- **Terrain**: the material takes `uWetness`, `uSnowCover` and `uSnowLevel`. Wet ground darkens and turns glossy, with puddles in flat hollows. Fresh snow settles on up-facing ground above `weather.snowLevel`.
+- **tests/test-sky.html** has:
+  - a time scrubber, day-length slider, clock stop and the four look times
+  - weather buttons, auto weather, blend time and a lightning button
+  - grade presets, Focus, DOF, quality switch and grade sliders
+  - places, fly/walk and a live readout
+
+**Files:**
+- new: src/world/Sky.js, src/world/sky/SkyShader.js, src/world/Weather.js, src/world/weather/Precipitation.js, src/world/weather/WeatherSounds.js, src/render/PostFX.js, src/render/postfx/Shaders.js, tests/test-sky.html
+- changed: src/world/terrain/Splat.js (weather uniforms, program key sundown-terrain-5), src/world/Terrain.js (`_applyWeather` in lateUpdate), src/core/UI.js (title footnote), tests/node/three-stub.mjs (Color, Vector2, Vector4), tests/node/run-tests.mjs (5 tests)
+
+**Public API (Bible §11 unchanged, additions noted):**
+- sky:
+  - `timeOfDay`, `day`, `setTime(h)`, `getSunDirection()`, `getMoonDirection()`, `isNight()`, `sunLight`
+  - added: `hemiLight`, `daylight` (0–1), `night` (0–1), `look` {exposure, warmth, saturation, contrast, night, daylight}, `palette`
+  - static `Sky.sunAngle(h)` and `Sky.directionFromAngle(θ, out)`
+- weather:
+  - `current`, `set(type, seconds)`, `wetness`, `wind` (m/s), `fogDensity`
+  - added: `snowCover`, `snowLevel`, `cloudCover`, `darkness`, `rain`, `snow`, `fog`, `valleyFog`, `flash`, `lightning`, `gust`, `afterStorm` (1 → 0 over 4 min after a storm, for the 2B rainbow), `strike(position?)`
+- postfx:
+  - `render(game)`, `setFocus(on)`, `flash(color, seconds, strength = 0.6)`, `setGrade('auto'|'warm'|'cold'|'noir'|'sepia')`
+  - added: `setDOF({ enabled, distance, range, amount })`, `gradeName`, `msaaDepthOK`
+- Exports: Sky `TUNING` (+ `freezeTime`), `SKY_KEYS`; Weather `TUNING`, `STATES`, `WEATHER_TYPES`; PostFX `TUNING`, `GRADES`.
+
+**Intended look (later parts should match):**
+- **06:30**: pink-gold dawn. The sun is a low orange disc in the east with a wide warm halo and a lavender zenith. The hemisphere light is cool blue over warm brown bounce. The fog is peach and thick in the valley on fog mornings. Long soft shadows; exposure about 1.2.
+- **12:00**: neutral, slightly warm daylight. Deep blue zenith fading to a pale blue-white horizon, small fair-weather clouds, the sun about 65° high in the south. The Greywind Range shows through a light haze. Short crisp shadows, warmth +0.08.
+- **18:30**: the golden hour is ending. Amber-to-red sun on the western horizon, a strong Mie glow and god rays when you face it, an orange-purple sky band and an indigo zenith. Mesas and hills read as warm silhouettes against the glow; the warmest grade of the day (+0.3 at 17:54).
+- **23:00**: blue-teal moonlight from a high southern moon. Stars and a faint Milky Way under clear skies. Night exposure about 2.1, with lifted blue-teal shadows and saturation 0.78: moody, but the terrain, paths and silhouettes stay readable.
+
+**Decisions:**
+- A single shadow-casting light, with the sun and moon sharing it.
+- The weather → sky → terrain coupling is one-way and read-only: Sky and Terrain read the weather's numbers.
+- Fog density 0.0009 on a clear day, up to 0.0085.
+- Rain and snow are world-stable, so walking through rain doesn't drag it along.
+- Bloom is thresholded in exposed space but stored unexposed.
+- PostFX tiers:
+  - Low: bloom ¼ + composite (grade, grain, vignette); no depth texture
+  - Medium: adds an ⅛ bloom level, cheap god rays and light motion blur
+  - High: adds MSAA, full god rays, SSAO and DOF
+
+**Tests:**
+- `npm test` passes 23 (5 new):
+  - the sun path is continuous and points the right way
+  - the palette wraps and has no jumps minute to minute
+  - 24 h takes dayMinutes and emits 24 hours, 1 dawn and 1 dusk; save round trip
+  - weather transitions are continuous, wetness follows rain, rain turns to snow above the snow line, thunder plays
+  - regional bias
+- Browser (desktop pane): checked at 06:30, 12:00, 17:54 (facing and away from the sun), 23:00, in a storm with rain and lightning, and on the main game's title and a new game. A save writes sky {time, day} and weather {current, wetness, snowCover}. No console errors beyond the expected 404s for unbuilt modules.
+- Frame cost in a storm with 7000 drops (desktop, forced sync): High 11.1 ms (61 calls), Medium 5.5 ms (58), Low 5.5 ms (41).
+
+**Fixes during testing:** GLSL `smoothstep` with reversed edges is undefined. It hid rain and dimmed stars, so all such calls were rewritten. Rain quads were back-face culled, so precipitation is now double-sided. Storms were too bright: the sky, clouds and fog now darken with `darkness`, and overcast clouds go grey instead of blue.
+
+**Known issues:**
+- Not yet measured on a phone (target: Medium at a locked 30 fps in a storm).
+- Fog is uniform exponential. Valley fog is a density boost near the ground, not banks (fog banks come with 2B VFX).
+- Cloud shadows on the ground are not done yet.
+- Snow cover is a flat overlay; snow on props comes later.

@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Part 2 test: sky, weather, look</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap">
+  <link rel="stylesheet" href="../style.css">
+  <script type="importmap">
+  { "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  } }
+  </script>
+  <style>
+    .ts-help { position: fixed; left: calc(12px + var(--safe-left)); top: calc(12px + var(--safe-top)); z-index: 55; width: min(350px, 82vw); padding: 12px 14px; font-size: 13px; line-height: 1.35; max-height: calc(100vh - 24px); overflow: auto; }
+    .ts-help h2 { font-size: 19px; margin-bottom: 4px; }
+    .ts-help p { margin: 2px 0 6px; }
+    .ts-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; align-items: center; }
+    .ts-row .sd-button { min-height: 48px; padding: 6px 10px; font-size: 13px; width: auto; flex: 1 1 auto; }
+    .ts-row .sd-button.on { outline: 3px solid #8a3b1e; }
+    .ts-row label { display: flex; gap: 6px; align-items: center; min-height: 36px; }
+    .ts-slider { display: grid; grid-template-columns: 92px 1fr 48px; gap: 6px; align-items: center; margin: 2px 0; min-height: 32px; }
+    .ts-slider input { width: 100%; }
+    .ts-stats { position: fixed; right: calc(12px + var(--safe-right)); top: calc(12px + var(--safe-top)); z-index: 55; padding: 8px 10px; font: 11px/1.35 ui-monospace, Consolas, monospace; white-space: pre; }
+    .ts-wait { position: fixed; inset: 0; display: grid; place-items: center; z-index: 80; background: rgba(29, 22, 16, 0.6); color: #efe2c2; font: 20px Rye, Georgia, serif; }
+    .ts-show { position: fixed; left: calc(12px + var(--safe-left)); bottom: calc(12px + var(--safe-bottom)); z-index: 55; min-height: 48px; width: auto; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="ui-root"></div>
+  <div id="touch-root"></div>
+  <aside class="sd-panel ts-help" id="help">
+    <h2 class="sd-title">Part 2 test: sky &amp; weather</h2>
+    <p>Fly: click the view, mouse looks, WASD moves, Shift fast, Space up, Ctrl down. Phone: left thumb moves, right thumb looks. F1 or Tune: every TUNING value.</p>
+    <div class="ts-slider"><span>Time</span><input type="range" id="time" min="0" max="24" step="0.01"><span id="timeOut"></span></div>
+    <div class="ts-slider"><span>Day length</span><input type="range" id="speed" min="0.5" max="60" step="0.5"><span id="speedOut"></span></div>
+    <div class="ts-row">
+      <label><input type="checkbox" id="freeze"> Stop the clock</label>
+      <button class="sd-button" type="button" data-hour="6.5">06:30</button>
+      <button class="sd-button" type="button" data-hour="12">12:00</button>
+      <button class="sd-button" type="button" data-hour="18.5">18:30</button>
+      <button class="sd-button" type="button" data-hour="23">23:00</button>
+    </div>
+    <div class="ts-row" id="weatherBtns"></div>
+    <div class="ts-row">
+      <label><input type="checkbox" id="auto"> Auto weather</label>
+      <label>Blend <select id="blend"><option value="2">2 s</option><option value="10">10 s</option><option value="45" selected>45 s</option></select></label>
+      <button class="sd-button" type="button" id="strike">Lightning</button>
+    </div>
+    <div class="ts-row" id="gradeBtns"></div>
+    <div class="ts-row">
+      <label><input type="checkbox" id="focus"> Focus look</label>
+      <label><input type="checkbox" id="dof"> Depth of field</label>
+      <label>Quality <select id="quality"><option>low</option><option>medium</option><option>high</option></select></label>
+    </div>
+    <details><summary>Grade sliders</summary><div id="grade"></div></details>
+    <div class="ts-row">
+      <select id="places" aria-label="Go to a place"></select>
+      <button class="sd-button" type="button" id="mode">Walk</button>
+      <button class="sd-button" type="button" id="hide">Hide</button>
+    </div>
+  </aside>
+  <button class="sd-button ts-show" type="button" id="show" hidden>Controls</button>
+  <pre class="sd-panel ts-stats" id="stats">loading…</pre>
+  <div class="ts-wait" id="wait">Lighting the sky…</div>
+  <script type="module">
+    import * as THREE from 'three';
+    import { Game } from '../src/core/Game.js';
+    import { loadModules } from '../src/core/ModuleLoader.js';
+    import { MODULES } from '../src/core/modules.js';
+    import { WORLD } from '../src/data/world.js';
+    import { TUNING as SKY } from '../src/world/Sky.js';
+    import { TUNING as WEATHER, STATES } from '../src/world/Weather.js';
+    import { TUNING as POST, GRADES } from '../src/render/PostFX.js';
+
+    const $ = (id) => document.getElementById(id);
+    const game = new Game({ canvas: $('game-canvas'), uiRoot: $('ui-root'), touchRoot: $('touch-root'), debug: true });
+    await game.initCore();
+    const want = new Set(['terrain', 'sky', 'weather', 'player', 'vfx', 'postfx']);
+    const manifest = MODULES.filter((m) => want.has(m.id));
+    const report = await loadModules(game, manifest);
+    await game.initModules(manifest);
+    game.start();
+    game._dirty = true;
+    const terrain = game.get('terrain'), sky = game.sys('sky'), weather = game.sys('weather'), post = game.sys('postfx');
+    const ground = (x, z) => game.sys('terrain').getHeightAt(x, z);
+    const start = terrain ? WORLD.locations.copperbell : { x: 0, z: 0 };
+    game.player.teleport(start.x + 20, start.z + 20);
+    sky.setTime(17.9);
+    game.setState('playing');
+    $('wait').remove();
+
+    // ---------- fly camera (wraps the camera rig, as in test-terrain)
+    const rig = game.cameraRig, follow = rig.lateUpdate.bind(rig), cam = game.camera;
+    const fly = { on: true, yaw: -0.9, pitch: -0.06, pos: new THREE.Vector3(start.x - 40, ground(start.x - 40, start.z + 90) + 14, start.z + 90) };
+    const fwd = new THREE.Vector3(), right = new THREE.Vector3();
+    rig.lateUpdate = (dt, rawDt) => {
+      if (!fly.on || game.state !== 'playing') return follow(dt, rawDt);
+      const inp = game.input;
+      if (!game.ui.isScreenOpen()) { fly.yaw -= inp.look.x; fly.pitch = Math.max(-1.5, Math.min(1.5, fly.pitch - inp.look.y)); }
+      const speed = (inp.isDown('sprint') ? 120 : 25) * rawDt, cp = Math.cos(fly.pitch);
+      fwd.set(-Math.sin(fly.yaw) * cp, Math.sin(fly.pitch), -Math.cos(fly.yaw) * cp); right.set(Math.cos(fly.yaw), 0, -Math.sin(fly.yaw));
+      fly.pos.addScaledVector(fwd, inp.move.y * speed).addScaledVector(right, inp.move.x * speed);
+      if (inp.isDown('jump')) fly.pos.y += speed; if (inp.isDown('crouch')) fly.pos.y -= speed;
+      fly.pos.y = Math.max(fly.pos.y, ground(fly.pos.x, fly.pos.z) + 1.2);
+      cam.position.copy(fly.pos); cam.rotation.set(fly.pitch, fly.yaw, 0, 'YXZ');
+      game.player.position.x = fly.pos.x; game.player.position.z = fly.pos.z; // shadows follow the flying camera
+    };
+    const setMode = (flying) => {
+      fly.on = flying; game.player.setControl(!flying); $('mode').textContent = flying ? 'Walk' : 'Fly';
+      if (!flying) { game.player.teleport(fly.pos.x, fly.pos.z); rig.yaw = fly.yaw; rig.snap(); }
+      else { fly.pos.copy(game.player.position).add({ x: 0, y: 3, z: 0 }); fly.yaw = rig.yaw; }
+    };
+    setMode(true);
+    $('mode').addEventListener('click', () => setMode(!fly.on));
+
+    // ---------- places (views chosen for the look notes)
+    const PLACES = {
+      valley: ['Ashwater Valley (golden hour)', -10, 170, 14, -0.9, -0.06],
+      river: ['River at the ranch bridge', -60, 260, 8, 0.6, -0.12],
+      desert: ['Saltmesa canyons', -700, 760, 40, -1.2, -0.12],
+      highlands: ['Greywind pass (snow line)', 300, -650, 200, 0.4, -0.08],
+      lake: ['Mirror Lake', -180, -470, 25, 0.9, -0.1],
+    };
+    const places = $('places');
+    places.append(new Option('Go to…', ''));
+    for (const [id, [name]] of Object.entries(PLACES)) places.append(new Option(name, id));
+    places.addEventListener('change', () => {
+      const p = PLACES[places.value]; places.value = '';
+      if (!p) return;
+      const [, x, z, h, yaw, pitch] = p;
+      if (!fly.on) setMode(true);
+      fly.pos.set(x, ground(x, z) + h, z); fly.yaw = yaw; fly.pitch = pitch;
+      game.player.teleport(x, z);
+    });
+
+    // ---------- time
+    const fmt = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
+    $('time').addEventListener('input', (e) => sky.setTime(Number(e.target.value)));
+    $('speed').value = SKY.dayMinutes;
+    $('speed').addEventListener('input', (e) => { SKY.dayMinutes = Number(e.target.value); });
+    $('freeze').addEventListener('change', (e) => { SKY.freezeTime = e.target.checked; });
+    document.querySelectorAll('[data-hour]').forEach((b) => b.addEventListener('click', () => sky.setTime(Number(b.dataset.hour))));
+
+    // ---------- weather
+    for (const type of Object.keys(STATES)) {
+      const b = Object.assign(document.createElement('button'), { className: 'sd-button', type: 'button', textContent: type });
+      b.dataset.weather = type;
+      b.addEventListener('click', () => weather.set?.(type, Number($('blend').value)));
+      $('weatherBtns').append(b);
+    }
+    $('auto').checked = WEATHER.auto = false;
+    $('auto').addEventListener('change', (e) => { WEATHER.auto = e.target.checked; });
+    $('strike').addEventListener('click', () => weather.strike?.());
+
+    // ---------- look
+    for (const name of Object.keys(GRADES)) {
+      const b = Object.assign(document.createElement('button'), { className: 'sd-button', type: 'button', textContent: name });
+      b.dataset.grade = name;
+      b.addEventListener('click', () => post.setGrade(name));
+      $('gradeBtns').append(b);
+    }
+    $('focus').addEventListener('change', (e) => post.setFocus(e.target.checked));
+    $('dof').addEventListener('change', (e) => post.setDOF?.({ enabled: e.target.checked, distance: 12, range: 8 }));
+    $('quality').value = game.quality.name;
+    $('quality').addEventListener('change', (e) => { game.settings.set('quality', e.target.value); game.applyQuality(); });
+    const SL = { exposure: [0.3, 2.5, 0.01], warmth: [-1, 1, 0.01], saturation: [0, 1.6, 0.01], contrast: [0.6, 1.5, 0.01], lift: [-0.08, 0.08, 0.002], gamma: [0.6, 1.6, 0.01], gain: [0.6, 1.5, 0.01], bloomStrength: [0, 2, 0.01], bloomThreshold: [0, 5, 0.05], raysStrength: [0, 2, 0.01], grain: [0, 0.15, 0.002], vignette: [0, 1, 0.01], motionBlur: [0, 2, 0.05] };
+    for (const [key, [min, max, step]] of Object.entries(SL)) {
+      const row = document.createElement('label'); row.className = 'ts-slider';
+      const input = Object.assign(document.createElement('input'), { type: 'range', min, max, step, value: POST[key] });
+      const out = document.createElement('span'); out.textContent = POST[key].toFixed?.(3) ?? POST[key];
+      input.addEventListener('input', () => { POST[key] = Number(input.value); out.textContent = input.value; });
+      row.append(Object.assign(document.createElement('span'), { textContent: key }), input, out);
+      $('grade').append(row);
+    }
+    $('hide').addEventListener('click', () => { $('help').hidden = true; $('show').hidden = false; });
+    $('show').addEventListener('click', () => { $('help').hidden = false; $('show').hidden = true; });
+
+    // ---------- live readout
+    let n = 0;
+    const loop = () => {
+      requestAnimationFrame(loop);
+      if ((n = (n + 1) % 10)) return;
+      if (document.activeElement !== $('time')) $('time').value = sky.timeOfDay;
+      $('timeOut').textContent = fmt(sky.timeOfDay); $('speedOut').textContent = `${SKY.dayMinutes} min`;
+      document.querySelectorAll('[data-weather]').forEach((b) => b.classList.toggle('on', b.dataset.weather === weather.current));
+      document.querySelectorAll('[data-grade]').forEach((b) => b.classList.toggle('on', b.dataset.grade === post.gradeName));
+      const info = game.renderer.info.render, p = cam.position, s = sky.getSunDirection();
+      $('stats').textContent = [
+        `${fmt(sky.timeOfDay)} day ${sky.day}  sun ${(Math.asin(s.y) * 57.3).toFixed(1)}°  ${sky.isNight() ? 'night' : 'day'}`,
+        `weather ${weather.current}  cloud ${(weather.cloudCover ?? 0).toFixed(2)}  dark ${(weather.darkness ?? 0).toFixed(2)}`,
+        `rain ${(weather.rain ?? 0).toFixed(2)}  snow ${(weather.snow ?? 0).toFixed(2)}  fog ${(weather.fog ?? 0).toFixed(2)}  valley fog ${(weather.valleyFog ?? 0).toFixed(2)}`,
+        `wet ${weather.wetness.toFixed(2)}  snow cover ${(weather.snowCover ?? 0).toFixed(2)}  wind ${weather.wind.length().toFixed(1)} m/s`,
+        `exposure ${(sky.look?.exposure ?? 1).toFixed(2)}  grade ${post.gradeName ?? '-'}  ${game.quality.name}${post.msaaDepthOK === false && game.quality.name === 'high' ? ' (no MSAA)' : ''}`,
+        `${game.fps.toFixed(0)} fps · cpu ${game.frameMs.toFixed(1)} ms · ${info.calls} calls · ${(info.triangles / 1000).toFixed(0)}k tris`,
+        `x ${p.x.toFixed(0)} y ${p.y.toFixed(0)} z ${p.z.toFixed(0)} · ${terrain ? 'terrain' : 'test ground'} · missing: ${report.missing.join(', ') || 'none'}`,
+      ].join('\n');
+    };
+    loop();
+    window.__fly = fly;
+    game.ui.notify('Sky test ready. Nothing here is saved.');
+  </script>
+</body>
+</html>
