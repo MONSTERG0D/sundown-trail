@@ -43,11 +43,14 @@ const VERT_BODY = /* glsl */`
   vec2 dir = vec2(cos(ang), sin(ang)), side = vec2(-dir.y, dir.x);
   float H = uGrassHeight * aBlade.y * size * mix(1.0, 0.7, den.a) * mix(1.0, 0.7, den.g);
   float t = position.y;
-  // wind: a steady lean plus gust waves rolling across the field
+  // Bending keeps the blade's length: the blade curls along an arc whose total angle is b radians, so strong wind
+  // (or the wind slider) lays it over instead of stretching it into a long streak.
   float ws = length(uGrassWind.xz);
   vec2 wd = ws > 0.01 ? uGrassWind.xz / ws : vec2(1.0, 0.0);
   float wave = sin(dot(wxz, wd) * 0.35 - uGrassTime * (1.2 + ws * 0.25)) * 0.5 + 0.5;
-  vec2 bend = wd * (0.08 + ws * 0.045 * (0.4 + 0.6 * wave)) * uWindBend + dir * (0.25 + aBlade.z * 0.35) + vec2(sin(uGrassTime * 2.3 + aSeed.x * 90.0), cos(uGrassTime * 1.9 + aSeed.y * 80.0)) * 0.03;
+  float windAmt = (1.0 - exp(-ws / 7.0)) * (0.45 + 0.55 * wave) * uWindBend;       // saturates in a gale
+  vec2 lean = wd * windAmt * 0.9 + dir * (0.18 + aBlade.z * 0.25)
+            + vec2(sin(uGrassTime * 2.3 + aSeed.x * 90.0), cos(uGrassTime * 1.9 + aSeed.y * 80.0)) * 0.05 * (0.4 + windAmt);
   // pushed aside by the player and horse
   float squash = 0.0;
   for (int k = 0; k < 4; k++) {
@@ -55,13 +58,17 @@ const VERT_BODY = /* glsl */`
     if (pu.w <= 0.0) continue;
     vec2 d = wxz - pu.xz; float L = length(d);
     float f = 1.0 - smoothstep(pu.w * 0.3, pu.w, L);
-    bend += (L > 1e-3 ? d / L : dir) * f * 0.9; squash = max(squash, f);
+    lean += (L > 1e-3 ? d / L : dir) * f * 1.1; squash = max(squash, f);
   }
-  float bt = t * t;
+  float b = min(length(lean), 1.35);                 // total bend angle, at most ~77 degrees
+  vec2 bdir = length(lean) > 1e-4 ? normalize(lean) : dir;
+  float ang2 = max(b * t, 1e-4);
+  float along = b > 1e-3 ? (1.0 - cos(ang2)) / b : 0.0;   // arc of constant curvature, unit length
+  float upward = b > 1e-3 ? sin(ang2) / b : t;
   vec2 base = wxz + dir * aBlade.z * size * 0.07;
-  vec2 offs = bend * H * bt;
+  vec2 offs = bdir * along * H;
   float w = uGrassWidth * (1.0 - t * 0.85) * min(1.0, size * 1.6);
-  vec3 transformed = vec3(base.x + side.x * position.x * w + offs.x, grassHeightAt(base) + t * H * (1.0 - squash * 0.55) - length(offs) * t * 0.35, base.y + side.y * position.x * w + offs.y);
+  vec3 transformed = vec3(base.x + side.x * position.x * w + offs.x, grassHeightAt(base) + upward * H * (1.0 - squash * 0.35), base.y + side.y * position.x * w + offs.y);
   // colour: lush to dry by the density map, darker roots, sun-bleached tips, a few wildflowers
   vec3 lush = vec3(0.16, 0.26, 0.07), dry = vec3(0.42, 0.36, 0.15), pine = vec3(0.11, 0.17, 0.08);
   vec3 col = mix(lush, dry, den.g);

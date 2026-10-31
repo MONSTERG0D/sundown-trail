@@ -89,9 +89,18 @@ export default class Vegetation extends System {
 #endif
   float ph = ip.x * 0.11 + ip.z * 0.07;
   float ws = length(uWind.xz);
-  vec2 gust = uWind.xz * (0.011 + 0.006 * sin(uTime * 0.8 + ph)) + vec2(sin(uTime * 1.6 + ph), cos(uTime * 1.3 + ph * 1.3)) * 0.004 * (1.0 + ws * 0.3);
-  vec2 flutter = vec2(sin(uTime * 7.0 + position.x * 3.0 + ph), cos(uTime * 6.1 + position.z * 3.0)) * 0.012 * (1.0 + ws * 0.15);
-  vec3 sway = (vec3(gust.x, 0.0, gust.y) * aSway * aSway * 12.0 + vec3(flutter.x, 0.0, flutter.y) * aSway) * uWindScale;
+  vec2 wd = ws > 0.01 ? uWind.xz / ws : vec2(1.0, 0.0);
+  // Sway is a fraction of the vertex's height above the base, saturating in a gale, so plants lean and bob
+  // instead of stretching; small plants (reeds, tufts) lean further than trees.
+  float hW = max(position.y * isc, 0.05);
+  float amt = (1.0 - exp(-ws / 8.0)) * (0.75 + 0.25 * sin(uTime * 0.8 + ph)) * uWindScale;
+  float frac = mix(0.3, 0.07, smoothstep(2.0, 12.0, hW));
+  vec2 lean = wd * amt * frac + vec2(sin(uTime * 1.6 + ph), cos(uTime * 1.3 + ph * 1.3)) * 0.012 * (1.0 + amt);
+  vec2 flutter = vec2(sin(uTime * 7.0 + position.x * 3.0 + ph), cos(uTime * 6.1 + position.z * 3.0)) * 0.03 * (0.3 + amt);
+  vec2 d2 = (lean * aSway * aSway * hW + flutter * aSway) ;
+  float dl = length(d2), maxD = 0.38 * hW;
+  if (dl > maxD) d2 *= maxD / dl;
+  vec3 sway = vec3(d2.x, -dot(d2, d2) / (2.0 * hW), d2.y); // drop the tip so the length stays the same
 #ifdef USE_INSTANCING
   sway = transpose(mat3(instanceMatrix)) * sway / (isc * isc); // world-space wind into the instance's local space
 #endif
