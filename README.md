@@ -2,7 +2,7 @@
 
 An original open-world western for Android, iOS and desktop browsers, inspired by the feel of Red Dead Redemption 2 and built part by part with Claude. Everything (models, animation, effects, sound, music) is generated in code.
 
-**Status:** Part 3, a dressed and living world. Ashwater County now has pine forests on the Greywind Range, oak groves and golden aspen stands in the valley, saguaros, prickly pear and sagebrush in Saltmesa, rocks everywhere, and a grass field that sways in the wind and parts around the cowboy. The river flows downstream to Mirror Lake, past the waterfall's mist. Fences, telegraph poles, the ranch-road bridge, wagons, signposts and the landmarks are in place: Hanging Oak, the Old Mission ruins, the Stone Arch and the burned Rourke Ranch. All of this sits under Part 2's sky, weather and effects. Characters arrive in Part 4.
+**Status:** Part 4, people. Eli Rourke is a real cowboy now: duster, flat-brim hat, rust scarf and beard, with procedural animation that keeps his feet planted on any slope. He walks, runs, sprints, crouches, jumps, lands, aims over the shoulder, takes hits and falls when he dies. Twelve seeded townsfolk (ranchers, lawmen, outlaws, gentlemen, workers, townswomen…) can play every state in the Bible. All of this stands in Part 3's dressed world under Part 2's sky. Horses arrive in Part 5.
 
 ## Run it
 
@@ -21,6 +21,7 @@ Useful extras:
 - `http://localhost:8000/tests/test-terrain.html` flies you over the world: fly or walk mode, a clickable minimap, wireframe and LOD colours, and noise sliders that regenerate the land.
 - `http://localhost:8000/tests/test-sky.html` is the sky and weather lab: scrub the time of day, change the day length, pick any weather or let it run on its own, strike lightning, switch colour grades, Focus look, depth of field and quality, and fly to the valley, desert, highlands or lake.
 - `http://localhost:8000/tests/test-world.html` tours the dressed world. You can jump to 13 places (forest, aspen stand, river, bridge, waterfall, lake, ranch ruin, Hanging Oak, mission, arch, cacti, telegraph road), fly or walk, change tree and grass density, wind and LOD distance, show LOD colours, and toggle trees, shrubs, grass, props and water. The readout shows draw calls and instance counts.
+- `http://localhost:8000/tests/test-characters.html` is the people lab. Eli is playable on the flat test ground (WASD, Shift, C, Space, right click or the Aim button to aim), and twelve seeded townsfolk stand ahead. Pick one or all and press any state (walk, run, aim, reload, wave, punch, sit, sleep, skin, cook, death…). You can also send them walking in circles at any speed, show skeletons, hit boxes or forced LODs, add storm wind, and watch the blend weights and animation cost.
 - `http://localhost:8000/tests/test-vfx.html` is the effects gallery: it spawns every effect in front of the camera, toggles looping ones, and shows decals, trails, light flashes and screen shake. It also has a burst multiplier, quality switching and a live particle, draw-call and shader-program readout. The program count should not rise as you fire effects.
 - Add `?nocache` to any URL to regenerate the world instead of loading the cached copy.
 
@@ -71,6 +72,8 @@ src/world/Terrain.js      terrain system: generation in a worker, cache, chunked
 src/world/terrain/        height field, river/lake/pad/road carving, biome and splat maps, chunks, splat shader, horizon
 assets/terrain/           ground textures baked in Blender (colour + normal/roughness WebP); optional
 tools/blender/            Blender scripts that make everything in assets/
-src/characters/Player.js  placeholder player; Part 4 replaces it
+src/characters/           people: CharacterFactory (createHuman), HumanRig (skinned body, LODs), HumanAnimator, Player (Eli)
+src/characters/rig/       skeleton, mesh kit, body, head and hats, texture atlas, outfits per role
+src/characters/anim/      quaternion maths, Hermite curves, IK, clips, procedural locomotion, springs and ragdoll
 tests/                    test pages per part, plus Node unit tests in tests/node
 ```

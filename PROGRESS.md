@@ -388,3 +388,140 @@ One entry per part, newest last. Paste this file into every build chat with GAME
 - Water: screen-space refraction of the riverbed, depth fog from the depth buffer, sharper reflections, and a Blender-baked ripple normal map.
 - Waterfall: a real falling curtain mesh with scrolling streaks, a foam pool at the base and stronger spray, instead of the steep, foamy river surface.
 - Bridge and ranch geometry: individual planks with gaps, bevels and nails, more weathering variation, and more debris around the ruin.
+
+## Part 4: characters and animation (10 Nov 2026)
+
+**Built:**
+- **4A characters/HumanRig.js** (+ characters/rig/):
+  - **Bones.js**: a 32-bone skeleton in a rest pose with identity rotations (model faces −Z, right is +X):
+    - root, hips, spine, chest, neck, head, jaw, lids, brows, hat
+    - shoulder, upper arm, forearm, hand and fingers on both sides
+    - thigh, shin and foot on both sides
+    - two-segment left, right and back coat panels
+    - Rotation conventions for clips are written at the top of the file.
+  - **MeshKit.js**: a skinned vertex builder (four weights per vertex, vertex colours, atlas UVs) and three primitives:
+    - lofts along a path, with automatic winding, optional caps and optional seam columns
+    - lathes for hats
+    - deformable ellipsoids with masks, for shells such as hair and beards
+    - Normals are welded across UV seams.
+  - **BodyParts.js**:
+    - torso cross-sections (male and female shapes, build variation, belly)
+    - shirt, vest, coat, tie, suspenders, apron, badge and collar zones, with hard seam columns at coat and vest openings
+    - legs with pants or chaps, boots with shaft and foot, and sleeves with cuffs or rolled sleeves
+    - mitten hands with a thumb (palm turned slightly back)
+    - belt, gun belt with holster and revolver grip
+    - duster, frock and jacket hems with a darker lining, dresses with aprons, ponchos, shawls, a bandana with a knotted triangle, and coat and fleece collars
+  - **HeadParts.js**:
+    - a sculpted skull: jaw taper, cheekbones, brow ridge, eye sockets, lips and mouth line, chin, occiput
+    - eyes with four iris colours, upper lids that blink (on the lids bone), lower lids
+    - nose, ears and brows
+    - hair styles: short, long, bun, braid, bald; beard styles: stubble, short, full, goatee, chops, mustache
+    - hats: flat, cattleman, bowler, gambler, slouch, bonnet
+  - **HumanTextures.js**: one canvas atlas (4 × 4 swatches) shared by every human: skin, cotton, denim, wool, leather, felt, hair, eyes, oilcloth, plaid, pinstripe, fleece, metal, knit, calico, plain. It includes a normal map and a packed roughness/metalness map. 1024 px on High, 512 px otherwise.
+  - **Outfits.js**: 16 roles (eli, cowboy, rancher, lawman, outlaw, thug, gentleman, gambler, townsman, worker, bartender, preacher, farmer, townswoman, ranchwoman, marshal).
+    - Seeded variety in skin, hair, beard, face shape, build, height, hats, shirts, vests, coats, pants, boots, bandanas, gloves, chaps, ties and suspenders.
+    - Eli is fixed: brown duster, flat-brim hat, rust scarf, short beard, gun belt.
+  - **HumanRig**:
+    - one SkinnedMesh per LOD, all sharing one skeleton
+    - geometry cached by look
+    - attach points: handR, handL, hip, back, head
+    - 13 invisible hit boxes carrying `hitZone` (head, torso, limb)
+    - LOD by distance with hysteresis; head bone scaled 1.12
+- **4B characters/HumanAnimator.js** (+ characters/anim/):
+  - **QMath.js, Curves.js, IK.js**: pure maths (quaternions, Hermite tracks with Catmull-Rom tangents, analytic two-bone IK), unit-tested in Node.
+  - **Clips.js**: keyframed clips for jump, fall, land, sit (chair or ground), sleep, hogtied, skin, cook, mount, ride and dismount (provisional until Part 5), plus upper-body clips: aimPistol, aimRifle, aimBow, reload, holster, draw, wave, talk, carry, punch and block. Left-handed variants are mirrored automatically.
+  - **Locomotion.js**: procedural idle, walk, run, sprint, crouchIdle and crouchWalk.
+    - The phase advances by distance travelled ÷ stride length; gait parameters blend by speed and crouch.
+    - Stance feet are locked to the ground in world space. Swings follow Hermite arcs with heel strike and toe-off.
+    - When the body stops, the feet plant and take corrective steps, which also covers turning on the spot.
+  - **Secondary.js**:
+    - critically damped coat and dress springs (gravity, drag, inertia, leg push, wind) and a hat bob
+    - hit reactions, recoil
+    - ragdoll-lite: the body topples about the feet and bounces, while the limbs go limp
+  - **HumanAnimator layers**, in order:
+    - base (locomotion or clip)
+    - masked upper body
+    - additive: breathing that speeds up after exertion, lean into turns, acceleration lean, landing squash, hits, recoil, aim (spine and chest), look-at (neck and head)
+    - ragdoll
+    - two-bone foot IK on the terrain (pelvis lowers to reach, feet follow the slope)
+    - springs
+    - blinks and talking jaw
+  - Every state change uses inertial blending: the last shown pose's offset decays over the clip's fade time, so nothing pops while the new motion plays live.
+- **4A characters/CharacterFactory.js**: the 'characters' system.
+  - `createHuman()` and the shared material.
+  - Each frame it picks LODs, culls against the frustum, updates far humans every 2nd frame and off-screen humans every 8th, and runs animators in `lateUpdate` (after movement, before the camera).
+  - Humans also animate on the title screen.
+- **4C characters/Player.js**: Eli is now a Human, and the public API is unchanged.
+  - Camera-relative movement with acceleration curves (start boost, firmer braking).
+  - Run, sprint and stamina. Slower uphill, slightly faster downhill.
+  - Jump → fall → land (soft or hard), with fall damage.
+  - Aim mode: the over-the-shoulder camera, Eli faces the camera, his spine aims at a raycast point and he walks at aim speed.
+  - His head follows where the camera looks.
+  - Hit reactions, ragdoll death → fade → respawn. The placeholder capsule remains as a fallback.
+- **tests/test-characters.html**:
+  - Eli playable on the flat test ground, with 12 seeded townsfolk.
+  - A button for every Bible state (one character or all), walking in circles at any speed and radius, time scale, look-at toggle.
+  - Skeleton and hit-box views, forced LOD, storm wind and quality.
+  - A blend-weight panel and a readout of animation time, triangles and LOD budgets.
+  - Console helpers `__tick(n)` and `__view(p, t, fov)`.
+
+**Files:**
+- new: src/characters/{CharacterFactory,HumanRig,HumanAnimator}.js, src/characters/rig/{Bones,MeshKit,BodyParts,HeadParts,HumanTextures,Outfits}.js, src/characters/anim/{QMath,Curves,IK,Clips,Locomotion,Secondary}.js, tests/test-characters.html
+- changed:
+  - src/characters/Player.js (rewritten, same API)
+  - src/core/Game.js: characters animate on the title screen
+  - tests/node/run-tests.mjs: 6 tests
+  - README.md
+
+**Public API (additions, all "Added in Part 4"):**
+- Human:
+  - methods: `stopUpper(fade)`, `teleported()`, `setEntity(entity)`
+  - properties: `state` (base), `upperState`, `talking`, `onStep(side, speed)` callback, `forceLOD` (debug), `look`, `rig`, `animator`
+- `setState` options: `fade`, `speed`, `onEnd`, `hand: 'L'`, `ground` (sit), `intensity` (land), `direction` + `zone` + `strength` (hit), `weapon` (fire), `impulse` (death).
+- Player:
+  - methods: `playAction(state, { seconds, onEnd, lock })`
+  - properties: `human`, `aiming`, `aimPoint`, `busy`
+  - `takeDamage` accepts `zone` and `direction`
+- characters system: `humans`, `stats`, `material`, `atlas`.
+
+**Decisions:**
+- One material and atlas for every human. Colour lives in vertex colours, so a crowd costs one draw call per human, plus shadows.
+- Locomotion is generated rather than keyframed, so foot sliding is solved by construction and NPCs only need to move their object.
+- Gameplay talks to the Human API only, so glTF models can replace the procedural body later.
+
+**Tests:**
+- `npm test`: 31 pass. New:
+  - quaternion maths
+  - Hermite tracks (keys hit, seamless loops, eased one-shots)
+  - IK reach, bone lengths and knee direction
+  - every Bible state is playable
+  - planted feet never slide in Node
+  - outfits are deterministic and varied, and Eli's look
+- Browser (desktop, High):
+  - Planted feet slip 0.8–6 mm per frame while walking a tight 8 m circle at 1–6.8 m/s, measured on the rendered foot bones.
+  - Animating 13 humans takes 0.33 ms.
+  - Triangles (LOD0 / LOD1 / LOD2): Eli 8.4k / 2.5k / 0.77k; NPCs at most 5.8k / 2.35k / 0.77k.
+  - Building 12 NPCs takes ~270 ms.
+  - All 31 states play. Eli walks, runs, sprints, jumps, lands and aims in the main game on Greywind slopes, with his feet on the slope.
+
+**Fixes during testing:**
+- Far humans measured speed from a clamped time step and ran their feet too fast.
+- The stance foot slid while turning; it is now world-locked.
+- Shoulders were too wide and the head too small.
+- Coat-front colours smeared across columns; they now have seam columns.
+- Fabric weave was too coarse. Dead bodies held their arms up in the air.
+- The duster ballooned when running. The bandana sat inside the chest.
+- Building the atlas went from 475 ms to 217 ms by drawing weave as patterns.
+
+**Known issues:**
+- Building the texture atlas takes ~0.2 s on desktop (more on phones). It happens once during loading, not during play.
+- Off-screen and far humans skip IK and update less often, so their feet slide (unseen).
+- The ride, mount and dismount poses are provisional until horses exist (Part 5). Rifle hand placement waits for Part 6 (left-hand IK on the weapon).
+- Hats stay on in ragdolls, and the knees pinch slightly at full bend (linear skinning).
+- Not yet checked on a phone.
+
+**Hooks:**
+- Part 5: `setState('mount'|'ride'|'dismount')`, parent the human to the saddle (the factory handles parented humans), `player.mount()`.
+- Part 6: `getAttach('handR'|'hip'|'back')` for weapons, `setState('fire', { weapon })`, `aimAt`, `hit`, `setRagdoll`, and hit boxes carry `hitZone`.
+- Part 7: `createHuman({ seed, role })`, `setEntity`, `lookAt`, `talk`; locomotion follows the NPC's movement.
+- Part 11: `human.onStep` for footsteps and boot prints.

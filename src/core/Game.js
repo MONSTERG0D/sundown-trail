@@ -153,6 +153,7 @@ export class Game {
       for (const e of this._ordered) { try { e.system.update?.(dt, rawDt); } catch (err) { this._systemError(e.id, err); } }
     }
     if (active || this.state === 'title') for (const fb of this._installed) fb.update?.(dt, rawDt, this);
+    if (this.state === 'title') { try { this.get('characters')?.lateUpdate?.(dt, rawDt); } catch (err) { this._systemError('characters', err); } } // Part 4: people keep breathing on the title screen
     if (active) {
       this.interact.update();
       for (const e of this._ordered) { try { e.system.lateUpdate?.(dt, rawDt); } catch (err) { this._systemError(e.id, err); } }

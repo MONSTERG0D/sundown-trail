@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Part 4 test: characters and animation</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap">
+  <link rel="stylesheet" href="../style.css">
+  <script type="importmap">
+  { "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  } }
+  </script>
+  <style>
+    .tc-help { position: fixed; left: calc(12px + var(--safe-left)); top: calc(12px + var(--safe-top)); z-index: 55; width: min(370px, 84vw); padding: 12px 14px; font-size: 13px; line-height: 1.35; max-height: calc(100vh - 24px); overflow: auto; }
+    .tc-help h2 { font-size: 19px; margin-bottom: 4px; }
+    .tc-help p { margin: 2px 0 6px; }
+    .tc-row { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; align-items: center; }
+    .tc-row .sd-button { min-height: 40px; padding: 4px 8px; font-size: 12px; width: auto; flex: 1 1 auto; }
+    .tc-states .sd-button { min-height: 36px; flex: 0 1 auto; }
+    .tc-row label { display: flex; gap: 6px; align-items: center; min-height: 34px; }
+    .tc-slider { display: grid; grid-template-columns: 92px 1fr 44px; gap: 6px; align-items: center; margin: 2px 0; min-height: 30px; }
+    .tc-slider input { width: 100%; }
+    .tc-stats { position: fixed; right: calc(12px + var(--safe-right)); top: calc(12px + var(--safe-top)); z-index: 55; padding: 8px 10px; font: 11px/1.35 ui-monospace, Consolas, monospace; white-space: pre; }
+    .tc-blend { position: fixed; right: calc(12px + var(--safe-right)); bottom: calc(12px + var(--safe-bottom)); z-index: 55; padding: 8px 10px; width: 230px; font: 11px/1.3 ui-monospace, Consolas, monospace; }
+    .tc-bar { display: grid; grid-template-columns: 74px 1fr 34px; gap: 6px; align-items: center; margin: 2px 0; }
+    .tc-bar i { display: block; height: 8px; background: var(--rust, #8a3b1e); border-radius: 2px; transition: width 0.08s linear; }
+    .tc-bar b { display: block; background: rgba(0,0,0,0.15); border-radius: 2px; }
+    .tc-wait { position: fixed; inset: 0; display: grid; place-items: center; z-index: 80; background: rgba(29, 22, 16, 0.6); color: #efe2c2; font: 20px Rye, Georgia, serif; }
+    .tc-show { position: fixed; left: calc(12px + var(--safe-left)); bottom: calc(12px + var(--safe-bottom)); z-index: 55; min-height: 48px; width: auto; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="ui-root"></div>
+  <div id="touch-root"></div>
+  <aside class="sd-panel tc-help" id="help">
+    <h2 class="sd-title">Part 4 test: people</h2>
+    <p>You are Eli. WASD or the left thumb to move, Shift sprint, C crouch, Space jump, right click (or Aim below) to aim. Twelve seeded townsfolk stand ahead. Pick one (or All) and press a state. F1: every TUNING value.</p>
+    <div class="tc-row">
+      <select id="who" aria-label="Which character"></select>
+      <button class="sd-button" type="button" id="reroll">New faces</button>
+      <button class="sd-button" type="button" id="aimBtn">Aim (Eli)</button>
+    </div>
+    <div class="tc-row tc-states" id="states"></div>
+    <div class="tc-slider"><span>Walk speed</span><input type="range" id="speed" min="0" max="7" step="0.1" value="0"><span id="speedOut">0</span></div>
+    <div class="tc-slider"><span>Circle radius</span><input type="range" id="radius" min="1.5" max="8" step="0.5" value="3"><span id="radiusOut">3</span></div>
+    <div class="tc-slider"><span>Time scale</span><input type="range" id="tscale" min="0.1" max="1" step="0.05" value="1"><span id="tscaleOut">1</span></div>
+    <div class="tc-row">
+      <label><input type="checkbox" id="look" checked> Look at Eli</label>
+      <label><input type="checkbox" id="skel"> Skeleton</label>
+      <label><input type="checkbox" id="hit"> Hit boxes</label>
+      <label>LOD <select id="lod"><option value="">auto</option><option>0</option><option>1</option><option>2</option></select></label>
+    </div>
+    <div class="tc-row">
+      <button class="sd-button" type="button" data-w="clear">clear</button>
+      <button class="sd-button" type="button" data-w="storm">storm wind</button>
+      <label>Quality <select id="quality"><option>low</option><option>medium</option><option>high</option></select></label>
+      <button class="sd-button" type="button" id="hide">Hide</button>
+    </div>
+  </aside>
+  <button class="sd-button tc-show" type="button" id="show" hidden>Controls</button>
+  <pre class="sd-panel tc-stats" id="stats">loading…</pre>
+  <div class="sd-panel tc-blend" id="blend"></div>
+  <div class="tc-wait" id="wait">Gathering the townsfolk…</div>
+  <script type="module">
+    import * as THREE from 'three';
+    import { Game } from '../src/core/Game.js';
+    import { loadModules } from '../src/core/ModuleLoader.js';
+    import { MODULES } from '../src/core/modules.js';
+    import { ALL_STATES } from '../src/characters/anim/Clips.js';
+    import { TUNING as CHAR } from '../src/characters/CharacterFactory.js';
+
+    const $ = (id) => document.getElementById(id);
+    const game = new Game({ canvas: $('game-canvas'), uiRoot: $('ui-root'), touchRoot: $('touch-root'), debug: true });
+    await game.initCore();
+    const want = new Set(['sky', 'weather', 'characters', 'player', 'vfx', 'postfx']);
+    const manifest = MODULES.filter((m) => want.has(m.id));
+    const t0 = performance.now();
+    const report = await loadModules(game, manifest);
+    await game.initModules(manifest.concat(MODULES.filter((m) => m.id === 'terrain'))); // flat test ground (terrain fallback)
+    const loadMs = performance.now() - t0;
+    const chars = game.get('characters'), player = game.player, sky = game.sys('sky');
+    sky.setTime?.(15.5);
+    try { (await import('../src/world/Sky.js')).TUNING.freezeTime = true; (await import('../src/world/Weather.js')).TUNING.auto = false; } catch {}
+    game.start();
+    game.setState('playing');
+    player.teleport(0, 6);
+    player.yaw = Math.PI; game.cameraRig.yaw = Math.PI; game.cameraRig.pitch = -0.12;
+    $('wait').remove();
+
+    // ---------- the lineup
+    const ROLES = ['cowboy', 'rancher', 'lawman', 'outlaw', 'thug', 'gentleman', 'townsman', 'worker', 'bartender', 'preacher', 'townswoman', 'ranchwoman'];
+    let npcs = [], gen = 0;
+    const spawn = () => {
+      for (const n of npcs) n.h.dispose();
+      gen++;
+      const tb = performance.now();
+      npcs = ROLES.map((role, i) => {
+        const h = chars.createHuman({ seed: `npc-${gen}-${i}`, role });
+        const x = -11 + i * 2;
+        h.object3d.position.set(x, 0, 16); h.object3d.rotation.y = 0;
+        return { h, role, home: new THREE.Vector3(x, 0, 16), angle: Math.random() * Math.PI * 2, dir: i % 2 ? 1 : -1 };
+      });
+      buildMs = performance.now() - tb;
+      const sel = $('who'), cur = sel.value;
+      sel.innerHTML = '';
+      sel.append(new Option('All twelve', 'all'), new Option('Eli (player)', 'eli'));
+      npcs.forEach((n, i) => sel.append(new Option(`${i + 1}. ${n.role}`, String(i))));
+      sel.value = cur || '0';
+    };
+    let buildMs = 0;
+    spawn();
+    const targets = () => {
+      const v = $('who').value;
+      if (v === 'all') return npcs.map((n) => n.h);
+      if (v === 'eli') return player.human ? [player.human] : [];
+      return [npcs[Number(v)]?.h].filter(Boolean);
+    };
+    const focus = () => { const v = $('who').value; if (v === 'eli') return player.human; if (v === 'all') return npcs[0].h; return npcs[Number(v)]?.h || player.human; };
+
+    // ---------- state buttons
+    for (const s of ALL_STATES) {
+      const b = document.createElement('button'); b.className = 'sd-button'; b.type = 'button'; b.textContent = s;
+      b.addEventListener('click', () => {
+        for (const h of targets()) {
+          const opts = {};
+          if (s === 'hit') { const a = Math.random() * Math.PI * 2; opts.direction = { x: Math.cos(a), z: Math.sin(a) }; opts.zone = ['torso', 'head', 'limb'][Math.floor(Math.random() * 3)]; }
+          if (s === 'death') { const a = Math.random() * Math.PI * 2; opts.impulse = { x: Math.cos(a) * 2, y: 0, z: Math.sin(a) * 2 }; }
+          if (s === 'land') opts.intensity = 1;
+          if (s.startsWith('aim')) h.aimAt(player.position.clone().add(new THREE.Vector3(0, 1.4, 0)));
+          h.setState(s, opts);
+        }
+      });
+      $('states').append(b);
+    }
+    const stop = document.createElement('button'); stop.className = 'sd-button'; stop.type = 'button'; stop.textContent = 'stop upper';
+    stop.addEventListener('click', () => targets().forEach((h) => { h.stopUpper(); h.aimAt(null); }));
+    $('states').append(stop);
+    $('reroll').addEventListener('click', spawn);
+    let aimLatch = false;
+    $('aimBtn').addEventListener('click', () => { aimLatch = !aimLatch; $('aimBtn').textContent = aimLatch ? 'Stop aiming' : 'Aim (Eli)'; });
+    const isDown = game.input.isDown.bind(game.input);
+    game.input.isDown = (a) => (a === 'aim' && aimLatch) || isDown(a);
+
+    // ---------- controls
+    const slider = (id, apply) => $(id).addEventListener('input', (e) => { $(id + 'Out').textContent = e.target.value; apply(Number(e.target.value)); });
+    let walkSpeed = 0, radius = 3;
+    slider('speed', (v) => { walkSpeed = v; });
+    slider('radius', (v) => { radius = v; });
+    slider('tscale', (v) => { game.timeScale = v; });
+    let skel = null;
+    $('skel').addEventListener('change', (e) => {
+      skel?.removeFromParent(); skel = null;
+      if (e.target.checked) { skel = new THREE.SkeletonHelper(focus().object3d); game.scene.add(skel); }
+    });
+    $('hit').addEventListener('change', (e) => { CHAR.showHitboxes = e.target.checked; });
+    $('lod').addEventListener('change', (e) => { const v = e.target.value; for (const h of [...npcs.map((n) => n.h), player.human]) if (h) h.forceLOD = v === '' ? undefined : Number(v); });
+    document.querySelectorAll('[data-w]').forEach((b) => b.addEventListener('click', () => game.sys('weather').set?.(b.dataset.w, 2)));
+    $('quality').value = game.quality.name;
+    $('quality').addEventListener('change', (e) => { game.settings.set('quality', e.target.value); game.applyQuality(); });
+    $('hide').addEventListener('click', () => { $('help').hidden = true; $('show').hidden = false; });
+    $('show').addEventListener('click', () => { $('help').hidden = false; $('show').hidden = true; });
+
+    // ---------- walking the lineup in circles (locomotion follows the actual motion)
+    const head = new THREE.Vector3();
+    const tick = (dt) => {
+      head.copy(player.position); head.y += 1.6;
+      for (const n of npcs) {
+        const o = n.h.object3d;
+        if (walkSpeed > 0.01 && ['idle', 'walk', 'run', 'sprint', 'crouchIdle', 'crouchWalk'].includes(n.h.state)) {
+          n.angle += (walkSpeed * dt / radius) * n.dir;
+          const cx = n.home.x, cz = n.home.z + radius;
+          o.position.set(cx + Math.cos(n.angle) * radius, 0, cz + Math.sin(n.angle) * radius);
+          const tx = -Math.sin(n.angle) * n.dir, tz = Math.cos(n.angle) * n.dir; // tangent
+          o.rotation.y = Math.atan2(-tx, -tz);
+          if (n.h.state !== 'crouchIdle' && n.h.state !== 'crouchWalk') n.h.setState(walkSpeed < 2.9 ? 'walk' : walkSpeed < 5.5 ? 'run' : 'sprint');
+        }
+        n.h.lookAt($('look').checked && n.h.alive !== false ? head : null);
+      }
+    };
+    const preUpdate = player.update.bind(player);
+    player.update = (dt, raw) => { preUpdate(dt, raw); tick(dt); };
+
+    // ---------- readouts
+    const BARS = ['moveW', 'crouch', 'ik', 'fade', 'ragdoll', 'aim', 'look', 'walk', 'run', 'sprint'];
+    $('blend').innerHTML = '<div id="bTitle"></div>' + BARS.map((k) => `<div class="tc-bar"><span>${k}</span><b><i id="b_${k}" style="width:0"></i></b><span id="v_${k}">0</span></div>`).join('');
+    let n = 0;
+    const loop = () => {
+      requestAnimationFrame(loop);
+      if ((n = (n + 1) % 6)) return;
+      const h = focus(), w = h?.animator.weights;
+      if (w) {
+        $('bTitle').textContent = `${$('who').selectedOptions[0]?.text || ''}\nbase: ${w.base}  upper: ${w.upper || '—'}\nspeed ${w.speed?.toFixed(2)} m/s · LOD ${h.rig.lod} (${h.rig.tris[Math.min(2, h.rig.lod)]} tris)`;
+        $('bTitle').style.whiteSpace = 'pre';
+        const vals = { moveW: w.moveW, crouch: w.crouch, ik: w.ik, fade: w.fade, ragdoll: w.ragdoll, aim: w.aim, look: w.look, walk: w.gait[0], run: w.gait[1], sprint: w.gait[2] };
+        for (const k of BARS) { const v = Math.max(0, Math.min(1, vals[k] || 0)); $('b_' + k).style.width = `${(v * 100).toFixed(0)}%`; $('v_' + k).textContent = v.toFixed(2); }
+      }
+      const info = game.renderer.info.render, s = chars.stats, eli = player.human;
+      $('stats').textContent = [
+        `${game.fps.toFixed(0)} fps · cpu ${game.frameMs.toFixed(1)} ms · ${info.calls} calls · ${(info.triangles / 1000).toFixed(0)}k tris · ${game.quality.name}`,
+        `humans ${s.humans} (visible ${s.visible}, animated ${s.animated}) · anim ${s.animMs.toFixed(2)} ms · body tris ${(s.tris / 1000).toFixed(1)}k`,
+        `Eli LODs ${eli ? eli.rig.tris.join(' / ') : '-'} · NPC LODs ${npcs[0].h.rig.tris.join(' / ')} · looks cached ${s.looks}`,
+        `Eli: ${player.state} · ${eli?.state} ${eli?.upperState ? '+ ' + eli.upperState : ''} · stamina ${player.stamina.toFixed(0)} · ${player.grounded ? 'ground' : 'air'}`,
+        `build 12 NPCs ${buildMs.toFixed(0)} ms · atlas ${chars.atlasMs?.toFixed(0)} ms · load ${(loadMs / 1000).toFixed(1)} s · missing: ${report.missing.join(', ') || 'none'}`,
+      ].join('\n');
+    };
+    loop();
+    window.__chars = chars;
+    // console helpers for stepping frames and placing a fixed camera: __tick(n), __view([x,y,z], [tx,ty,tz], fov), __view(null)
+    window.__tick = (n = 1) => { for (let i = 0; i < n; i++) { game._lastRender -= 1000; game._last = performance.now() - 33; game._tick(performance.now()); } };
+    const rigUpdate = game.cameraRig.lateUpdate.bind(game.cameraRig);
+    game.cameraRig.lateUpdate = (dt, raw) => {
+      const c = window.__cam; if (!c) return rigUpdate(dt, raw);
+      game.camera.position.set(...c.p); game.camera.lookAt(...c.t);
+      if (game.camera.fov !== c.fov) { game.camera.fov = c.fov; game.camera.updateProjectionMatrix(); }
+    };
+    window.__view = (p, t, fov = 40) => { window.__cam = p ? { p, t, fov } : null; window.__tick(2); };
+    window.__lineup = () => npcs;
+    game.ui.notify('Character test ready. Nothing here is saved.');
+  </script>
+</body>
+</html>

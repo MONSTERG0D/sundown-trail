@@ -29,6 +29,13 @@ import Sky, { TUNING as SKY_TUNING, SKY_KEYS } from '../../src/world/Sky.js';
 import { SPECIES } from '../../src/world/vegetation/Species.js';
 import { poisson, createScatter, STRIDE as VSTRIDE } from '../../src/world/vegetation/Scatter.js';
 import { mulberry32 } from '../../src/core/utils/rng.js';
+import { qFromEuler, qMul, qSlerp, qRotate, qInvert } from '../../src/characters/anim/QMath.js';
+import { compileTrack, sampleTrack } from '../../src/characters/anim/Curves.js';
+import { solveTwoBone } from '../../src/characters/anim/IK.js';
+import { COMPILED, ALL_STATES, LOCO_STATES, PROCEDURAL_STATES } from '../../src/characters/anim/Clips.js';
+import { Locomotion, blendGait } from '../../src/characters/anim/Locomotion.js';
+import { BONES, B as BONE, REST } from '../../src/characters/rig/Bones.js';
+import { resolveLook, ROLES } from '../../src/characters/rig/Outfits.js';
 import Weather, { STATES as WEATHER_STATES, TUNING as WEATHER_TUNING } from '../../src/world/Weather.js';
 
 let passed = 0, failed = 0;
@@ -392,6 +399,76 @@ await test('weather: regional bias (Saltmesa rarely rains, Greywind is often ove
   assert.ok((high.cloudy || 0) > (pick('copperbell', 'clear').cloudy || 0) * 1.3, 'Greywind clouds over more');
   assert.ok(!pick('copperbell', 'cloudy').snow, 'no snow in the valley');
   assert.ok(pick('greywind', 'cloudy', WORLD.snowLine + 10).snow > 0, 'snow up high');
+});
+
+console.log('characters (Part 4)');
+await test('quaternion maths: euler, multiply, slerp, rotate', () => {
+  const q = new Float32Array(4), r = [0, 0, 0];
+  qFromEuler(q, 0, 90, 0, 0); qRotate(r, q, 0, [0, -1, 0]); near(r[2], -1, 1e-6, 'thigh +X swings the leg forward (−Z)');
+  qFromEuler(q, 0, 0, 90, 0); qRotate(r, q, 0, [0, 0, -1]); near(r[0], -1, 1e-6, '+Y turns left');
+  const a = new Float32Array(4), b = new Float32Array(4), m = new Float32Array(4), inv = new Float32Array(4);
+  qFromEuler(a, 0, 30, 10, -20); qInvert(inv, 0, a, 0); qMul(m, 0, a, 0, inv, 0); near(m[3], 1, 1e-6);
+  qFromEuler(b, 0, 0, 0, 0); qSlerp(m, 0, b, 0, a, 0, 0.5); qMul(m, 0, m, 0, m, 0);
+  for (let k = 0; k < 4; k++) near(Math.abs(m[k]), Math.abs(a[k]), 1e-5, 'two half slerps make the whole rotation');
+});
+await test('Hermite tracks: hit keys, loop seamlessly, ease one-shots', () => {
+  const tr = compileTrack([0, 0.25, 0.5, 0.75], [[0], [10], [0], [-10]], true), o = [0];
+  near(sampleTrack(tr, 0.25, o)[0], 10, 1e-5); near(sampleTrack(tr, 1.0, o)[0], 0, 1e-5);
+  const a = sampleTrack(tr, 0.999, [0])[0], b = sampleTrack(tr, 0.001, [0])[0];
+  assert.ok(Math.abs(a - b) < 0.2, `wrap is continuous (${a} vs ${b})`);
+  let prev = sampleTrack(tr, 0, [0])[0], maxStep = 0;
+  for (let i = 1; i <= 400; i++) { const v = sampleTrack(tr, i / 400, [0])[0]; maxStep = Math.max(maxStep, Math.abs(v - prev)); prev = v; }
+  assert.ok(maxStep < 0.3, `smooth, no jumps (max step ${maxStep})`);
+  const one = compileTrack([0, 1], [[0], [1]], false);
+  near(sampleTrack(one, 0.5, o)[0], 0.5, 1e-6); assert.ok(sampleTrack(one, 0.05, o)[0] < 0.05, 'eases in'); near(sampleTrack(one, 3, o)[0], 1, 1e-9);
+});
+await test('two-bone IK reaches, keeps bone lengths and bends toward the pole', () => {
+  const qa = new Float32Array(4), qb = new Float32Array(4), K = [0, 0, 0], E = [0, 0, 0], r = [0, 0, 0];
+  for (const T of [[0.1, 0.1, -0.2], [0.05, 0.3, 0.1], [0.2, 0.2, -0.4], [0, 0.08, 0]]) {
+    const A = [0.095, 0.9, 0], ratio = solveTwoBone(A, T, 0.44, 0.39, [0, 0, -1], K, E, qa, 0, qb, 0);
+    near(Math.hypot(K[0] - A[0], K[1] - A[1], K[2] - A[2]), 0.44, 1e-5, 'thigh length');
+    near(Math.hypot(E[0] - K[0], E[1] - K[1], E[2] - K[2]), 0.39, 1e-5, 'shin length');
+    if (ratio < 0.99) for (let k = 0; k < 3; k++) near(E[k], T[k], 1e-5, 'reached');
+    const mid = [(A[0] + E[0]) / 2, (A[1] + E[1]) / 2, (A[2] + E[2]) / 2];
+    assert.ok(K[2] <= mid[2] + 1e-6, 'knee points forward (−Z)');
+    qRotate(r, qa, 0, [0, -0.44, 0]); near(r[0] + A[0], K[0], 1e-4); near(r[1] + A[1], K[1], 1e-4); near(r[2] + A[2], K[2], 1e-4);
+  }
+});
+await test('every Bible state is playable (clip, locomotion or procedural)', () => {
+  assert.equal(ALL_STATES.length, 31);
+  for (const s of ALL_STATES) assert.ok(COMPILED[s] || LOCO_STATES.includes(s) || PROCEDURAL_STATES.includes(s), s);
+  for (const c of Object.values(COMPILED)) for (const t of c.tracks) assert.ok(t.kind !== 'bone' || BONES[t.bone], `${c.name}: ${t.name}`);
+  assert.ok(COMPILED.punchL.tracks.some((t) => t.name === 'upperArmL'), 'mirrored jab drives the left arm');
+  assert.equal(BONES.length, 32); near(REST[BONE.head * 3 + 1], 1.565, 1e-6);
+});
+await test('locomotion: planted feet never slide, any speed', () => {
+  const xf = { yaw: 0, x: 0, z: 0, s: 1, toWorld(lx, lz, o) { o[0] = this.x + lx; o[1] = this.z + lz; return o; }, toLocal(wx, wz, o) { o[0] = wx - this.x; o[1] = wz - this.z; return o; } };
+  for (const speed of [1.2, 1.6, 3, 4.2, 6.8]) {
+    const L = new Locomotion(), dt = 1 / 30; let worst = 0;
+    const prev = [null, null];
+    for (let f = 0; f < 240; f++) {
+      xf.z -= speed * dt;
+      L.update(dt, { vx: 0, vz: -speed, speed, crouch: 0 }, xf);
+      for (let i = 0; i < 2; i++) {
+        const wz = L.target[i][2] + xf.z, onGround = L.lift[i] < 1e-4 && f > 60;
+        if (onGround && prev[i] !== null) worst = Math.max(worst, Math.abs(wz - prev[i]));
+        prev[i] = onGround ? wz : null;
+      }
+    }
+    assert.ok(worst < 1e-3, `speed ${speed}: stance foot moved ${(worst * 1000).toFixed(2)} mm per frame`);
+  }
+  const g = blendGait({}, 4.2, 0); near(g.L, 2.6, 1e-9); assert.equal(g.runness, 1);
+});
+await test('outfits: seeded, varied, and Eli wears his duster and flat-brim', () => {
+  const a = resolveLook({ seed: 'x1', role: 'cowboy' }), b = resolveLook({ seed: 'x1', role: 'cowboy' });
+  assert.deepEqual(a, b);
+  const looks = Array.from({ length: 30 }, (_, i) => resolveLook({ seed: `v${i}`, role: 'townsman' }));
+  assert.ok(new Set(looks.map((l) => l.skin + l.hat.style + l.shirt.color)).size > 15, 'variety');
+  const eli = resolveLook({ role: 'eli' });
+  assert.equal(eli.coat.style, 'duster'); assert.equal(eli.hat.style, 'flat'); assert.ok(eli.gunbelt);
+  assert.equal(resolveLook({ role: 'nobody' }).role, 'townsman');
+  assert.equal(resolveLook({ seed: 1, role: 'cowboy', hat: 'bowler', colors: { shirt: '#ff0000' } }).hat.style, 'bowler');
+  for (const r of Object.keys(ROLES)) { const l = resolveLook({ seed: 3, role: r }); assert.ok(l.skin && l.boots && l.face, r); }
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);
