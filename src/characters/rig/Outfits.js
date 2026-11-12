@@ -141,6 +141,7 @@ function applyOverrides(look, opts) {
   if (c.hair) { look.hair = { ...look.hair, color: c.hair }; look.beard = { ...look.beard, color: c.hair }; }
   if (c.skin) look.skin = c.skin;
   if (typeof opts.scale === 'number') look.height *= opts.scale;
+  if (opts.holsterGrip === false) look.holsterGrip = false; // Added in Part 6: the real revolver model sits in the holster
   return look;
 }
 

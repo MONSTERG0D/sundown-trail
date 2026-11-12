@@ -134,7 +134,7 @@ export class Physics {
           while (o && !entity) { zone = zone || o.userData?.hitZone || null; entity = o.userData?.entity || null; o = o.parent; }
           if (!entity || entity === opts.ignore) continue;
           const normal = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
-          best = { distance: h.distance, normal, surface: 'flesh', collider: null, entity, hitZone: zone || 'torso' };
+          best = { distance: h.distance, normal, surface: 'flesh', collider: null, entity, hitZone: zone || 'torso', object: h.object }; // object: Added in Part 6 (arrows stick to it)
           bestD = h.distance;
           break;
         }

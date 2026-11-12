@@ -39,7 +39,7 @@ export default class Player extends System {
 
   async init() {
     const g = this.game, chars = g.sys('characters');
-    this.human = chars.isFallback ? null : chars.createHuman?.({ seed: 'eli', role: 'eli', hero: true }) || null;
+    this.human = chars.isFallback ? null : chars.createHuman?.({ seed: 'eli', role: 'eli', hero: true, holsterGrip: g.get('combat') ? false : undefined }) || null;
     this.object3d = this.human ? this.human.object3d : this._buildMesh();
     this.object3d.name = 'Player';
     g.scene.add(this.object3d);

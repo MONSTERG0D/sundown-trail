@@ -27,6 +27,8 @@ export class CameraRig {
     this.fov = TUNING.baseFov; this.speedFactor = 0; this.trauma = 0; this.shakeHold = 0; this.kick = 0; this.kickDecay = 0;
     this.time = 0; this.orbitAngle = 0; this._snap = true; this._shakeScale = game.settings.get('cameraShake') ?? 1;
     game.events.on(EVENTS.SETTINGS_CHANGED, () => { this._shakeScale = game.settings.get('cameraShake') ?? 1; });
+    // Added in Part 6: combat raises the pivot when aiming from the saddle and narrows the aim FOV for long guns
+    this.lift = 0; this.zoomFov = null; this._lift = 0;
   }
   /** @param {{position: THREE.Vector3}} target usually the player */
   setTarget(target) { this.target = target; this._snap = true; }
@@ -58,7 +60,8 @@ export class CameraRig {
     const shoulder = m === 'aim' ? TUNING.aimShoulder : m === 'ride' ? TUNING.rideShoulder : TUNING.shoulder;
 
     // Pivot: lags behind the head, but never through a wall (the lagged point could end up inside a box).
-    _pivot.set(t.position.x, t.position.y + height + (this.mode === 'ride' ? this.bob || 0 : 0), t.position.z);
+    this._lift = this._snap ? this.lift : damp(this._lift, this.lift, 8, rawDt);
+    _pivot.set(t.position.x, t.position.y + height + this._lift + (this.mode === 'ride' ? this.bob || 0 : 0), t.position.z);
     if (this._snap) this.pivot.copy(_pivot);
     else {
       this.pivot.lerp(_pivot, 1 - Math.exp(-TUNING.pivotLag * rawDt));
@@ -137,7 +140,7 @@ export class CameraRig {
   }
 
   _applyFov(rawDt) {
-    const base = this.mode === 'aim' ? TUNING.aimFov : this.mode === 'ride' ? TUNING.rideFov : TUNING.baseFov;
+    const base = this.mode === 'aim' ? this.zoomFov ?? TUNING.aimFov : this.mode === 'ride' ? TUNING.rideFov : TUNING.baseFov;
     this.kick = Math.max(0, this.kick - this.kickDecay * rawDt);
     this.fov = damp(this.fov, base + this.speedFactor * TUNING.speedFovMax + this.kick, TUNING.fovLerp, rawDt);
     if (Math.abs(this.camera.fov - this.fov) > 0.01) { this.camera.fov = this.fov; this.camera.updateProjectionMatrix(); }

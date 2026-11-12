@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Part 6 test: the practice range</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap">
+  <link rel="stylesheet" href="../style.css">
+  <script type="importmap">
+  { "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  } }
+  </script>
+  <style>
+    .tc-help { position: fixed; left: calc(12px + var(--safe-left)); top: calc(12px + var(--safe-top)); z-index: 55; width: min(370px, 84vw); padding: 12px 14px; font-size: 13px; line-height: 1.35; max-height: calc(100vh - 24px); overflow: auto; }
+    .tc-help h2 { font-size: 19px; margin-bottom: 4px; }
+    .tc-help p { margin: 2px 0 6px; }
+    .tc-row { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; align-items: center; }
+    .tc-row .sd-button { min-height: 40px; padding: 4px 8px; font-size: 12px; width: auto; flex: 1 1 auto; }
+    .tc-row .sd-button.on { background: var(--rust); color: #f4ead6; }
+    .tc-row label { display: flex; gap: 6px; align-items: center; min-height: 34px; }
+    .tc-stats { position: fixed; right: calc(12px + var(--safe-right)); top: calc(12px + var(--safe-top)); z-index: 55; padding: 8px 10px; font: 11px/1.35 ui-monospace, Consolas, monospace; white-space: pre; }
+    .tc-wait { position: fixed; inset: 0; display: grid; place-items: center; z-index: 80; background: rgba(29, 22, 16, 0.6); color: #efe2c2; font: 20px Rye, Georgia, serif; }
+    .tc-show { position: fixed; left: calc(12px + var(--safe-left)); bottom: calc(12px + var(--safe-bottom)); z-index: 55; min-height: 48px; width: auto; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="ui-root"></div>
+  <div id="touch-root"></div>
+  <aside class="sd-panel tc-help" id="help">
+    <h2 class="sd-title">Part 6 test: the range</h2>
+    <p>Click the view, then: right mouse aims (a tap snaps to the nearest target), left mouse fires (also from the hip), R reloads, X holsters or draws. Bottles on the posts, paper targets out to 200 m, swinging gongs and three moving dummies. E mounts Juniper to shoot from the saddle. F1: every TUNING value.</p>
+    <div class="tc-row" id="weapons"></div>
+    <div class="tc-row">
+      <button class="sd-button" type="button" id="ammo">Refill ammo</button>
+      <button class="sd-button" type="button" id="reset">Reset range</button>
+      <button class="sd-button" type="button" id="mount">Mount / dismount</button>
+    </div>
+    <div class="tc-row">
+      <label><input type="checkbox" id="assist" checked> Aim assist</label>
+      <label><input type="checkbox" id="lock" checked> Target lock</label>
+      <label><input type="checkbox" id="hit"> Hit boxes</label>
+      <label><input type="checkbox" id="walk" checked> Dummies walk</label>
+    </div>
+    <div class="tc-row">
+      <label>Time <input type="range" id="time" min="0" max="24" step="0.25" value="15.5" style="width:110px"></label>
+      <button class="sd-button" type="button" id="hide">Hide</button>
+    </div>
+  </aside>
+  <button class="sd-button tc-show" type="button" id="show" hidden>Controls</button>
+  <pre class="sd-panel tc-stats" id="stats">loading…</pre>
+  <div class="tc-wait" id="wait">Setting up the range…</div>
+  <script type="module">
+    import * as THREE from 'three';
+    import { Game } from '../src/core/Game.js';
+    import { loadModules } from '../src/core/ModuleLoader.js';
+    import { MODULES } from '../src/core/modules.js';
+    import { WEAPONS } from '../src/data/weapons.js';
+    import { TUNING as CHAR_TUNING } from '../src/characters/CharacterFactory.js';
+    import { bottleGeometry, PALETTE } from '../src/combat/WeaponModels.js';
+
+    const $ = (id) => document.getElementById(id);
+    const game = new Game({ canvas: $('game-canvas'), uiRoot: $('ui-root'), touchRoot: $('touch-root'), debug: true });
+    await game.initCore();
+    const want = new Set(['sky', 'weather', 'characters', 'player', 'horses', 'combat', 'vfx', 'postfx']);
+    const manifest = MODULES.filter((m) => want.has(m.id));
+    const t0 = performance.now();
+    const report = await loadModules(game, manifest);
+    await game.initModules(manifest);
+    const loadMs = performance.now() - t0;
+    const combat = game.get('combat'), player = game.player, sky = game.sys('sky'), vfx = game.sys('vfx'), chars = game.get('characters'), horses = game.get('horses');
+    try { (await import('../src/world/Sky.js')).TUNING.freezeTime = true; (await import('../src/world/Weather.js')).TUNING.auto = false; } catch {}
+    sky.setTime?.(15.5);
+    game.start(); game.setState('playing');
+    player.teleport(0, 4); player.yaw = 0; game.cameraRig.yaw = 0; game.cameraRig.pitch = -0.05;
+    const juniper = horses?.playerHorse;
+    if (juniper) { juniper.position.set(-4, 0, 6); juniper.yaw = -Math.PI / 2; juniper.animator.teleported(); }
+    $('wait').remove();
+
+    // ---------- ground: a dusty range with faint 5 m lines (the terrain fallback is flat at y = 0)
+    const gc = document.createElement('canvas'); gc.width = gc.height = 256; const gx = gc.getContext('2d');
+    gx.fillStyle = '#a58c62'; gx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 1500; i++) { gx.fillStyle = `rgba(${90 + Math.random() * 60},${75 + Math.random() * 45},${45 + Math.random() * 25},0.2)`; gx.fillRect(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 5, 2 + Math.random() * 5); }
+    gx.strokeStyle = 'rgba(60,40,20,0.22)'; gx.lineWidth = 2; gx.strokeRect(1, 1, 254, 254);
+    const gt = new THREE.CanvasTexture(gc); gt.wrapS = gt.wrapT = THREE.RepeatWrapping; gt.repeat.set(120, 120); gt.colorSpace = THREE.SRGBColorSpace; gt.anisotropy = 8;
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshStandardMaterial({ map: gt, roughness: 0.95 }));
+    ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; game.scene.add(ground);
+    // ---------- materials
+    const wood = new THREE.MeshStandardMaterial({ color: 0x6a4a2e, roughness: 0.9 });
+    const iron = new THREE.MeshStandardMaterial({ color: 0x5a5650, roughness: 0.45, metalness: 0.8 });
+    const stone = new THREE.MeshStandardMaterial({ color: 0x6e665c, roughness: 0.95, flatShading: true });
+    const water = new THREE.MeshStandardMaterial({ color: 0x3e5a64, roughness: 0.1, metalness: 0.2 });
+    const glass = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.85 });
+    const box = (x, y, z, sx, sy, sz, mat, surface, rot = 0) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat); m.position.set(x, y, z); m.rotation.y = rot; m.castShadow = m.receiveShadow = true; game.scene.add(m);
+      game.physics.addCollider({ type: 'box', position: new THREE.Vector3(x, y, z), size: new THREE.Vector3(sx, sy, sz), rotationY: rot, surface, object: m });
+      return m;
+    };
+    const colliders = [];
+    // ---------- fences with bottles on the posts
+    const bottles = [];
+    const bottleGeos = [bottleGeometry(PALETTE.glassGreen), bottleGeometry(PALETTE.glassBrown), bottleGeometry(PALETTE.glassClear)];
+    const fence = (z, xs) => {
+      box(0, 0.75, z, Math.abs(xs[xs.length - 1] - xs[0]) + 0.6, 0.08, 0.05, wood, 'wood');
+      box(0, 0.45, z, Math.abs(xs[xs.length - 1] - xs[0]) + 0.6, 0.08, 0.05, wood, 'wood');
+      xs.forEach((x, i) => {
+        box(x, 0.55, z, 0.12, 1.1, 0.12, wood, 'wood');
+        const b = new THREE.Mesh(bottleGeos[i % 3], combat.material); b.position.set(x, 1.1, z); b.castShadow = true; b.rotation.y = i; game.scene.add(b);
+        const c = game.physics.addCollider({ type: 'cylinder', position: new THREE.Vector3(x, 1.1, z), radius: 0.045, height: 0.29, surface: 'glass', object: b });
+        const item = { mesh: b, collider: c, broken: false, t: 0 };
+        b.userData.onHit = () => { if (item.broken) return; item.broken = true; item.t = 6; b.visible = false; game.physics.removeCollider(item.collider); vfx.spawn('glass_shatter', { position: b.position.clone().setY(1.22) }); game.audio.play('bottle_break', { position: b.position }); };
+        bottles.push(item);
+      });
+    };
+    fence(-8, [-4.5, -3, -1.5, 0, 1.5, 3, 4.5]);
+    fence(-16, [-3, -1.5, 0, 1.5, 3]);
+    const resetBottle = (it) => { it.broken = false; it.mesh.visible = true; it.collider = game.physics.addCollider({ type: 'cylinder', position: it.mesh.position.clone(), radius: 0.045, height: 0.29, surface: 'glass', object: it.mesh }); };
+    // ---------- paper targets out to 200 m (rings painted on canvas)
+    const tc = document.createElement('canvas'); tc.width = tc.height = 256; const cx = tc.getContext('2d');
+    cx.fillStyle = '#e8dcbc'; cx.fillRect(0, 0, 256, 256);
+    for (const [r, c] of [[118, '#e8dcbc'], [100, '#2b1d12'], [80, '#e8dcbc'], [60, '#2b1d12'], [40, '#e8dcbc'], [22, '#8a3b1e']]) { cx.fillStyle = c; cx.beginPath(); cx.arc(128, 128, r, 0, Math.PI * 2); cx.fill(); }
+    const paper = new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(tc), roughness: 0.95 }); paper.map.colorSpace = THREE.SRGBColorSpace;
+    const boards = [[-6, -25], [-2, -45], [3, -70], [0, -120], [-4, -200]];
+    for (const [x, z] of boards) {
+      const s = z < -100 ? 1.6 : 1.1;
+      box(x, 1.0 + s / 2, z, s, s, 0.06, wood, 'wood');
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(s * 0.96, s * 0.96), paper); face.position.set(x, 1.0 + s / 2, z + 0.031); game.scene.add(face);
+      box(x - s * 0.4, 0.5, z, 0.08, 1.0, 0.08, wood, 'wood'); box(x + s * 0.4, 0.5, z, 0.08, 1.0, 0.08, wood, 'wood');
+    }
+    // ---------- rocks, a water trough, iron barrels (impact surfaces)
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.1, 1), stone); rock.position.set(-9, 0.7, -14); rock.castShadow = true; game.scene.add(rock);
+    game.physics.addCollider({ type: 'sphere', position: rock.position.clone(), radius: 1.05, surface: 'stone', object: rock });
+    box(8, 0.35, -10, 2.2, 0.7, 0.8, wood, 'wood');
+    const wtop = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.6), water); wtop.rotation.x = -Math.PI / 2; wtop.position.set(8, 0.72, -10); game.scene.add(wtop);
+    game.physics.addCollider({ type: 'box', position: new THREE.Vector3(8, 0.72, -10), size: new THREE.Vector3(2.0, 0.02, 0.6), surface: 'water', object: wtop });
+    for (const [x, z] of [[-8, -22], [-7.2, -22.6], [9, -26]]) {
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.9, 16), iron); b.position.set(x, 0.45, z); b.castShadow = true; game.scene.add(b);
+      game.physics.addCollider({ type: 'cylinder', position: new THREE.Vector3(x, 0, z), radius: 0.3, height: 0.9, surface: 'metal', object: b });
+    }
+    // ---------- swinging gongs (entities, so they can move and still be hit)
+    const gongs = [];
+    for (const [x, z, r] of [[6, -30, 0.35], [10, -52, 0.5], [-10, -80, 0.6]]) {
+      box(x - 0.8, 1.2, z, 0.1, 2.4, 0.1, wood, 'wood'); box(x + 0.8, 1.2, z, 0.1, 2.4, 0.1, wood, 'wood'); box(x, 2.4, z, 1.8, 0.1, 0.1, wood, 'wood');
+      const pivot = new THREE.Group(); pivot.position.set(x, 2.35, z); game.scene.add(pivot);
+      const plate = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.03, 24), iron); plate.rotation.x = Math.PI / 2; plate.position.y = -0.55 - r; plate.castShadow = true; pivot.add(plate);
+      const g = { pivot, angle: 0, vel: 0 };
+      const e = { id: `gong${gongs.length}`, type: 'prop', faction: 'civilian', surface: 'metal', object3d: pivot, position: new THREE.Vector3(x, 2.35 - 0.55 - r * 2, z), radius: r, height: r * 2, aimHeight: r,
+        alive: true, health: Infinity, maxHealth: Infinity, assist: true,
+        takeDamage: ({ amount = 10, direction }) => { g.vel += (direction ? -Math.sign(direction.z || 1) : 1) * Math.min(4, amount * 0.06); game.audio.play('gong', { position: plate.getWorldPosition(new THREE.Vector3()) }); return { killed: false }; } };
+      plate.userData.entity = e; plate.userData.hitZone = 'torso';
+      game.entities.add(e); gongs.push(g);
+    }
+    // ---------- moving dummies: townsfolk-shaped outlaws walking back and forth (entity contract, ragdoll, respawn)
+    const dummies = [];
+    for (const [seed, role, z, speed, half] of [['dummy-a', 'outlaw', -20, 1.3, 7], ['dummy-b', 'thug', -35, 2.6, 9], ['dummy-c', 'outlaw', -55, 4.2, 12]]) {
+      const h = chars.createHuman({ seed, role });
+      const d = { h, z, speed, half, x: -half * 0.3, dir: 1, dead: 0 };
+      d.entity = { id: seed, type: 'npc', faction: 'blackstone', object3d: h.object3d, position: new THREE.Vector3(), radius: 0.35, height: 1.8, alive: true, health: 100, maxHealth: 100,
+        takeDamage: ({ amount = 0, zone, direction }) => {
+          if (!d.entity.alive) return { killed: false };
+          d.entity.health -= amount;
+          if (d.entity.health <= 0) { d.entity.alive = false; d.dead = 4; h.setRagdoll(direction ? new THREE.Vector3(direction.x, 0, direction.z) : null); return { killed: true }; }
+          h.setState('hit', { direction, zone, strength: Math.min(1.5, amount / 25) });
+          return { killed: false };
+        } };
+      h.setEntity(d.entity); game.entities.add(d.entity);
+      h.setState(speed > 3 ? 'run' : 'walk');
+      dummies.push(d);
+    }
+    let walking = true;
+    const ranges = { bottles, dummies };
+    const _tmp = new THREE.Vector3();
+    game.events.on('combat:kill', () => {});
+    // per-frame range logic via a tiny system
+    game.register('range', {
+      update(dt) {
+        for (const it of bottles) if (it.broken && (it.t -= dt) <= 0) resetBottle(it);
+        for (const g of gongs) { g.vel += (-9.8 / 0.9 * Math.sin(g.angle) - 0.6 * g.vel) * dt; g.angle += g.vel * dt; g.pivot.rotation.x = g.angle; }
+        for (const d of dummies) {
+          if (!d.entity.alive) {
+            if ((d.dead -= dt) <= 0) { d.entity.alive = true; d.entity.health = 100; d.h.alive = true; d.x = -d.half; d.dir = 1; d.h.setState(d.speed > 3 ? 'run' : 'walk', { fade: 0.3 }); d.h.teleported(); }
+            continue;
+          }
+          if (walking) { d.x += d.dir * d.speed * dt; if (Math.abs(d.x) > d.half) { d.x = Math.sign(d.x) * d.half; d.dir *= -1; } }
+          const o = d.h.object3d; o.position.set(d.x, 0, d.z); o.rotation.y = walking ? (d.dir > 0 ? -Math.PI / 2 : Math.PI / 2) : 0;
+          d.entity.position.copy(o.position);
+        }
+      },
+    }, 34);
+
+    // ---------- buttons
+    const wbox = $('weapons');
+    for (const id of ['revolver', 'repeater', 'shotgun', 'rifle', 'bow']) {
+      const b = document.createElement('button'); b.className = 'sd-button'; b.type = 'button'; b.textContent = WEAPONS[id].name.split(' ').slice(-1)[0]; b.dataset.w = id;
+      b.addEventListener('click', () => { combat.give(id); combat.equip(id); refreshButtons(); });
+      wbox.append(b);
+    }
+    const refreshButtons = () => wbox.querySelectorAll('[data-w]').forEach((b) => b.classList.toggle('on', combat.current === b.dataset.w));
+    const inv = game.sys('inventory');
+    const refill = () => { for (const a of ['ammo_revolver', 'ammo_repeater', 'ammo_shotgun', 'ammo_rifle', 'ammo_arrow']) { const n = 60 - (inv.count(a) || 0); if (n > 0) inv.add(a, n); } };
+    refill();
+    for (const id of ['repeater', 'shotgun', 'rifle', 'bow']) combat.give(id);
+    refreshButtons();
+    $('ammo').addEventListener('click', refill);
+    $('reset').addEventListener('click', () => { for (const it of bottles) if (it.broken) resetBottle(it); for (const d of dummies) d.dead = Math.min(d.dead, 0.01); for (const g of gongs) { g.angle = 0; g.vel = 0; } vfx.decals?.clear?.(); combat.stats.shots = combat.stats.hits = combat.stats.kills = 0; });
+    $('mount').addEventListener('click', () => (player.state === 'mounted' ? player.dismount() : player.mount(juniper)));
+    $('assist').addEventListener('change', (e) => game.settings.set('aimAssist', e.target.checked));
+    $('lock').addEventListener('change', (e) => game.settings.set('targetLock', e.target.checked));
+    $('hit').addEventListener('change', (e) => { CHAR_TUNING.showHitboxes = e.target.checked; });
+    $('walk').addEventListener('change', (e) => { walking = e.target.checked; for (const d of dummies) if (d.entity.alive) d.h.setState(walking ? (d.speed > 3 ? 'run' : 'walk') : 'idle'); });
+    $('time').addEventListener('input', (e) => sky.setTime?.(Number(e.target.value)));
+    $('hide').addEventListener('click', () => { $('help').hidden = true; $('show').hidden = false; });
+    $('show').addEventListener('click', () => { $('help').hidden = false; $('show').hidden = true; });
+    game.events.on('weapon:equipped', refreshButtons);
+
+    // ---------- readout
+    let n = 0;
+    const loop = () => {
+      requestAnimationFrame(loop);
+      if ((n = (n + 1) % 6)) return;
+      const A = combat.arsenal, w = A.weapon, info = game.renderer.info.render, s = combat.stats;
+      $('stats').textContent = [
+        `${game.fps.toFixed(0)} fps · cpu ${game.frameMs.toFixed(1)} ms · ${info.calls} calls · ${(info.triangles / 1000).toFixed(0)}k tris · ${game.quality.name}`,
+        `${w ? w.name : 'unarmed'} · ${A.state}${A.drawn ? ' (in hand)' : ''} · ${A.rounds}/${w?.mag ?? 0} + ${Number.isFinite(A.reserve()) ? A.reserve() : '∞'}`,
+        `aiming ${combat.isAiming ? 'yes' : 'no'} · bloom ${combat.bloom.toFixed(2)} · spread ±${w ? (w.spread * 0.5 * combat._spreadScale()).toFixed(2) : 0}° · bow draw ${A.draw01.toFixed(2)}`,
+        `shots ${s.shots} · hits ${s.hits} · kills ${s.kills} · accuracy ${s.shots ? Math.round((s.hits / s.shots) * 100) : 0}%`,
+        `particles ${vfx.countParticles?.() ?? 0} · weapon models ${Object.keys(A.models).length} · player ${player.state}`,
+        `load ${(loadMs / 1000).toFixed(1)} s · missing: ${report.missing.join(', ') || 'none'}`,
+      ].join('\n');
+    };
+    loop();
+    // console helpers: __tick(n), __view([x,y,z],[tx,ty,tz],fov), __view(null)
+    window.__tick = (k = 1) => { for (let i = 0; i < k; i++) { game._lastRender -= 1000; game._last = performance.now() - 33; game._tick(performance.now()); } };
+    const rigUpdate = game.cameraRig.lateUpdate.bind(game.cameraRig);
+    game.cameraRig.lateUpdate = (dt, raw) => {
+      const c = window.__cam; if (!c) return rigUpdate(dt, raw);
+      game.camera.position.set(...c.p); game.camera.lookAt(...c.t);
+      if (game.camera.fov !== c.fov) { game.camera.fov = c.fov; game.camera.updateProjectionMatrix(); }
+    };
+    window.__view = (p, t, fov = 40) => { window.__cam = p ? { p, t, fov } : null; window.__tick(2); };
+    window.__range = ranges;
+    game.ui.notify('Practice range ready. Right mouse to aim, left mouse to fire.');
+  </script>
+</body>
+</html>

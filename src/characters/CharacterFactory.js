@@ -3,6 +3,7 @@ import System from '../core/System.js';
 import { HumanRig, TUNING as RIG_TUNING, showHitboxes, cachedLooks } from './HumanRig.js';
 import { HumanAnimator } from './HumanAnimator.js';
 import { resolveLook } from './rig/Outfits.js';
+import { B } from './rig/Bones.js';
 import { buildHumanAtlas, TUNING as TEX_TUNING } from './rig/HumanTextures.js';
 
 /**
@@ -63,6 +64,13 @@ export class Human {
   set onStep(fn) { this.animator.onStep = fn; }
   /** Added in Part 5: gait info from the horse being ridden ({ w, phase, speed }) or null. */
   setRideMotion(m) { this.animator.setRideMotion(m); }
+  /**
+   * Added in Part 6: a skeleton bone by name (e.g. 'upperArmL', 'handR', 'chest') for post-animation adjustments such as
+   * weapon hand IK. Changes made after the characters system's lateUpdate last until the next animation frame.
+   */
+  getBone(name) { return B[name] === undefined ? null : this.rig.bones[B[name]]; }
+  /** Added in Part 6: true when this frame's pose was written (far or off-screen humans animate every few frames). */
+  get posedThisFrame() { return this._posedFrame === this.factory._frame; }
   get talking() { return this.animator.talking; }
   set talking(v) { this.animator.talking = !!v; }
   dispose() {
@@ -112,6 +120,7 @@ export default class CharacterFactory extends System {
 
   /** Runs after every system's update (so animation sees this frame's movement) and before the camera. */
   lateUpdate(dt) {
+    this._frame = (this._frame || 0) + 1;
     if (!this.humans.size) return;
     const g = this.game, cam = g.camera, t0 = performance.now();
     cam.getWorldPosition(_cam);
@@ -142,7 +151,7 @@ export default class CharacterFactory extends System {
       if (h._frame % every !== 0 && h._acc < 0.5) continue;
       env.lod = onScreen ? lod : 3;
       h.animator.update(h._acc, env);
-      h._acc = 0; animated++;
+      h._acc = 0; h._posedFrame = this._frame; animated++;
     }
     const s = this.stats;
     s.humans = this.humans.size; s.visible = visible; s.animated = animated; s.tris = tris; s.looks = cachedLooks();

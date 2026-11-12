@@ -309,7 +309,7 @@ function buildBelts(b, ctx) {
       rings: [[0.9, 0.022, 0.044], [0.84, 0.024, 0.046], [0.76, 0.02, 0.036], [0.7, 0.015, 0.024]].map(([y, rx, rz]) => ({ c: [hx, y, 0.012], rx, rzF: rz, rzB: rz })),
       weights: (p) => [[B.hips, 0.45 + 0.4 * sm(p[1], 0.75, 0.9)], [B.thighR, 0.55 - 0.4 * sm(p[1], 0.75, 0.9)]],
     });
-    if (L.face !== false) loft(b, {
+    if (L.face !== false && look.holsterGrip !== false) loft(b, {
       segs: 6, region: () => RG.plain, capEnd: true, color: () => C.hex('#4a2e1c'),
       rings: [[0.905, 0.0], [0.94, 0.012], [0.965, 0.03]].map(([y, dz]) => ({ c: [hx, y, 0.018 + dz], rx: 0.011, rzF: 0.016, rzB: 0.016 })),
       weights: () => [[B.hips, 1]],
