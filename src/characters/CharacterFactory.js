@@ -61,6 +61,8 @@ export class Human {
   setEntity(entity) { this.object3d.userData.entity = entity; for (const h of this.rig.hitboxes) h.userData.entity = entity; }
   /** Added in Part 4: footstep callback (side 'L'|'R', speed m/s) for sounds and prints. */
   set onStep(fn) { this.animator.onStep = fn; }
+  /** Added in Part 5: gait info from the horse being ridden ({ w, phase, speed }) or null. */
+  setRideMotion(m) { this.animator.setRideMotion(m); }
   get talking() { return this.animator.talking; }
   set talking(v) { this.animator.talking = !!v; }
   dispose() {

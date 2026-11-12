@@ -63,21 +63,22 @@ const CLIPS = {
   ] },
   // ---------- horse (Part 5 drives the body onto the saddle)
   mount: { layer: 'base', dur: 1.3, loop: false, feet: 'fk', fade: 0.15, next: 'ride', keys: [
+    // the horse system moves the body from the ground to the saddle; these keys only move the limbs
     [0, {}],
-    [0.25, { thighL: [75, 0, -10], shinL: [-80, 0, 0], upperArmR: [95, 0, 10], lowerArmR: [30, 0, 0], upperArmL: [90, 0, -10], lowerArmL: [35, 0, 0], spine: [-10, 0, 0] }],
-    [0.55, { pelvis: [0, 0.35, 0.03], thighR: [-30, 0, 35], shinR: [-40, 0, 0], thighL: [40, 0, -10], shinL: [-60, 0, 0], spine: [-14, 0, 0] }],
-    [0.8, { pelvis: [0, 0.2, 0], thighR: [40, 0, 40], shinR: [-60, 0, 0], thighL: [55, 0, -25], shinL: [-70, 0, 0], upperArmR: [50, 0, 8], upperArmL: [50, 0, -8], lowerArmR: [50, 0, 0], lowerArmL: [50, 0, 0] }],
-    [1, { pelvis: [0, 0, 0], hips: [5, 0, 0], thighR: [65, 0, 28], shinR: [-80, 0, 0], footR: [12, 0, 0], thighL: [65, 0, -28], shinL: [-80, 0, 0], footL: [12, 0, 0], spine: [-6, 0, 0], upperArmR: [32, 0, 6], lowerArmR: [62, 0, 0], upperArmL: [32, 0, -6], lowerArmL: [62, 0, 0] }],
+    [0.22, { thighL: [78, 0, -12], shinL: [-95, 0, 0], footL: [10, 0, 0], upperArmR: [100, 0, 12], lowerArmR: [35, 0, 0], upperArmL: [95, 0, -14], lowerArmL: [40, 0, 0], spine: [-10, 0, 0] }],
+    [0.5, { thighL: [55, 0, -14], shinL: [-75, 0, 0], thighR: [-30, 0, 45], shinR: [-35, 0, 0], spine: [-18, 0, 0], upperArmR: [80, 0, 8], upperArmL: [80, 0, -10] }],
+    [0.75, { thighR: [35, 0, 50], shinR: [-60, 0, 0], thighL: [60, 0, -32], shinL: [-75, 0, 0], spine: [-10, 0, 0], upperArmR: [45, 0, 8], upperArmL: [45, 0, -8], lowerArmR: [55, 0, 0], lowerArmL: [55, 0, 0] }],
+    [1, { hips: [5, 0, 0], thighR: [62, 0, 38], shinR: [-80, 0, 0], footR: [12, 0, 0], thighL: [62, 0, -38], shinL: [-80, 0, 0], footL: [12, 0, 0], spine: [-6, 0, 0], upperArmR: [32, 0, 6], lowerArmR: [62, 0, 0], upperArmL: [32, 0, -6], lowerArmL: [62, 0, 0] }],
   ] },
   ride: { layer: 'base', dur: 1, loop: true, feet: 'fk', fade: 0.25, keys: [
-    [0, { hips: [5, 0, 0], thighR: [65, 0, 28], shinR: [-80, 0, 0], footR: [12, 0, 0], spine: [-6, 0, 0], chest: [-2, 0, 0],
+    [0, { hips: [5, 0, 0], thighR: [62, 0, 38], shinR: [-80, 0, 0], footR: [12, 0, 0], spine: [-6, 0, 0], chest: [-2, 0, 0],
       upperArmR: [32, 0, 6], lowerArmR: [62, 0, 0], handR: [-8, 0, 0], fingersR: [0, 0, -60] }],
   ], sym: true },
   dismount: { layer: 'base', dur: 1.1, loop: false, feet: 'fk', fade: 0.12, next: 'loco', keys: [
-    [0, { hips: [5, 0, 0], thighR: [65, 0, 28], shinR: [-80, 0, 0], thighL: [65, 0, -28], shinL: [-80, 0, 0], spine: [-6, 0, 0], upperArmR: [32, 0, 6], lowerArmR: [62, 0, 0], upperArmL: [32, 0, -6], lowerArmL: [62, 0, 0] }],
-    [0.35, { pelvis: [0, 0.2, 0], thighR: [-20, 0, 35], shinR: [-50, 0, 0], upperArmR: [80, 0, 10], upperArmL: [80, 0, -10] }],
-    [0.7, { pelvis: [0, -0.08, 0], thighR: [10, 0, 6], shinR: [-30, 0, 0], thighL: [30, 0, -6], shinL: [-50, 0, 0], spine: [-10, 0, 0], upperArmR: [20, 0, 15], upperArmL: [25, 0, -15], lowerArmR: [30, 0, 0], lowerArmL: [30, 0, 0] }],
-    [1, { pelvis: [0, 0, 0], hips: [0, 0, 0], thighR: [0, 0, 0], shinR: [0, 0, 0], thighL: [0, 0, 0], shinL: [0, 0, 0], spine: [0, 0, 0], upperArmR: [0, 0, 6], upperArmL: [0, 0, -6], lowerArmR: [10, 0, 0], lowerArmL: [10, 0, 0] }],
+    [0, { hips: [5, 0, 0], thighR: [62, 0, 38], shinR: [-80, 0, 0], thighL: [62, 0, -38], shinL: [-80, 0, 0], spine: [-6, 0, 0], upperArmR: [32, 0, 6], lowerArmR: [62, 0, 0], upperArmL: [32, 0, -6], lowerArmL: [62, 0, 0] }],
+    [0.35, { thighR: [-20, 0, 50], shinR: [-50, 0, 0], thighL: [50, 0, -20], shinL: [-70, 0, 0], upperArmR: [80, 0, 10], upperArmL: [80, 0, -10], spine: [-12, 0, 0] }],
+    [0.7, { thighR: [10, 0, 6], shinR: [-30, 0, 0], thighL: [30, 0, -6], shinL: [-50, 0, 0], spine: [-10, 0, 0], upperArmR: [20, 0, 15], upperArmL: [25, 0, -15], lowerArmR: [30, 0, 0], lowerArmL: [30, 0, 0] }],
+    [1, { hips: [0, 0, 0], thighR: [0, 0, 0], shinR: [0, 0, 0], thighL: [0, 0, 0], shinL: [0, 0, 0], spine: [0, 0, 0], upperArmR: [0, 0, 6], upperArmL: [0, 0, -6], lowerArmR: [10, 0, 0], lowerArmL: [10, 0, 0] }],
   ] },
   // ---------- upper body
   aimPistol: { layer: 'upper', dur: 2, loop: true, fade: 0.16, keys: [
@@ -147,10 +148,11 @@ const mirrorName = (n) => (n.endsWith('R') ? n.slice(0, -1) + 'L' : n.endsWith('
 const mirrorVal = (ch, v) => (ch === 'pelvis' || ch === 'rootPos' ? [-v[0], v[1], v[2]] : [v[0], -v[1], -v[2]]);
 
 /** Compiles a clip definition into Hermite tracks. `mirror` swaps left and right (e.g. a left jab). */
-export function compileClip(name, def, mirror = false) {
+/** `bones` maps channel names to bone indices (the human skeleton by default; horses pass their own). */
+export function compileClip(name, def, mirror = false, bones = B, mask = UPPER_MASK) {
   const keys = def.keys.map(([t, ch]) => {
     const out = { ...ch };
-    if (def.sym) for (const [k, v] of Object.entries(ch)) if (k.endsWith('R') && B[k] !== undefined && !(mirrorName(k) in ch)) out[mirrorName(k)] = mirrorVal(k, v);
+    if (def.sym) for (const [k, v] of Object.entries(ch)) if (k.endsWith('R') && bones[k] !== undefined && !(mirrorName(k) in ch)) out[mirrorName(k)] = mirrorVal(k, v);
     if (!mirror) return [t, out];
     const m = {};
     for (const [k, v] of Object.entries(out)) m[mirrorName(k)] = mirrorVal(k, v);
@@ -169,11 +171,11 @@ export function compileClip(name, def, mirror = false) {
     // looping clips: a key at t = 1 duplicates the first; drop it so the wrap is seamless
     if (def.loop && times.length > 1 && times[times.length - 1] >= 1) { times.pop(); values.pop(); }
     const kind = chName === 'pelvis' ? 'pelvis' : chName === 'root' ? 'root' : chName === 'rootPos' ? 'rootPos' : 'bone';
-    if (kind === 'bone' && B[chName] === undefined) throw new Error(`clip ${name}: unknown bone ${chName}`);
-    tracks.push({ kind, bone: kind === 'bone' ? B[chName] : -1, name: chName, track: compileTrack(times, values, !!def.loop), mask: kind === 'bone' ? (UPPER_MASK[chName] ?? 1) : 1 });
+    if (kind === 'bone' && bones[chName] === undefined) throw new Error(`clip ${name}: unknown bone ${chName}`);
+    tracks.push({ kind, bone: kind === 'bone' ? bones[chName] : -1, name: chName, track: compileTrack(times, values, !!def.loop), mask: kind === 'bone' ? (mask[chName] ?? 1) : 1 });
   }
   return {
-    name, layer: def.layer, dur: def.dur, loop: !!def.loop, feet: def.feet || 'plant', fade: def.fade ?? TUNING.defaultFade,
+    name, layer: def.layer || 'base', dur: def.dur, loop: !!def.loop, feet: def.feet || 'plant', fade: def.fade ?? TUNING.defaultFade,
     next: def.next || null, eyes: def.eyes || null, jaw: def.jaw || null, tracks,
     hasRoot: tracks.some((t) => t.kind === 'root' || t.kind === 'rootPos'),
   };
@@ -183,7 +185,7 @@ export function compileClip(name, def, mirror = false) {
 export const COMPILED = (() => {
   const out = {};
   for (const [name, def] of Object.entries(CLIPS)) out[name] = compileClip(name, def);
-  for (const name of ['punch', 'wave', 'aimPistol', 'draw', 'holster']) out[`${name}L`] = compileClip(`${name}L`, CLIPS[name], true);
+  for (const name of ['punch', 'wave', 'aimPistol', 'draw', 'holster', 'mount', 'dismount']) out[`${name}L`] = compileClip(`${name}L`, CLIPS[name], true);
   return out;
 })();
 export { CLIPS };

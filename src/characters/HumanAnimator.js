@@ -127,6 +127,12 @@ export class HumanAnimator {
     this._limpSide = Math.random() < 0.5 ? 1 : -1;
     this._fade(0.12);
   }
+  /**
+   * Added in Part 5: the horse tells its rider how it moves, so the seat follows the gait
+   * (sway at the walk, posting at the trot, rocking at the canter, a forward two-point seat at the gallop).
+   * @param {{w: number[], phase: number, speed: number}|null} m gait weights [walk, trot, canter, gallop], cycle phase
+   */
+  setRideMotion(m) { this.rideMotion = m; }
   /** Call after teleporting the object: resets planted feet and motion history. */
   teleported() { this._last = null; this.loco.reset(); }
 
@@ -310,6 +316,20 @@ export class HumanAnimator {
     if (this.base.kind === 'loco') add(B.spine, Math.max(-8, Math.min(8, this.acc[2] * 1.2)), 0, 0);
     // landing squash
     if (this.land.x < 0) { add(B.spine, this.land.x * 8, 0, 0); add(B.neck, -this.land.x * 5, 0, 0); }
+    // riding posture (Part 5)
+    const rm = this.rideMotion;
+    if (rm && this.base.kind === 'clip' && this.base.clip.name === 'ride') {
+      const ph = rm.phase * Math.PI * 2, [ww, wt, wc, wg] = rm.w, moving = Math.min(1, rm.speed / 1.5);
+      const post = (0.5 + 0.5 * Math.sin(ph)) * wt * moving;
+      this.pelvis[1] += 0.065 * post + 0.1 * wg - 0.01 * Math.sin(ph * 2) * ww * moving;
+      this.pelvis[2] += -0.05 * post - 0.08 * wg;
+      add(B.hips, 6 * Math.sin(ph) * wc - 6 * wg, 3 * Math.sin(ph) * ww * moving, 2.5 * Math.sin(ph) * ww * moving);
+      add(B.spine, -8 * post - 4 * Math.sin(ph) * wc - 20 * wg, -2 * Math.sin(ph) * ww * moving, 0);
+      add(B.chest, -6 * wg, 0, 0); add(B.neck, 10 * wg + 3 * post, 0, 0); add(B.head, 8 * wg + 3 * Math.sin(ph) * wc, 0, 0);
+      add(B.thighR, -10 * post - 14 * wg, 0, 0); add(B.thighL, -10 * post - 14 * wg, 0, 0);
+      add(B.shinR, -8 * post - 22 * wg, 0, 0); add(B.shinL, -8 * post - 22 * wg, 0, 0);
+      add(B.upperArmR, 18 * wg, 0, 0); add(B.upperArmL, 18 * wg, 0, 0); add(B.lowerArmR, -14 * wg, 0, 0); add(B.lowerArmL, -14 * wg, 0, 0);
+    }
     // hit reactions
     this.hitR.update(dt);
     const h = this.hitR;

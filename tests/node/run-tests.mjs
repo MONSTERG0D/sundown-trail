@@ -36,6 +36,9 @@ import { COMPILED, ALL_STATES, LOCO_STATES, PROCEDURAL_STATES } from '../../src/
 import { Locomotion, blendGait } from '../../src/characters/anim/Locomotion.js';
 import { BONES, B as BONE, REST } from '../../src/characters/rig/Bones.js';
 import { resolveLook, ROLES } from '../../src/characters/rig/Outfits.js';
+import { GAITS, gaitWeights, blendGaits, legPhase } from '../../src/horse/anim/Gaits.js';
+import { resolveHorse, COATS } from '../../src/horse/rig/Coats.js';
+import { HBONES, HB as HBONE, HREST, LEGS as HLEGS } from '../../src/horse/rig/HorseBones.js';
 import Weather, { STATES as WEATHER_STATES, TUNING as WEATHER_TUNING } from '../../src/world/Weather.js';
 
 let passed = 0, failed = 0;
@@ -469,6 +472,25 @@ await test('outfits: seeded, varied, and Eli wears his duster and flat-brim', ()
   assert.equal(resolveLook({ role: 'nobody' }).role, 'townsman');
   assert.equal(resolveLook({ seed: 1, role: 'cowboy', hat: 'bowler', colors: { shirt: '#ff0000' } }).hat.style, 'bowler');
   for (const r of Object.keys(ROLES)) { const l = resolveLook({ seed: 3, role: r }); assert.ok(l.skin && l.boots && l.face, r); }
+});
+
+console.log('horse (Part 5)');
+await test('gaits: footfall patterns and blending', () => {
+  const beats = (g) => { const P = blendGaits(gaitWeights({ walk: 2, trot: 4.5, canter: 8, gallop: 12.5 }[g]), {}); return [...new Set(P.off.map((o) => o.toFixed(2)))].length; };
+  assert.equal(beats('walk'), 4); assert.equal(beats('trot'), 2); assert.equal(beats('canter'), 3); assert.equal(beats('gallop'), 4);
+  const T = blendGaits(gaitWeights(4.5), {}); assert.equal(T.off[0], T.off[3], 'trot: RF with LH'); assert.equal(T.off[1], T.off[2], 'trot: LF with RH');
+  const w = gaitWeights(2.8); near(w[0] + w[1], 1, 1e-9); assert.ok(w[0] > 0 && w[1] > 0, 'walk→trot blends');
+  for (let s = 0; s <= 14; s += 0.25) { const ww = gaitWeights(s); near(ww.reduce((a, b) => a + b, 0), 1, 1e-9); }
+  // every leg spends `duty` of the cycle on the ground
+  for (const g of Object.keys(GAITS)) { const P = blendGaits(gaitWeights({ walk: 2, trot: 4.5, canter: 8, gallop: 12.5 }[g]), {}); for (let l = 0; l < 4; l++) { let on = 0; for (let i = 0; i < 1000; i++) on += legPhase(P, l, i / 1000)[0] ? 1 : 0; near(on / 1000, P.duty, 0.002); } }
+});
+await test('horse skeleton and coats', () => {
+  assert.ok(HBONES.length >= 30 && HLEGS.length === 4);
+  near(HREST[HBONE.fpasternL * 3], -HREST[HBONE.fpasternR * 3], 1e-9, 'left mirrors right');
+  const j = resolveHorse({ seed: 'juniper' }); assert.equal(j.coat, 'bay'); assert.equal(j.name, 'Juniper');
+  assert.deepEqual(resolveHorse({ seed: 'x' }), resolveHorse({ seed: 'x' }));
+  const coats = new Set(Array.from({ length: 40 }, (_, i) => resolveHorse({ seed: `h${i}` }).coat)); assert.ok(coats.size >= 5);
+  for (const c of Object.keys(COATS)) assert.equal(resolveHorse({ seed: 1, coat: c }).coat, c);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);
