@@ -44,6 +44,8 @@ export class CameraRig {
     const g = this.game, cam = this.camera;
     this.time += rawDt;
     if (g.state === 'title' || this.mode === 'cinematic') { this._orbit(rawDt); return; }
+    // Added in Part 5: a system can take over the camera (the cinematic ride camera); bob adds a small ride sway
+    if (this.override) { if (g.state === 'playing' && !g.ui.isScreenOpen()) { this.yaw -= g.input.look.x; } this.override(cam, rawDt); this._applyFov(rawDt); this._snap = true; return; }
     const t = this.target;
     if (!t || !t.position) return;
     if (g.state === 'playing' && !g.ui.isScreenOpen()) {
@@ -56,7 +58,7 @@ export class CameraRig {
     const shoulder = m === 'aim' ? TUNING.aimShoulder : m === 'ride' ? TUNING.rideShoulder : TUNING.shoulder;
 
     // Pivot: lags behind the head, but never through a wall (the lagged point could end up inside a box).
-    _pivot.set(t.position.x, t.position.y + height, t.position.z);
+    _pivot.set(t.position.x, t.position.y + height + (this.mode === 'ride' ? this.bob || 0 : 0), t.position.z);
     if (this._snap) this.pivot.copy(_pivot);
     else {
       this.pivot.lerp(_pivot, 1 - Math.exp(-TUNING.pivotLag * rawDt));

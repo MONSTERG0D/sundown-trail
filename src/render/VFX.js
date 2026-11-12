@@ -8,6 +8,7 @@ import { TrailPool } from './vfx/Trails.js';
 import { SHARED, VFX_LAYER } from './vfx/Shared.js';
 import { registerWeatherEffects } from './vfx/library/weather.js';
 import { registerLightEffects } from './vfx/library/light.js';
+import { registerRidingEffects } from './vfx/library/riding.js';
 
 /**
  * VFX (Part 2B): the shared effects engine every part spawns through (GAME_BIBLE §7 "Special effects", §11 VFX API).
@@ -95,6 +96,7 @@ export default class VFX extends System {
     this._makeLights(q);
     registerWeatherEffects(this);
     registerLightEffects(this);
+    registerRidingEffects(this);
     g.events.on(EVENTS.QUALITY_CHANGED, ({ preset }) => { this.tier = preset; this._makeLights(preset); });
     g.debug?.addTuning('VFX', TUNING.tierScale);
   }

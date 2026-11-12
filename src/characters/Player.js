@@ -177,9 +177,14 @@ export default class Player extends System {
     this.game.cameraRig.snap();
   }
   setControl(enabled) { this.control = !!enabled; }
-  /** Horses arrive in Part 5. */
-  mount() { console.info('[player] mounting arrives with horses in Part 5'); return false; }
-  dismount() {}
+  /** Mount a horse (default: your own). The horse system plays the synced mount. */
+  mount(horse) {
+    const hs = this.game.sys('horses'), h = horse || hs.playerHorse;
+    if (!h || hs.isFallback) return false;
+    this.human?.lookAt(null);
+    return hs.mountPlayer(h);
+  }
+  dismount() { const hs = this.game.sys('horses'); return hs.isFallback ? false : hs.dismountPlayer(); }
 
   /**
    * Added in Part 4: plays a body action for interactions (cook, skin, sit, wave…), locking movement meanwhile.
@@ -213,7 +218,10 @@ export default class Player extends System {
   }
   async _die() {
     const g = this.game;
-    this._dead = true; this.entity.alive = false; this.state = 'dead';
+    const wasMounted = this.state === 'mounted';
+    this._dead = true; this.entity.alive = false;
+    if (wasMounted) g.sys('horses').dismountPlayer?.({ thrown: true });
+    this.state = 'dead';
     if (this.aiming) this._setAiming(false);
     this.human?.setRagdoll(_hitDir.lengthSq() > 0 ? _hitDir : null);
     g.setState('dead'); g.events.emit(EVENTS.PLAYER_DIED, {});

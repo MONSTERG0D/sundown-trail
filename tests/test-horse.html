@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Part 5 test: the horse</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap">
+  <link rel="stylesheet" href="../style.css">
+  <script type="importmap">
+  { "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  } }
+  </script>
+  <style>
+    .th-help { position: fixed; left: calc(12px + var(--safe-left)); top: calc(12px + var(--safe-top)); z-index: 55; width: min(360px, 84vw); padding: 12px 14px; font-size: 13px; line-height: 1.35; max-height: calc(100vh - 24px); overflow: auto; }
+    .th-help h2 { font-size: 19px; margin-bottom: 4px; }
+    .th-help p { margin: 2px 0 6px; }
+    .th-row { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; align-items: center; }
+    .th-row .sd-button { min-height: 40px; padding: 4px 8px; font-size: 12px; width: auto; flex: 1 1 auto; }
+    .th-row label { display: flex; gap: 6px; align-items: center; min-height: 34px; }
+    .th-stats { position: fixed; right: calc(12px + var(--safe-right)); top: calc(12px + var(--safe-top)); z-index: 55; padding: 8px 10px; font: 11px/1.35 ui-monospace, Consolas, monospace; white-space: pre; }
+    .th-foot { position: fixed; right: calc(12px + var(--safe-right)); bottom: calc(12px + var(--safe-bottom)); z-index: 55; padding: 8px; }
+    .th-wait { position: fixed; inset: 0; display: grid; place-items: center; z-index: 80; background: rgba(29, 22, 16, 0.6); color: #efe2c2; font: 20px Rye, Georgia, serif; }
+    .th-show { position: fixed; left: calc(12px + var(--safe-left)); bottom: calc(12px + var(--safe-bottom)); z-index: 55; min-height: 48px; width: auto; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="ui-root"></div>
+  <div id="touch-root"></div>
+  <aside class="sd-panel th-help" id="help">
+    <h2 class="sd-title">Part 5 test: Juniper</h2>
+    <p>E mounts and dismounts (from either side). Riding: steer with WASD relative to the camera, tap Shift to go up a gait (walk, trot, canter, gallop), hold Shift to keep it, pull back to stop or back up, Space jumps fences. Hold C for the cinematic camera. On foot: H whistles, E near her head pats, Q feeds or brushes. F1: every TUNING value.</p>
+    <div class="th-row">
+      <button class="sd-button" type="button" id="mount">Mount / dismount</button>
+      <button class="sd-button" type="button" id="whistle">Whistle</button>
+      <select id="world" aria-label="Where to ride"><option value="flat">Flat ground + fences</option><option value="world">Ashwater County</option></select>
+    </div>
+    <div class="th-row">
+      <span>Auto-ride:</span>
+      <button class="sd-button" type="button" data-auto="-1">off</button>
+      <button class="sd-button" type="button" data-auto="0">walk</button>
+      <button class="sd-button" type="button" data-auto="1">trot</button>
+      <button class="sd-button" type="button" data-auto="2">canter</button>
+      <button class="sd-button" type="button" data-auto="3">gallop</button>
+    </div>
+    <div class="th-row" id="actions"></div>
+    <div class="th-row">
+      <label>Coat <select id="coat"><option>bay</option><option>black</option><option>chestnut</option><option>palomino</option><option>dappleGrey</option><option>pinto</option></select></label>
+      <button class="sd-button" type="button" id="herd">Show all coats</button>
+      <button class="sd-button" type="button" id="bond">+100 bond XP</button>
+    </div>
+    <div class="th-row">
+      <label><input type="checkbox" id="hit"> Hit boxes</label>
+      <label>LOD <select id="lod"><option value="">auto</option><option>0</option><option>1</option><option>2</option></select></label>
+      <label>Time <input type="range" id="time" min="0" max="24" step="0.25" value="17.5" style="width:90px"></label>
+      <button class="sd-button" type="button" data-w="clear">clear</button>
+      <button class="sd-button" type="button" data-w="rain">rain</button>
+      <button class="sd-button" type="button" id="hide">Hide</button>
+    </div>
+  </aside>
+  <button class="sd-button th-show" type="button" id="show" hidden>Controls</button>
+  <pre class="sd-panel th-stats" id="stats">loading…</pre>
+  <div class="sd-panel th-foot"><canvas id="foot" width="300" height="120"></canvas></div>
+  <div class="th-wait" id="wait">Saddling up…</div>
+  <script type="module">
+    import * as THREE from 'three';
+    import { Game } from '../src/core/Game.js';
+    import { loadModules } from '../src/core/ModuleLoader.js';
+    import { MODULES } from '../src/core/modules.js';
+    import { WORLD } from '../src/data/world.js';
+    import { TUNING as HS } from '../src/horse/HorseSystem.js';
+    import { HORSE_ACTIONS } from '../src/horse/anim/HorseClips.js';
+    import { GAITS } from '../src/horse/anim/Gaits.js';
+
+    const $ = (id) => document.getElementById(id);
+    const params = new URLSearchParams(location.search), worldMode = params.get('world') === '1';
+    $('world').value = worldMode ? 'world' : 'flat';
+    $('world').addEventListener('change', (e) => { location.search = e.target.value === 'world' ? '?world=1' : ''; });
+    const game = new Game({ canvas: $('game-canvas'), uiRoot: $('ui-root'), touchRoot: $('touch-root'), debug: true });
+    await game.initCore();
+    const want = new Set(['sky', 'weather', 'characters', 'player', 'horses', 'vfx', 'postfx', ...(worldMode ? ['terrain', 'vegetation', 'water', 'props'] : [])]);
+    const manifest = MODULES.filter((m) => want.has(m.id));
+    const t0 = performance.now();
+    const report = await loadModules(game, manifest);
+    await game.initModules(worldMode ? manifest : manifest.concat(MODULES.filter((m) => m.id === 'terrain')));
+    const loadMs = performance.now() - t0;
+    const horses = game.get('horses'), player = game.player, sky = game.sys('sky');
+    try { (await import('../src/world/Sky.js')).TUNING.freezeTime = true; (await import('../src/world/Weather.js')).TUNING.auto = false; } catch {}
+    sky.setTime?.(17.5);
+    game.start(); game.setState('playing');
+    // start beside Juniper: on the ranch road in the world, at the test ground otherwise
+    const start = worldMode ? { x: WORLD.locations.ranch.x + 60, z: WORLD.locations.ranch.z + 20 } : { x: 0, z: 6 };
+    player.teleport(start.x, start.z); player.yaw = Math.PI; game.cameraRig.yaw = Math.PI; game.cameraRig.pitch = -0.15;
+    const juniper = horses.playerHorse;
+    horses.placeNearPlayer(juniper, 3);
+    $('wait').remove();
+
+    // ---------- fences and a log on the flat ground (1.1 m rails)
+    if (!worldMode) {
+      const wood = new THREE.MeshStandardMaterial({ color: 0x6a4a2e, roughness: 0.9 });
+      const rail = (x, z, len, rot = 0) => {
+        const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot;
+        for (const y of [0.45, 0.85]) { const m = new THREE.Mesh(new THREE.BoxGeometry(len, 0.1, 0.08), wood); m.position.y = y; m.castShadow = true; g.add(m); }
+        for (const px of [-len / 2, 0, len / 2]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.1, 0.12), wood); m.position.set(px, 0.55, 0); m.castShadow = true; g.add(m); }
+        game.scene.add(g);
+        game.physics.addCollider({ type: 'box', position: new THREE.Vector3(x, 0.55, z), size: new THREE.Vector3(len, 1.1, 0.25), rotationY: rot, surface: 'wood' });
+      };
+      rail(0, -40, 10); rail(18, -40, 10); rail(-18, -40, 10); rail(30, -10, 10, Math.PI / 2);
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.28, 6, 10), wood); log.rotation.z = Math.PI / 2; log.position.set(-25, 0.25, 0); log.castShadow = true; game.scene.add(log);
+      game.physics.addCollider({ type: 'box', position: new THREE.Vector3(-25, 0.25, 0), size: new THREE.Vector3(6, 0.5, 0.5), surface: 'wood' });
+      for (let i = 0; i < 9; i++) { // a few trees to bump into
+        const x = 40 + (i % 3) * 7, z = -20 + Math.floor(i / 3) * 7;
+        const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 5, 8), wood); tr.position.set(x, 2.5, z); tr.castShadow = true; game.scene.add(tr);
+        game.physics.addCollider({ type: 'cylinder', position: new THREE.Vector3(x, 0, z), radius: 0.3, height: 5, surface: 'wood' });
+      }
+    }
+
+    // ---------- buttons
+    $('mount').addEventListener('click', () => (player.state === 'mounted' ? player.dismount() : player.mount(juniper)));
+    $('whistle').addEventListener('click', () => horses.whistle());
+    for (const a of [...HORSE_ACTIONS, 'death', 'revive']) {
+      const b = document.createElement('button'); b.className = 'sd-button'; b.type = 'button'; b.textContent = a;
+      b.addEventListener('click', () => {
+        if (a === 'death') juniper.takeDamage({ amount: 999, direction: { x: 1, z: 0 } });
+        else if (a === 'revive') juniper.revive(100);
+        else juniper.animator.play(a);
+      });
+      $('actions').append(b);
+    }
+    $('bond').addEventListener('click', () => horses._gainXp(juniper, 100, 'test'));
+    $('hit').addEventListener('change', (e) => { HS.showHitboxes = e.target.checked; });
+    $('lod').addEventListener('change', (e) => { for (const h of horses.horses) h.forceLOD = e.target.value === '' ? undefined : Number(e.target.value); });
+    $('time').addEventListener('input', (e) => sky.setTime?.(Number(e.target.value)));
+    document.querySelectorAll('[data-w]').forEach((b) => b.addEventListener('click', () => game.sys('weather').set?.(b.dataset.w, 2)));
+    $('hide').addEventListener('click', () => { $('help').hidden = true; $('show').hidden = false; });
+    $('show').addEventListener('click', () => { $('help').hidden = false; $('show').hidden = true; });
+    let herd = [];
+    $('herd').addEventListener('click', () => {
+      for (const h of herd) h.dispose();
+      herd = ['bay', 'black', 'chestnut', 'palomino', 'dappleGrey', 'pinto'].map((coat, i) => {
+        const h = horses.createHorse({ seed: `herd-${coat}`, coat, faction: 'civilian' });
+        const x = player.position.x - 7.5 + i * 3, z = player.position.z - 8;
+        h.position.set(x, game.sys('terrain').getHeightAt(x, z), z); h.yaw = Math.PI / 2; h.animator.teleported();
+        return h;
+      });
+    });
+    $('coat').addEventListener('change', (e) => {
+      const was = player.state === 'mounted'; if (was) player.dismount();
+      const p = juniper.position.clone(), yaw = juniper.yaw;
+      const fresh = horses.createHorse({ seed: `pick-${e.target.value}`, coat: e.target.value, name: 'Juniper' });
+      fresh.position.copy(p); fresh.yaw = yaw; fresh.animator.teleported();
+      juniper.object3d.visible = false; juniper.rig.reins.visible = false; juniper.position.set(9999, 0, 9999);
+      window.__alt = fresh;
+    });
+
+    // ---------- auto-ride: the horse runs a big circle at one gait (no keys needed)
+    let auto = -1;
+    document.querySelectorAll('[data-auto]').forEach((b) => b.addEventListener('click', () => { auto = Number(b.dataset.auto); }));
+    const ctrl = juniper.controller, orig = ctrl.update.bind(ctrl);
+    ctrl.update = (dt) => {
+      if (auto < 0 || !juniper.alive) return orig(dt);
+      const target = ctrl.gaitSpeed(auto), radius = 14 + auto * 10;
+      ctrl.speed += Math.max(-4 * dt, Math.min(3 * dt, target - ctrl.speed));
+      juniper.yaw += (ctrl.speed / radius) * dt;
+      ctrl._move(dt, ctrl.speed);
+    };
+
+    // ---------- footfall diagram: one row per leg, filled while the hoof is on the ground
+    const fc = $('foot').getContext('2d'), LEGS = ['RF', 'LF', 'RH', 'LH'];
+    const drawFoot = () => {
+      const a = juniper.animator, P = a.P, W = 300, H = 120;
+      fc.clearRect(0, 0, W, H); fc.font = '11px ui-monospace, monospace'; fc.fillStyle = '#2a1e14';
+      fc.fillText(`${a.gait}  ${juniper.speed.toFixed(1)} m/s  phase ${a.phase.toFixed(2)}`, 4, 12);
+      for (let l = 0; l < 4; l++) {
+        const y = 22 + l * 24;
+        fc.fillStyle = '#2a1e14'; fc.fillText(LEGS[l], 4, y + 13);
+        fc.fillStyle = 'rgba(0,0,0,0.08)'; fc.fillRect(30, y, 260, 18);
+        fc.fillStyle = a.hooves[l].stance ? '#8a3b1e' : '#c9a77a';
+        for (let s = 0; s < 52; s++) {
+          const ph = s / 52, psi = (ph - P.off[l] + 2) % 1;
+          if (psi < P.duty) fc.fillRect(30 + s * 5, y + 3, 5, 12);
+        }
+        fc.fillStyle = a.hooves[l].stance ? '#8a3b1e' : '#e0c090'; fc.fillRect(30 + a.phase * 260 - 1, y, 3, 18);
+      }
+    };
+
+    // ---------- readout
+    let n = 0;
+    const loop = () => {
+      requestAnimationFrame(loop);
+      if ((n = (n + 1) % 6)) return;
+      const h = window.__alt || juniper;
+      drawFoot();
+      const info = game.renderer.info.render;
+      $('stats').textContent = [
+        `${game.fps.toFixed(0)} fps · cpu ${game.frameMs.toFixed(1)} ms · ${info.calls} calls · ${(info.triangles / 1000).toFixed(0)}k tris · ${game.quality.name}`,
+        `${h.name}: ${h.look.coat} ${h.look.breed} · ${h.gait} · ${h.speed.toFixed(1)} m/s · stamina ${h.stamina.toFixed(0)}/${h.controller.maxStamina.toFixed(0)} · health ${h.health.toFixed(0)}`,
+        `bond level ${h.bond.level} (${h.bond.xp} xp) · gait level ${h.controller.level} · sweat ${h.sweat.toFixed(2)} · LOD ${h.rig.lod} (${h.rig.tris.join(' / ')} tris)`,
+        `player ${player.state} · Eli ${player.human?.state} · horse anim ${horses.stats.animMs.toFixed(2)} ms · atlas ${horses.atlasMs.toFixed(0)} ms`,
+        `load ${(loadMs / 1000).toFixed(1)} s · missing: ${report.missing.join(', ') || 'none'}`,
+      ].join('\n');
+    };
+    loop();
+    // console helpers: __tick(n), __view([x,y,z],[tx,ty,tz],fov), __view(null)
+    window.__tick = (k = 1) => { for (let i = 0; i < k; i++) { game._lastRender -= 1000; game._last = performance.now() - 33; game._tick(performance.now()); } };
+    const rigUpdate = game.cameraRig.lateUpdate.bind(game.cameraRig);
+    game.cameraRig.lateUpdate = (dt, raw) => {
+      const c = window.__cam; if (!c) return rigUpdate(dt, raw);
+      game.camera.position.set(...c.p); game.camera.lookAt(...c.t);
+      if (game.camera.fov !== c.fov) { game.camera.fov = c.fov; game.camera.updateProjectionMatrix(); }
+    };
+    window.__view = (p, t, fov = 40) => { window.__cam = p ? { p, t, fov } : null; window.__tick(2); };
+    window.__horse = juniper; window.__auto = (g) => { auto = g; };
+    game.ui.notify('Horse test ready. Press E beside Juniper to mount.');
+  </script>
+</body>
+</html>

@@ -525,3 +525,100 @@ One entry per part, newest last. Paste this file into every build chat with GAME
 - Part 6: `getAttach('handR'|'hip'|'back')` for weapons, `setState('fire', { weapon })`, `aimAt`, `hit`, `setRagdoll`, and hit boxes carry `hitZone`.
 - Part 7: `createHuman({ seed, role })`, `setEntity`, `lookAt`, `talk`; locomotion follows the NPC's movement.
 - Part 11: `human.onStep` for footsteps and boot prints.
+
+## Part 5: the horse (12 Nov 2026)
+
+**Built:**
+- **5A horse/HorseRig.js** (+ horse/rig/):
+  - **HorseBones.js**: a 32-bone horse skeleton (withers 1.55 m), model facing −Z, rest rotations at identity.
+    - root, body, front and rear body, neck1, neck2, head, jaw, ears, mane1–2, tail1–4
+    - front legs: shoulder → forearm (elbow) → cannon (knee) → pastern (fetlock); hind legs: thigh → gaskin (stifle) → cannon (hock) → pastern
+    - Leg table `LEGS` (RF, LF, RH, LH) and hoof offsets for IK.
+  - **HorseTextures.js**: one atlas for every horse (coat, dapple, hair, leather, tooled leather, blanket, hoof, eye, metal, rope, canvas, muzzle, fleece), built with the generic `buildAtlas` now exported from HumanTextures.js.
+  - **Coats.js**: 6 coats (bay, black, chestnut, palomino, dapple grey, pinto) and 5 breeds (mustang, Morgan, quarter horse, thoroughbred, draft) with build, neck, stamina and speed. `resolveHorse({ seed, coat, name, breed })`. Juniper is a bay mustang with a star and one white hind sock.
+  - **HorseBody.js**: the skinned body built from lofted cross-sections, smoothed with Catmull-Rom in-between rings on LOD0/LOD1.
+    - barrel, neck with a mane fin, head with cheeks, eyes, ears, nostrils and forelock, tail, four legs with joints and hooves
+    - markings: points, socks, star, blaze, snip, pinto patches
+    - tack: blanket, saddle with horn, fenders and stirrups, cinch, bedroll, saddlebags, bridle with bit rings and noseband
+  - **HorseRig**: one skeleton shared by 3 SkinnedMesh LODs (16 / 45 / 110 m, culled at 220 m), geometry cached per look.
+    - attach points: seat, bitR/L, horn, pelts, bagR/L, muzzle, mountL/R
+    - hit boxes with `hitZone`; reins as a line from the bit to the rider's hands
+- **5B horse/HorseAnimator.js** (+ horse/anim/):
+  - **Gaits.js**: walk (4-beat), trot (diagonal), canter (3-beat, right lead) and gallop (4-beat), each with stride length, duty factor, leg phase offsets, lift heights, body bob and pitch, neck bob and tail lift. Gaits blend by speed, with offsets blended on the circle.
+  - The phase advances by distance travelled ÷ stride. Stance hooves are locked to the ground in world space; swing hooves follow arcs and the pasterns flip back.
+  - Two-bone leg IK on the terrain; the body drops to reach and pitches with the slope and the gait; it rolls into turns.
+  - **HorseClips.js**: rear, panic, buck, skid, jump, stumble, graze and shake. Hooves stay planted while the body pivots.
+  - Idle life: weight shifts, ear twitches, grazing (never under a rider) and head shakes.
+  - Springs for the tail, mane and ears; ragdoll-lite death that rolls her onto her side; inertial blending between states.
+  - Footfall callback `onStep(leg, gait, x, z, speed)` drives effects and sounds.
+- **5C horse/HorseController.js and horse/HorseSystem.js**: the 'horses' system.
+  - **Riding**: camera-relative steering. Tap Shift to step up a gait, hold to keep it; it eases down after 2.6 s. Pull back to brake, skid at speed (bond 3+) or back up. Space jumps (1.35 m) when moving, or rears when standing (bond 2+).
+  - Slopes slow her, water slows her, roads speed her up 6 %. Hitting a tree makes her stumble.
+  - Stamina: the gallop drains 10/s; a spent horse stumbles and drops to a trot.
+  - **Mount and dismount**: E beside her mounts from the side Eli is standing on (mirrored clip on the right); E while slow dismounts to whichever side is free. A new game starts in the saddle. If she dies, Eli is thrown.
+  - **Whistle** (H): she trots or gallops over from up to 250 m, steering around obstacles, and turns her shoulder to Eli. From further away she appears 70 m behind the camera, out of view.
+  - **Bonding**: XP for riding (per 100 m), patting, brushing and feeding. Levels 1–4 at 0/100/300/600 XP. Each level adds 4 % speed and 15 stamina and unlocks a perk (rear, skid stops and tight turns, calm under fire).
+  - **Pat** (E at her head), and **Q** feeds her (carrots, apple, hay) or brushes her if you carry a brush.
+  - **Cameras**: the ride camera bobs with the gait; holding C cycles four cinematic angles that travel with her.
+  - **Effects**: hoof dust, mud, water splashes, snow puffs and hoofprints per footfall and surface; breath vapour when cold; her coat gets a sweaty sheen at the gallop.
+  - Saves her position, bond, health and stamina, and whether Eli is mounted.
+- **Eli on horseback**: Human.setRideMotion() adds the riding posture on top of the ride clip: sway at the walk, posting at the trot, rocking at the canter, two-point at the gallop. New mount and dismount clips.
+- **render/vfx/library/riding.js**: hoof_dust, mud_splash, water_splash, snow_puff, hoofprint, footprint and breath_vapor.
+- **tests/test-horse.html**: the horse lab on flat ground (fences, a log, trees) or `?world=1` in the full world.
+  - Mount, whistle, auto-ride at each gait, every action plus death and revive, coat swap, the whole herd, +100 bond XP, hit boxes, forced LOD, time and weather.
+  - A live footfall diagram per leg and a readout of gait, speed, stamina, bond, sweat, LOD and animation cost.
+- **tests/showcase-tools.js and tests/showcase-reel.js**: developer tools that render stills and a 30 s reel offline at 1080p (fixed time step, WebCodecs H.264). The website stills are in `showcase/`.
+
+**Files:**
+- new: src/horse/{HorseSystem,HorseRig,HorseAnimator,HorseController}.js, src/horse/rig/{HorseBones,HorseTextures,Coats,HorseBody}.js, src/horse/anim/{Gaits,HorseClips}.js, src/render/vfx/library/riding.js, tests/test-horse.html, tests/showcase-tools.js, tests/showcase-reel.js, showcase/*.jpg
+- changed:
+  - src/characters/anim/Clips.js: `compileClip(name, def, mirror, bones, mask)` (bones and mask added); mount, ride and dismount clips; mount and dismount are mirrored
+  - src/characters/HumanAnimator.js: riding posture (`setRideMotion`); speed is measured from the unclamped time step
+  - src/characters/CharacterFactory.js: `Human.setRideMotion(m)`
+  - src/characters/Player.js: `mount(horse)` and `dismount()` go through the horses system; dying in the saddle throws Eli off
+  - src/characters/rig/HumanTextures.js: the generic `buildAtlas()` and the drawing helpers are exported
+  - src/core/CameraRig.js: `override` hook for scripted cameras and `bob` in ride mode
+  - src/render/VFX.js: registers the riding effects
+  - tests/node/run-tests.mjs: 2 tests
+
+**Public API (additions, all "Added in Part 5"):**
+- horses system: `createHorse({ seed, coat, name, breed, faction })`, `placeNearPlayer(h, dist)`, `whistle()`, `mountPlayer(horse, { instant })`, `dismountPlayer({ thrown })`, `playerHorse`, `horses`, `cinematic`, `stats`, `atlasMs`.
+- Horse: `object3d`, `entity`, `position`, `yaw`, `gait`, `speed`, `stamina`, `bond { level, xp }`, `health`, `alive`, `rider`, `riderReady`, `sweat`, `pelts`, `saddleAttach`, `controller`, `animator`, `rig`, `forceLOD`; methods `call(p)`, `mount()`, `dismount()`, `pat()`, `brush()`, `feed(item)`, `takeDamage({ amount, source, direction })`, `revive(health)`, `dispose()`.
+- HorseAnimator: `play(name, { onEnd, speed })`, `stopAction(fade)`, `die(side)`, `revive()`, `teleported()`, `onStep`, `ridden`.
+- Human: `setRideMotion({ w, phase, speed } | null)`. CameraRig: `override(cam, rawDt)`, `bob`.
+- Events: `player:mounted`, `player:dismounted`, `horse:called`, `horse:gait`, `horse:bond`, `horse:hurt`, `horse:died`.
+
+**Decisions:**
+- Horses share the human pipeline: lofted skinned meshes, one atlas and one material (cloned per horse only for the sweat sheen), vertex colours for coats and markings.
+- Gaits are generated from footfall tables rather than keyframed, so stride, speed and hooves always agree and the gaits blend smoothly.
+- Eli rides as a Human parented to the saddle, so his look, clips and IK are the same on foot and in the saddle.
+
+**Tests:**
+- `npm test`: 33 pass. New: footfall beats and duty factors for every gait, gait blending; the skeleton, leg chains, coats and breeds.
+- Browser (desktop, High), scripted through the input system:
+  - Mount takes 1.3 s and dismount 1.1 s; walk 2.0, trot 4.5, canter 8.0, gallop 12.5 m/s; stamina 105 → 76 over 3 s of gallop.
+  - Brake from the canter to a stop in about 2 s, then back up. Skid stop at 11 m/s at bond 3.
+  - Whistle from 84 m: she arrives in 10.6 s. From 517 m she appears 70 m away and arrives in 8.7 s.
+  - Bond 1 → 3 with 300 XP: the gallop becomes 13.5 m/s and stamina 135. Jump clears 1.22 m. Rear on command at bond 2+.
+  - Death throws Eli, revive works, the cinematic camera engages after 0.35 s of holding C and releases cleanly.
+  - Triangles (LOD0 / LOD1 / LOD2): 7.1k / 2.6k / 0.5k (budget 8k / 3.5k / 1k). Animating a ridden horse takes 0.04–0.27 ms.
+  - A new game in the main world starts on Juniper with no console errors.
+
+**Fixes during testing:**
+- Hoof dust looked like bright orange clouds; it is now a faint, earthy colour.
+- Rearing only worked while pushing the stick; it now works standing still.
+- She could start grazing with Eli in the saddle and keep grazing into a gallop. Idle actions now stop when she moves, and she only shakes her head under a rider.
+- The barrel, neck and legs looked faceted up close; smoothed rings were added between the authored cross-sections.
+
+**Known issues:**
+- Up close the horse is still clearly procedural (no muscle detail, a simple face). The visual polish part will replace the bodies with Blender-made glTF models behind the same API.
+- Hoof sounds are hooks only (`hoof_<gait>_<surface>`) until the audio part.
+- Only the player's horse has a rider. NPC riders, wagons and horse theft wait for Part 7 and later.
+- Feeding and brushing have no touch button yet (Q on keyboard, Up on a gamepad).
+- Not yet checked on a phone.
+
+**Hooks:**
+- Part 6: shooting from the saddle (`saddleAttach`, `rider.human` aims as usual), `takeDamage` on horses, hit boxes carry `hitZone`; bond level 4 keeps her calm under fire.
+- Part 7: `createHorse({ faction })` for NPC riders and the stable; `horse.call()` to lead horses.
+- Part 8+: `horse.pelts` and the `pelts` attach point for carcasses; saddlebags (`bagR`/`bagL`) for the satchel.
+- Audio part: `hoof_<gait>_<surface>`, `whistle_call`.
