@@ -25,7 +25,7 @@ export function atlasUV(r, u, v, out) {
 }
 
 /** Per-region roughness (0..1) and metalness used for the packed map. */
-const SURFACE = {
+export const SURFACE = {
   skin: [0.58, 0], cotton: [0.92, 0], denim: [0.88, 0], wool: [0.95, 0], leather: [0.55, 0], felt: [0.93, 0],
   hair: [0.62, 0], eye: [0.12, 0], canvas: [0.68, 0], plaid: [0.92, 0], stripe: [0.88, 0], fleece: [0.98, 0],
   metal: [0.38, 1], knit: [0.96, 0], calico: [0.9, 0], plain: [0.85, 0],
@@ -36,22 +36,30 @@ const SURFACE = {
  * Drawing happens in three canvases: luminance albedo, height (for normals) and roughness/metal.
  */
 export function buildHumanAtlas(size = TUNING.size) {
+  return buildAtlas({ size, regions: REGIONS, draw: DRAW, surface: SURFACE, seed: 'human-atlas' });
+}
+
+/**
+ * Generic 4 × 4 swatch atlas used by humans and horses.
+ * @param {{size: number, regions: object, draw: object, surface: object, seed: string, normalStrength?: number}} o
+ */
+export function buildAtlas({ size, regions, draw, surface, seed, normalStrength = TUNING.normalStrength }) {
   const cell = size / GRID;
   const mk = () => { const c = document.createElement('canvas'); c.width = c.height = size; return c; };
   const albedo = mk(), height = mk(), orm = mk();
   const A = albedo.getContext('2d'), H = height.getContext('2d'), O = orm.getContext('2d');
   A.fillStyle = '#ffffff'; A.fillRect(0, 0, size, size);
   H.fillStyle = '#808080'; H.fillRect(0, 0, size, size);
-  const rng = new RNG('human-atlas');
-  for (const [name, r] of Object.entries(REGIONS)) {
+  const rng = new RNG(seed);
+  for (const [name, r] of Object.entries(regions)) {
     const x0 = (r % GRID) * cell, y0 = ((r / GRID) | 0) * cell;
-    const [rough, metal] = SURFACE[name];
+    const [rough, metal] = surface[name] || [0.85, 0];
     O.fillStyle = `rgb(255,${Math.round(rough * 255)},${Math.round(metal * 255)})`; O.fillRect(x0, y0, cell, cell);
     for (const ctx of [A, H, O]) { ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, cell, cell); ctx.clip(); ctx.translate(x0, y0); }
-    DRAW[name]?.({ A, H, O, s: cell, rng: rng.fork(name) });
+    draw[name]?.({ A, H, O, s: cell, rng: rng.fork(name) });
     for (const ctx of [A, H, O]) ctx.restore();
   }
-  const normal = heightToNormal(height, size, cell, TUNING.normalStrength);
+  const normal = heightToNormal(height, size, cell, normalStrength);
   const tex = (canvas, srgb) => {
     const t = new THREE.CanvasTexture(canvas);
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -63,15 +71,15 @@ export function buildHumanAtlas(size = TUNING.size) {
 
 // Draws `fn(dx, dy)` at the 9 wrapped offsets so strokes near an edge continue on the other side (tileable swatches).
 // Only the copies that actually reach into the swatch are drawn (x, y, r give the stroke's extent).
-function wrap(s, fn, x = s / 2, y = s / 2, r = s) {
+export function wrap(s, fn, x = s / 2, y = s / 2, r = s) {
   for (const dx of [-s, 0, s]) {
     if (x + dx + r < 0 || x + dx - r > s) continue;
     for (const dy of [-s, 0, s]) { if (y + dy + r < 0 || y + dy - r > s) continue; fn(dx, dy); }
   }
 }
-const grey = (v, a = 1) => `rgba(${v},${v},${v},${a})`;
+export const grey = (v, a = 1) => `rgba(${v},${v},${v},${a})`;
 
-function speckle(ctx, s, rng, n, size, lo, hi, alpha) {
+export function speckle(ctx, s, rng, n, size, lo, hi, alpha) {
   for (let i = 0; i < n; i++) {
     const x = rng.range(0, s), y = rng.range(0, s), r = rng.range(size * 0.5, size), v = Math.round(rng.range(lo, hi));
     ctx.fillStyle = grey(v, alpha);
@@ -79,7 +87,7 @@ function speckle(ctx, s, rng, n, size, lo, hi, alpha) {
   }
 }
 /** Weave as a repeating pattern (one small tile instead of thousands of rectangles). */
-function weave(ctx, s, pitch, lo, hi, alpha, rng, twill = 0) {
+export function weave(ctx, s, pitch, lo, hi, alpha, rng, twill = 0) {
   const n = twill ? 4 : 2, t = document.createElement('canvas');
   t.width = t.height = pitch * n;
   const g = t.getContext('2d');
@@ -95,12 +103,12 @@ function weave(ctx, s, pitch, lo, hi, alpha, rng, twill = 0) {
   ctx.fillRect(0, 0, s, s);
   void rng;
 }
-function stripes(ctx, s, step, width, value, alpha, vertical = true) {
+export function stripes(ctx, s, step, width, value, alpha, vertical = true) {
   ctx.fillStyle = grey(value, alpha);
   for (let p = 0; p < s; p += step) { if (vertical) ctx.fillRect(p, 0, width, s); else ctx.fillRect(0, p, s, width); }
 }
 
-const DRAW = {
+export const DRAW = {
   skin({ A, H, s, rng }) {
     speckle(A, s, rng, 900, 3, 225, 255, 0.25);
     speckle(A, s, rng, 60, 14, 215, 245, 0.12);
