@@ -31,7 +31,7 @@
   <div id="touch-root"></div>
   <aside class="sd-panel tc-help" id="help">
     <h2 class="sd-title">Part 6 test: the range</h2>
-    <p>Click the view, then: right mouse aims (snaps to the nearest target), left mouse fires (also from the hip), R reloads, X holsters or draws, hold Tab for the weapon wheel. While aiming, V starts Focus: sweep over targets to mark them (or click to mark), let go of aim to fire at every mark. Bottles on the posts, paper targets out to 200 m, swinging gongs and three moving dummies. E mounts Juniper to shoot from the saddle. F1: every TUNING value.</p>
+    <p>Click the view, then: right mouse aims (snaps to the nearest target), left mouse fires (also from the hip), R reloads, X holsters (then you fight with fists: right mouse guards, left punches, hold for a heavy one, R shoves, Space while guarding dodges), hold Tab for the weapon wheel. Lasso: aim, fire to throw, hold fire to haul in, hold E up close to hogtie, E to pick up and lay across Juniper. While aiming, V starts Focus: sweep over targets to mark them (or click to mark), let go of aim to fire at every mark. Bottles on the posts, paper targets out to 200 m, swinging gongs and three moving dummies. E mounts Juniper to shoot from the saddle. F1: every TUNING value.</p>
     <div class="tc-row" id="weapons"></div>
     <div class="tc-row">
       <button class="sd-button" type="button" id="ammo">Refill ammo</button>
@@ -168,11 +168,21 @@
           h.setState('hit', { direction, zone, strength: Math.min(1.5, amount / 25) });
           return { killed: false };
         } };
+      d.entity.onLasso = (state) => { if (state === 'caught') h.setState('idle', { fade: 0.2 }); if (state === 'released' && !d.entity.hogtied) h.setState(d.speed > 3 ? 'run' : 'walk'); };
       h.setEntity(d.entity); game.entities.add(d.entity);
       h.setState(speed > 3 ? 'run' : 'walk');
       dummies.push(d);
     }
     let walking = true;
+    const resetDummy = (d) => {
+      const e = d.entity, o = d.h.object3d;
+      if (e.carriedBy) { if (combat.lasso.carrying === e) combat.lasso.cancel(); if (combat.lasso.onHorse === e) { combat.lasso.onHorse = null; const i = juniper?.pelts?.indexOf(e) ?? -1; if (i >= 0) juniper.pelts.splice(i, 1); } }
+      if (o.parent !== game.scene) game.scene.add(o);
+      o.scale.setScalar(d.h.look.height || 1); o.rotation.set(0, 0, 0);
+      Object.assign(e, { alive: true, health: 100, hogtied: false, lassoed: false, carriedBy: null, hittable: true });
+      d.h.alive = true; d.x = -d.half; d.dir = 1; d.reset = false; d.dead = 0;
+      d.h.setState(walking && d.speed > 3 ? 'run' : walking ? 'walk' : 'idle', { fade: 0.3 }); d.h.teleported();
+    };
     const ranges = { bottles, dummies };
     const _tmp = new THREE.Vector3();
     game.events.on('combat:kill', () => {});
@@ -182,10 +192,11 @@
         for (const it of bottles) if (it.broken && (it.t -= dt) <= 0) resetBottle(it);
         for (const g of gongs) { g.vel += (-9.8 / 0.9 * Math.sin(g.angle) - 0.6 * g.vel) * dt; g.angle += g.vel * dt; g.pivot.rotation.x = g.angle; }
         for (const d of dummies) {
-          if (!d.entity.alive) {
-            if ((d.dead -= dt) <= 0) { d.entity.alive = true; d.entity.health = 100; d.h.alive = true; d.x = -d.half; d.dir = 1; d.h.setState(d.speed > 3 ? 'run' : 'walk', { fade: 0.3 }); d.h.teleported(); }
+          if (!d.entity.alive || d.reset) {
+            if ((d.dead -= dt) <= 0 || d.reset) resetDummy(d);
             continue;
           }
+          if (d.entity.lassoed || d.entity.hogtied || d.entity.carriedBy) { if (!d.entity.carriedBy) { d.x = d.h.object3d.position.x; d.entity.position.copy(d.h.object3d.position); } continue; }
           if (walking) { d.x += d.dir * d.speed * dt; if (Math.abs(d.x) > d.half) { d.x = Math.sign(d.x) * d.half; d.dir *= -1; } }
           const o = d.h.object3d; o.position.set(d.x, 0, d.z); o.rotation.y = walking ? (d.dir > 0 ? -Math.PI / 2 : Math.PI / 2) : 0;
           d.entity.position.copy(o.position);
@@ -195,19 +206,21 @@
 
     // ---------- buttons
     const wbox = $('weapons');
-    for (const id of ['revolver', 'repeater', 'shotgun', 'rifle', 'bow']) {
+    for (const id of ['revolver', 'repeater', 'shotgun', 'rifle', 'bow', 'knife', 'lasso']) {
       const b = document.createElement('button'); b.className = 'sd-button'; b.type = 'button'; b.textContent = WEAPONS[id].name.split(' ').slice(-1)[0]; b.dataset.w = id;
-      b.addEventListener('click', () => { combat.give(id); combat.equip(id); refreshButtons(); });
+      b.addEventListener('click', () => { combat.give(id); combat.equip(id); combat.draw(); refreshButtons(); });
       wbox.append(b);
     }
-    const refreshButtons = () => wbox.querySelectorAll('[data-w]').forEach((b) => b.classList.toggle('on', combat.current === b.dataset.w));
+    { const b = document.createElement('button'); b.className = 'sd-button'; b.type = 'button'; b.textContent = 'fists'; b.dataset.w = 'fists';
+      b.addEventListener('click', () => { combat.arsenal.holster(); combat.arsenal.unarmed = true; setTimeout(refreshButtons, 600); }); wbox.append(b); }
+    const refreshButtons = () => wbox.querySelectorAll('[data-w]').forEach((b) => b.classList.toggle('on', b.dataset.w === 'fists' ? combat.arsenal.unarmed : !combat.arsenal.unarmed && combat.current === b.dataset.w));
     const inv = game.sys('inventory');
     const refill = () => { for (const a of ['ammo_revolver', 'ammo_repeater', 'ammo_shotgun', 'ammo_rifle', 'ammo_arrow']) { const n = 60 - (inv.count(a) || 0); if (n > 0) inv.add(a, n); } };
     refill();
     for (const id of ['repeater', 'shotgun', 'rifle', 'bow']) combat.give(id);
     refreshButtons();
     $('ammo').addEventListener('click', refill);
-    $('reset').addEventListener('click', () => { for (const it of bottles) if (it.broken) resetBottle(it); for (const d of dummies) d.dead = Math.min(d.dead, 0.01); for (const g of gongs) { g.angle = 0; g.vel = 0; } vfx.decals?.clear?.(); combat.stats.shots = combat.stats.hits = combat.stats.kills = 0; });
+    $('reset').addEventListener('click', () => { for (const it of bottles) if (it.broken) resetBottle(it); for (const d of dummies) d.reset = true; for (const g of gongs) { g.angle = 0; g.vel = 0; } vfx.decals?.clear?.(); combat.stats.shots = combat.stats.hits = combat.stats.kills = 0; });
     $('mount').addEventListener('click', () => (player.state === 'mounted' ? player.dismount() : player.mount(juniper)));
     $('assist').addEventListener('change', (e) => game.settings.set('aimAssist', e.target.checked));
     $('lock').addEventListener('change', (e) => game.settings.set('targetLock', e.target.checked));

@@ -2,7 +2,7 @@
 
 An original open-world western for Android, iOS and desktop browsers, inspired by the feel of Red Dead Redemption 2 and built part by part with Claude. Everything (models, animation, effects, sound, music) is generated in code.
 
-**Status:** Part 5, the horse. Eli now rides Juniper, a bay mustang, through the dressed world: walk, trot, canter and gallop with real footfall patterns, stamina, jumps, rears and skid stops, hoof dust and prints, a whistle that calls her from anywhere, and a bond that grows as you ride, pat and feed her. Hold C for cinematic riding cameras. Part 4's people, Part 3's world and Part 2's sky are all still there. Guns arrive in Part 6.
+**Status:** Part 6, guns and Focus. Eli carries a Drover revolver, and the range adds a lever repeater, a double-barrel, a rolling-block rifle and a bow. Every gun is modelled and animated, shoulders properly, kicks, smokes and ejects brass. Focus slows time so you can mark targets and let Eli fire at each one. There is also a weapon wheel, fists and a knife for brawls, and a lasso to rope, hogtie and carry outlaws to your horse. Juniper, the people, the world and the sky from Parts 2–5 are all still there. NPCs who fight back arrive in Part 7.
 
 ## Run it
 
@@ -23,6 +23,7 @@ Useful extras:
 - `http://localhost:8000/tests/test-world.html` tours the dressed world. You can jump to 13 places (forest, aspen stand, river, bridge, waterfall, lake, ranch ruin, Hanging Oak, mission, arch, cacti, telegraph road), fly or walk, change tree and grass density, wind and LOD distance, show LOD colours, and toggle trees, shrubs, grass, props and water. The readout shows draw calls and instance counts.
 - `http://localhost:8000/tests/test-characters.html` is the people lab. Eli is playable on the flat test ground (WASD, Shift, C, Space, right click or the Aim button to aim), and twelve seeded townsfolk stand ahead. Pick one or all and press any state (walk, run, aim, reload, wave, punch, sit, sleep, skin, cook, death…). You can also send them walking in circles at any speed, show skeletons, hit boxes or forced LODs, add storm wind, and watch the blend weights and animation cost.
 - `http://localhost:8000/tests/test-horse.html` is the horse lab: mount (E), ride (WASD, tap Shift to spur, Space to jump), whistle (H), auto-ride at any gait, play every action, swap coats, show the whole herd, add bond XP, and watch the live footfall diagram. Add `?world=1` to ride in the full world.
+- `http://localhost:8000/tests/test-combat.html` is the practice range: bottles, paper targets out to 200 m, swinging gongs and three walking dummies. There are buttons for every weapon, fists, ammo and reset, toggles for aim assist, target lock, kill cam and Focus level 2, and a live readout of spread, accuracy and Focus.
 - `http://localhost:8000/tests/test-vfx.html` is the effects gallery: it spawns every effect in front of the camera, toggles looping ones, and shows decals, trails, light flashes and screen shake. It also has a burst multiplier, quality switching and a live particle, draw-call and shader-program readout. The program count should not rise as you fire effects.
 - Add `?nocache` to any URL to regenerate the world instead of loading the cached copy.
 
@@ -39,6 +40,13 @@ Useful extras:
 | Whistle for your horse | H | Horse button | Y |
 | Feed or brush your horse | Q (at her head) | (not on touch yet) | Up |
 | Cinematic riding camera | Hold C | Cam button | Right |
+| Aim / fire | Right / left mouse | Aim, Fire | LT / RT |
+| Reload; shove (unarmed) | R | Reload (or tap the ammo) | RB |
+| Holster or draw (holstered = fists) | X | — | Down |
+| Focus (while aiming) | V | Focus | R3 |
+| Weapon wheel | Hold Tab | Guns | Hold LB |
+| Brawl: guard, punch (hold for heavy), dodge | Right mouse, left mouse, Space while guarding | Aim, Fire, Jump | LT, RT, A |
+| Lasso: hogtie, pick up, lay on horse | Aim + fire to throw, hold E to hogtie, E to carry | Aim, Fire, Use | LT, RT, X |
 | Pause | Esc or P | Pause button | Start |
 
 All keys can be rebound in Settings.
@@ -81,6 +89,7 @@ src/characters/rig/       skeleton, mesh kit, body, head and hats, texture atlas
 src/characters/anim/      quaternion maths, Hermite curves, IK, clips, procedural locomotion, springs and ragdoll
 src/horse/                horses: HorseSystem (riding, whistle, bonding, cameras), HorseRig, HorseAnimator, HorseController
 src/horse/rig/, anim/     horse skeleton, body and tack, coats and breeds, atlas; gait tables and action clips
+src/combat/               guns, aiming, ballistics, effects, Focus, weapon wheel, fists and knife, lasso, combat HUD
 showcase/                 1080p stills for the website (made with tests/showcase-tools.js)
 tests/                    test pages per part, plus Node unit tests in tests/node
 ```

@@ -107,6 +107,10 @@ export function registerCombatEffects(vfx) {
       { pool: 'alpha', count: 3, frame: 'dot', life: [0.2, 0.4], speed: [0.8, 2], spread: 0.6, gravity: 6, size: 0.012, color: 0x4a1010, alpha: 0.8, lit: true },
     ],
   });
+  // fists: a puff of dust shaken out of the clothes, no blood
+  vfx.define('impact_punch', {
+    parts: [{ pool: 'alpha', count: 3, frame: 'smokeC', life: [0.25, 0.45], speed: [0.4, 1.1], spread: 0.8, size: [[0.05, 0.08], [0.18, 0.26]], color: 0xb8a888, alpha: [0.35, 0], drag: 3, lit: true }],
+  });
   vfx.define('bullet_hole', { decal: { frame: 'bulletHole', size: [0.06, 0.085], life: 45, fade: 6, alpha: 0.95, color: 0x1a140e } });
   vfx.define('scorch_small', { decal: { frame: 'scorch', size: [0.14, 0.2], life: 30, fade: 6, alpha: 0.5, color: 0x1a140e } });
   defineShells(vfx);

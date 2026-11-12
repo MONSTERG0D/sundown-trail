@@ -43,10 +43,10 @@ export class WeaponWheel {
       const a = (i / items.length) * Math.PI * 2 - Math.PI / 2, x = Math.cos(a) * TUNING.radius + 170, y = Math.sin(a) * TUNING.radius + 170;
       const el = document.createElement('div'); el.className = 'sd-wheel-slot'; el.style.left = `${x}px`; el.style.top = `${y}px`;
       const w = WEAPONS[id];
-      const name = id === 'holster' ? 'Holster' : w.name.replace(/^(Drover|Harlan|Boone|Longshot|Ash|Skinning|Rope)\s/, '');
+      const name = id === 'holster' ? 'Fists' : w.name.replace(/^(Drover|Harlan|Boone|Longshot|Ash|Skinning|Rope)\s/, '');
       const ammo = id === 'holster' || !w.mag ? '' : `${A.mags[id] ?? 0} | ${A.reserve(id)}`;
       el.innerHTML = `<b>${name.split(' ').slice(-1)[0]}</b>${ammo}`;
-      el.classList.toggle('sd-cur', id === A.current && A.drawn);
+      el.classList.toggle('sd-cur', id === 'holster' ? A.unarmed || !A.drawn : id === A.current && A.drawn);
       el.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.sel = id; this.close(true); });
       this.ring.append(el);
       return { id, el, a };
@@ -67,7 +67,7 @@ export class WeaponWheel {
     this.game.get('focus')?.requestTime?.('wheel', null);
     if (!apply || !this.sel) return;
     const A = this.combat.arsenal;
-    if (this.sel === 'holster') { A.holster(); return; }
+    if (this.sel === 'holster') { A.holster(); A.unarmed = true; return; }
     if (this.sel !== A.current) this.combat.equip(this.sel);
     if (!A.drawn) A.draw();
   }
@@ -96,7 +96,7 @@ export class WeaponWheel {
   }
   _label() {
     const A = this.combat.arsenal, id = this.sel || A.current, w = WEAPONS[id];
-    this.mid.innerHTML = id === 'holster' ? '<b>Holster</b>put it away' : w ? `<b>${w.name.split(' ').slice(-1)[0]}</b>${w.mag ? `${A.mags[id] ?? 0} in the gun · ${A.reserve(id)} carried` : w.melee ? 'blade' : 'rope'}` : '';
+    this.mid.innerHTML = id === 'holster' ? '<b>Fists</b>holster the gun' : w ? `<b>${w.name.split(' ').slice(-1)[0]}</b>${w.mag ? `${A.mags[id] ?? 0} in the gun · ${A.reserve(id)} carried` : w.melee ? 'blade' : 'rope'}` : '';
   }
   dispose() { this.el.remove(); }
 }

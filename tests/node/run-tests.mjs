@@ -1,5 +1,7 @@
 // Unit tests for Part 0 logic. Run from the project root: npm test
 import assert from 'node:assert/strict';
+import { WEAPONS, HIT_ZONES } from '../../src/data/weapons.js';
+import { Arsenal, weaponClass } from '../../src/combat/Weapons.js';
 import { RNG } from '../../src/core/utils/rng.js';
 import { SimplexNoise, fbm2, ridged2, warp2 } from '../../src/core/utils/noise.js';
 import { Spring, wrapAngle, damp, formatPlaytime } from '../../src/core/utils/math.js';
@@ -491,6 +493,28 @@ await test('horse skeleton and coats', () => {
   assert.deepEqual(resolveHorse({ seed: 'x' }), resolveHorse({ seed: 'x' }));
   const coats = new Set(Array.from({ length: 40 }, (_, i) => resolveHorse({ seed: `h${i}` }).coat)); assert.ok(coats.size >= 5);
   for (const c of Object.keys(COATS)) assert.equal(resolveHorse({ seed: 1, coat: c }).coat, c);
+});
+
+console.log('combat (Part 6)');
+await test('weapons match the Bible table', () => {
+  const row = (id, dmg, rate, mag, reload, range, spread) => { const w = WEAPONS[id]; assert.deepEqual([w.damage, w.rate, w.mag, w.reload, w.range, w.spread], [dmg, rate, mag, reload, range, spread], id); };
+  row('revolver', 34, 2, 6, 2.4, 45, 1.2); row('repeater', 40, 1.4, 12, 3.2, 80, 0.6); row('shotgun', 12, 1.2, 2, 2.6, 18, 6);
+  row('rifle', 95, 0.6, 1, 1.8, 200, 0.2); row('bow', 60, 0.8, 1, 0.9, 60, 0.5);
+  assert.equal(WEAPONS.shotgun.pellets, 8); assert.deepEqual(HIT_ZONES, { head: 2.5, torso: 1, limb: 0.6 });
+  assert.deepEqual(['revolver', 'repeater', 'bow', 'knife', 'lasso'].map(weaponClass), ['pistol', 'long', 'bow', 'melee', 'tool']);
+});
+await test('arsenal: rate of fire, magazines, reloading from carried ammo', () => {
+  let carried = 7;
+  const A = new Arsenal({ buildModel: () => null, ammoCount: () => carried, takeAmmo: (_, n) => { const k = Math.min(n, carried); carried -= k; return k; } }, null);
+  A.give('revolver'); assert.equal(A.rounds, 6); assert.equal(A.fire(), false, 'holstered');
+  A.draw(); for (let i = 0; i < 20; i++) A.update(0.05); assert.equal(A.state, 'ready');
+  assert.ok(A.fire()); assert.equal(A.fire(), false, 'rate limit'); A.update(0.51); assert.ok(A.fire()); assert.equal(A.rounds, 4);
+  assert.ok(A.reload()); assert.equal(A.fire(), false, 'busy reloading'); for (let i = 0; i < 60; i++) A.update(0.05);
+  assert.equal(A.rounds, 6); assert.equal(carried, 5);
+  A.give('repeater'); A.equip('repeater'); assert.equal(A.unarmed, false); for (let i = 0; i < 40; i++) A.update(0.05);
+  assert.equal(A.current, 'repeater'); assert.ok(A.drawn, 'switching draws the new gun');
+  const saved = A.serialize(); const B = new Arsenal(A.source, null); B.deserialize(saved);
+  assert.deepEqual([...B.owned], ['revolver', 'repeater']); assert.equal(B.mags.revolver, 6); assert.equal(B.drawn, false);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

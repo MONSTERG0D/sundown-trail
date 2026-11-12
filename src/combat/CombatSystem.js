@@ -10,6 +10,8 @@ import { spreadDir, falloff, castShot, Arrows } from './Ballistics.js';
 import { armIK, aimArm, shoulderGun } from './HandIK.js';
 import { CombatHUD } from './CombatHUD.js';
 import { WeaponWheel } from './WeaponWheel.js';
+import { Melee } from './Melee.js';
+import { Lasso } from './Lasso.js';
 
 /**
  * The 'combat' system (GAME_BIBLE §6, §11 combat API): Eli's guns, aiming over the shoulder, hitscan shots with
@@ -65,6 +67,8 @@ export default class CombatSystem extends System {
     this.arrows = new Arrows(g, this.material);
     this.hud = new CombatHUD(g, { onReload: () => this.reload() });
     this.wheel = new WeaponWheel(g, this);
+    this.melee = new Melee(g, this);
+    this.lasso = new Lasso(g, this);
     const inv = g.sys('inventory');
     this._source = {
       buildModel: (id) => this._model(id),
@@ -75,7 +79,7 @@ export default class CombatSystem extends System {
     for (const [id, w] of Object.entries(WEAPONS)) if (w.starter) this.arsenal.give(id);
     // warm the weapon material with a hidden revolver so its shader compiles during loading
     this._warm = this._model('revolver').root; this._warm.visible = false; this._warm.userData.warmup = true; g.scene.add(this._warm);
-    g.events.on(EVENTS.PLAYER_DIED, () => { this.aimHeld = false; this.hipFireT = 0; this.arsenal.holster(true); });
+    g.events.on(EVENTS.PLAYER_DIED, () => { this.aimHeld = false; this.hipFireT = 0; this.arsenal.holster(true); this.melee.stop(); this.lasso.cancel(); });
     g.events.on(EVENTS.PLAYER_DISMOUNTED, () => this._endMountedAim());
     g.debug?.addTuning('Combat', TUNING);
   }
@@ -122,6 +126,8 @@ export default class CombatSystem extends System {
     if (recoil > 0) g.cameraRig.shake((id === 'shotgun' ? 0.3 : 0.16) * recoil, 0.08);
     return true;
   }
+  /** Added in Part 6: how much of a hit from `direction` gets through Eli's guard (1 = all, 0 = dodged). */
+  blockFactor(direction) { return this.melee ? this.melee.blockFactor(direction) : 1; }
   /** Added in Part 6: the latest camera-ray hit while aiming (entity, hitZone, point, object) or null. */
   get aimHit() { return this._aimHit || null; }
   /** Added in Part 6: adds a weapon to Eli's arsenal (shops, loot, missions). */
@@ -190,18 +196,25 @@ export default class CombatSystem extends System {
     if (ev === 'reloaded') g.events.emit(EVENTS.WEAPON_RELOADED, { weaponId: A.current });
     this.arrows.update(dt);
     this.hipFireT = Math.max(0, this.hipFireT - rawDt);
-    // aiming, drawing, holstering
-    const gun = this._isGun(A.current);
+    // what the hands are doing: a gun, the lasso, or fists/knife
+    if (can && input.pressed('holster')) { if (A.drawn) { A.holster(); A.unarmed = true; } else { A.unarmed = false; A.draw(); } }
+    const carrying = !!pl.carrying;
+    this.mode = carrying ? 'carry' : A.unarmed ? 'melee' : A.current === 'lasso' ? 'lasso' : this._isGun(A.current) ? 'gun' : 'melee';
+    const gun = this.mode === 'gun';
     const wasAim = this.aimHeld;
     this.aimHeld = can && gun && input.isDown('aim');
     if (this.aimHeld && !wasAim) this._startLock();
     if ((this.aimHeld || (can && input.pressed('fire'))) && gun && !A.drawn && A.state !== 'drawing') A.draw();
-    if (can && input.pressed('holster')) { if (A.drawn) A.holster(); else if (gun) A.draw(); }
-    if (can && input.pressed('reload')) this.reload();
+    if (this.mode === 'lasso' && !A.drawn && A.state !== 'drawing' && can && (input.isDown('aim') || input.pressed('fire'))) A.draw();
+    if (this.mode === 'melee' && !A.unarmed && A.current === 'knife' && !A.drawn && A.state !== 'drawing' && can && (input.isDown('aim') || input.pressed('fire'))) A.draw();
+    if (can && gun && input.pressed('reload')) this.reload();
     const focus = g.get('focus');
-    if (can && input.pressed('fire') && !focus?.active && !focus?.executing) this._playerFire(); // in Focus, fire marks instead
-    // auto-holster after a while without aiming
-    if (A.drawn && !this.isAiming && A.state === 'ready') { if ((this.idleT += rawDt) > TUNING.autoHolster) { A.holster(); this.idleT = 0; } }
+    if (can && gun && input.pressed('fire') && !focus?.active && !focus?.executing) this._playerFire(); // in Focus, fire marks instead
+    // brawling and the rope
+    if (this.mode === 'melee') this.melee.update(dt, rawDt, can); else this.melee.stop();
+    this.lasso.update(dt, rawDt, can, this.mode === 'lasso' && A.drawn && A.state === 'ready');
+    // auto-holster after a while without aiming (not the knife or rope mid-use)
+    if (A.drawn && !this.isAiming && A.state === 'ready' && !this.lasso.active && !this.melee.blocking && !this.melee.attack) { if ((this.idleT += rawDt) > TUNING.autoHolster) { A.holster(); this.idleT = 0; } }
     else this.idleT = 0;
     // pose: the aim clip for this weapon class (Player handles on-foot aim mode; the saddle is handled here)
     const h = pl.human;
@@ -494,7 +507,7 @@ export default class CombatSystem extends System {
   serialize() { return this.arsenal ? this.arsenal.serialize() : null; }
   deserialize(d) { if (d && this.arsenal) this.arsenal.deserialize(d); }
   dispose() {
-    this.hud?.dispose(); this.wheel?.dispose(); this.arrows?.dispose(); this.arsenal?.dispose(); this._warm?.removeFromParent();
+    this.hud?.dispose(); this.wheel?.dispose(); this.lasso?.dispose(); this.arrows?.dispose(); this.arsenal?.dispose(); this._warm?.removeFromParent();
     for (const t of Object.values(this._templates)) t.root.traverse((o) => { if (o.isMesh || o.isLine) o.geometry.dispose(); });
     this.material?.dispose(); this.lineMaterial?.dispose();
     for (const k of ['map', 'normalMap', 'ormMap']) this.atlas?.[k]?.dispose();

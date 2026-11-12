@@ -383,7 +383,7 @@ export default class HorseSystem extends System {
 
   _interactions(h) {
     const g = this.game, pl = () => g.player;
-    const free = () => pl().state === 'onFoot' && h.alive && !h.rider && !this.seq;
+    const free = () => pl().state === 'onFoot' && h.alive && !h.rider && !this.seq && !pl().carrying; // Part 6: not with a body in arms
     this._mountItem = g.interact.register({
       object: h.object3d, radius: TUNING.mountRadius, label: `Mount ${h.name}`, key: 'interact', condition: free,
       onInteract: () => this.mountPlayer(h),

@@ -15,7 +15,7 @@ export const TUNING = {
   jumpHeight: 1.1, staminaDrain: 18, staminaRegen: 12, staminaDelay: 1, sprintMinStamina: 6,
   fallDamageHeight: 6, fallDamagePerMeter: 14, radius: 0.35, height: 1.8, crouchHeight: 1.2, respawnDelay: 2.5,
   slopeUphill: 0.55, slopeDownhill: 0.12, slopeMin: 0.55,
-  fallStateDelay: 0.2, landSoft: 0.6, landHard: 2.5, lookAtCamera: true, lookAngle: 100, aimRange: 60,
+  fallStateDelay: 0.2, landSoft: 0.6, landHard: 2.5, lookAtCamera: true, lookAngle: 100, aimRange: 60, carrySpeed: 1.9,
 };
 
 const ZERO = { x: 0, y: 0 };
@@ -31,7 +31,7 @@ export default class Player extends System {
     this.yaw = 0; this.state = 'onFoot'; this.horse = null; this.control = true; this.godMode = false;
     this.health = 100; this.maxHealth = 100; this.stamina = 100; this.focus = 100;
     this.crouched = false; this.grounded = true; this.height = TUNING.height; this.aiming = false; this.busy = false;
-    this.human = null; this.aimPoint = new THREE.Vector3();
+    this.human = null; this.aimPoint = new THREE.Vector3(); this.carrying = null;
     this._wasGrounded = true; this._staminaWait = 0; this._fallTop = 0; this._dead = false; this._air = 0; this._jumped = false;
     this._crouchToggle = game.settings.get('crouchToggle') !== false;
     game.events.on(EVENTS.SETTINGS_CHANGED, () => { this._crouchToggle = game.settings.get('crouchToggle') !== false; });
@@ -79,6 +79,7 @@ export default class Player extends System {
     let speed = this.crouched ? TUNING.crouchSpeed : mag < TUNING.runStick ? TUNING.walkSpeed * Math.min(1, mag / 0.35 + 0.25) : TUNING.runSpeed;
     if (this.aiming) speed = Math.min(speed, TUNING.aimSpeed);
     if (sprinting) speed = TUNING.sprintSpeed;
+    if (this.carrying) speed = Math.min(speed, TUNING.carrySpeed); // Added in Part 6: a hogtied body on the shoulder
     if (moving && this.grounded) speed *= this._slopeFactor(_wish);
     if (sprinting && this.grounded) { this.stamina = Math.max(0, this.stamina - TUNING.staminaDrain * dt); this._staminaWait = TUNING.staminaDelay; }
     else if ((this._staminaWait -= dt) <= 0) this.stamina = Math.min(100, this.stamina + TUNING.staminaRegen * dt);
@@ -88,7 +89,7 @@ export default class Player extends System {
     const rate = (moving ? TUNING.acceleration * boost : TUNING.deceleration) * control;
     this.velocity.x = damp(this.velocity.x, _wish.x * speed, rate, dt);
     this.velocity.z = damp(this.velocity.z, _wish.z * speed, rate, dt);
-    if (canMove && this.grounded && !this.crouched && !this.aiming && input.pressed('jump')) {
+    if (canMove && this.grounded && !this.crouched && !this.aiming && !this.carrying && !g.get('combat')?.melee?.blocking && input.pressed('jump')) {
       this.velocity.y = Math.sqrt(2 * g.physics.gravity * TUNING.jumpHeight);
       this.grounded = false; this._wasGrounded = false; this._fallTop = this.position.y; this._jumped = true; this._air = 0;
       h?.setState('jump');
@@ -207,6 +208,8 @@ export default class Player extends System {
 
   takeDamage({ amount = 0, source = null, zone = 'torso', direction = null } = {}) {
     if (this._dead || this.godMode || !(amount > 0)) return { killed: false };
+    if (source !== 'fall') amount *= this.game.get('combat')?.blockFactor?.(direction) ?? 1; // Added in Part 6: a raised guard soaks frontal hits
+    if (!(amount > 0)) return { killed: false };
     this.health = Math.max(0, this.health - amount);
     if (direction) _hitDir.copy(direction); else _hitDir.set(0, 0, 0);
     this.game.events.emit(EVENTS.PLAYER_DAMAGED, { amount, source });

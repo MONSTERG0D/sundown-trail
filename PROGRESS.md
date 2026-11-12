@@ -622,3 +622,136 @@ One entry per part, newest last. Paste this file into every build chat with GAME
 - Part 7: `createHorse({ faction })` for NPC riders and the stable; `horse.call()` to lead horses.
 - Part 8+: `horse.pelts` and the `pelts` attach point for carcasses; saddlebags (`bagR`/`bagL`) for the satchel.
 - Audio part: `hoof_<gait>_<surface>`, `whistle_call`.
+
+## Part 6: guns, combat and Focus (13 Nov 2026)
+
+**Built:**
+- **6A combat/CombatSystem.js** (+ combat/):
+  - **WeaponTextures.js**: one canvas atlas for every weapon: walnut and ash grain, blued steel with handling wear, scroll-engraved steel, case-hardened steel, brass, leather with stitching, rope, horn, bow string, glass, grip checkering, feathers, polished blade.
+  - **WeaponModels.js**: mid-poly models built from superellipse lofts:
+    - Drover revolver: fluted cylinder that turns a sixth per shot, cocking hammer, ejector rod, brass trigger guard and backstrap
+    - Harlan repeater: brass receiver and a finger lever that cycles after each shot
+    - Boone double-barrel: barrels that break open to reload, twin hammers
+    - Longshot rolling-block: rolling breech block, octagonal barrel, brass bands
+    - ash bow with a live string, arrows, skinning knife, coiled lasso
+    - range bottles and brass cases
+    - Triangles: revolver 1.2k, long guns 0.9–1.0k, bow 0.65k, knife 0.2k, lasso 0.6k. Clones share geometry.
+  - **Weapons.js** (`Arsenal`, one per armed human):
+    - owned weapons, rounds per magazine, rate of fire, reloading from carried ammo
+    - draw and holster: models move between the hand and the hip or back; two long guns are slung across the back
+    - moving parts on each gun
+  - **Ballistics.js**:
+    - hitscan cones from the Bible's spread (read as the full cone angle)
+    - damage falloff from 1× at the weapon's range to 0.5× at twice the range; nothing beyond 2.5×
+    - shotgun pellets
+    - arrows that fly under gravity, stick where they land and ride along with the bone they hit
+  - **HandIK.js**:
+    - long guns are shouldered: the butt sits in the shoulder pocket, the barrel points at the aim point and the right arm is solved to the wrist
+    - the left hand grips the foregrip (two-bone IK)
+    - pistol and bow arms are turned so the barrel or arrow agrees with the crosshair
+  - **Effects.js** (all through the shared VFX system):
+    - muzzle flashes per weapon class, with a light pulse placed ahead of the muzzle
+    - lingering gun smoke that drifts with the wind
+    - brass cases that bounce: thrown by the lever, dumped on reload
+    - tracers on long shots
+    - impacts for dirt, wood, metal, stone, water and glass, plus bottle shatter
+    - a small dark-red mist on living targets (never gore) and a dust puff for fists
+    - bullet-hole decals
+  - **CombatHUD.js**: a crosshair whose gap shows the real spread, a hit marker (rust and heavier for a kill) and an ammo readout (tap it to reload).
+  - **CombatSystem**:
+    - aiming, hip fire, recoil (camera kick that mostly recovers, weapon kick, shake, FOV kick), dry fire with an automatic reload, auto-holster after 8 s
+    - bloom from shots, moving and jumping; rifle and repeater zoom
+    - soft aim assist (friction and pull, stronger on touch) and a snap to the nearest target when aim is pressed (Settings toggles)
+    - shooting from the saddle (the aim camera rises 0.95 m)
+    - every shot lands on the camera ray, started beside the muzzle so nothing behind Eli can be hit
+- **6B combat/Focus.js** (the 'focus' system):
+  - V while aiming: time scale 0.3, the meter drains 22/s.
+  - Sweeping over a body leaves ink-cross marks (fire marks anything under the crosshair, touch taps targets), up to the rounds in the gun.
+  - Letting go of aim snaps the camera to each mark in turn and fires; each kill refills 8.
+  - Level 2: chest auto-marks and 30 % slower drain.
+  - Sepia PostFX focus look and a heartbeat hook.
+  - Also owns time-scale requests (Focus 0.3, weapon wheel 0.4, kill cam 0.22; the slowest wins).
+  - Slow-motion kill cam on the last hostile of a fight (letterboxed orbit; Settings toggle).
+- **6B combat/WeaponWheel.js**: hold Tab: a parchment radial wheel with each weapon's rounds, time slows to 0.4, mouse or stick picks a slot, release equips and draws. Tap a slot on touch. "Fists" holsters.
+- **6C combat/Melee.js**: brawling when unarmed (X holsters, or Fists on the wheel) or with the knife.
+  - fire punches, alternating hands (8 damage); hold for a heavy punch (22); the knife does 45
+  - aim raises a guard that lets 20 % of a frontal hit through
+  - jump while guarding dodges about 1.2 m (0.3 s invulnerable); R shoves (target's `onShove`)
+  - Eli turns to the nearest body in reach with a small lunge
+- **6C combat/Lasso.js**:
+  - aim to swing the loop, fire to throw it in an arc (14 m)
+  - a loop passing a chest catches; keep aiming to hold, hold fire to haul in, let go to release
+  - hold E up close to hogtie
+  - E picks the body up (walk speed, carried across the shoulders), lays it across Juniper behind the saddle, and takes it down again
+  - the rope is a tube mesh rewritten in place each frame
+- **tests/test-combat.html**: the practice range.
+  - bottles on two fences, paper targets at 25–200 m, swinging gongs, a rock, a water trough and iron barrels
+  - three dummies walking back and forth (entity contract, hit reactions, ragdoll, respawn, lasso hooks)
+  - buttons for every weapon, fists, ammo refill, range reset, mount; toggles for aim assist, target lock, kill cam, Focus level 2
+  - a readout of weapon state, bloom and spread, shots, hits, kills, Focus and time scale
+
+**Files:**
+- new: src/combat/{CombatSystem,Focus,Weapons,WeaponModels,WeaponTextures,WeaponWheel,Effects,Ballistics,HandIK,CombatHUD,Melee,Lasso}.js, tests/test-combat.html
+- changed:
+  - src/characters/CharacterFactory.js: `Human.getBone(name)`, `posedThisFrame`
+  - src/characters/Player.js: carrying speed and no jumping; a guard soaks hits; Eli's body skips the baked holster grip because the real revolver sits there
+  - src/characters/rig/BodyParts.js, Outfits.js: the `holsterGrip` look option
+  - src/core/CameraRig.js: `lift` and `zoomFov`
+  - src/core/Physics.js: raycast hits carry `object`
+  - src/core/Settings.js and UI.js: `targetLock` and `killCam` toggles
+  - src/horse/HorseSystem.js: no mounting with a body in your arms
+  - tests/node: 2 tests and a slightly larger three.js stub
+
+**Public API (additions, all "Added in Part 6"):**
+- combat: `draw()`, `give(id)`, `owned`, `fireAt(point, { spreadScale, recoil })`, `shootFrom({ shooter, weaponId, origin, direction, muzzle, spreadScale, power })` for NPCs, `blockFactor(direction)`, `aimHit`, `aimPoint`, `arsenal`, `mode` ('gun' | 'melee' | 'lasso' | 'carry'), `stats`, `melee`, `lasso`, `wheel`.
+- Arsenal: `give`, `remove`, `equip`, `draw`, `holster(instant)`, `fire`, `reload`, `canFire`, `rounds`, `reserve(id)`, `unarmed`, `models`, `serialize`/`deserialize`.
+- focus: `setLevel(n)`, `requestTime(id, scale|null)`, `marks`, `executing`, `level`.
+- Entities (optional, read or called by combat):
+  - `assist` (true makes props aim-assist targets) and `aimHeight`
+  - `surface` for non-living impacts, `hittable`, `onHit(info)`, `onShove(vector)`
+  - lasso: `lassoed`, `hogtied`, `carriedBy`, `onLasso(state, info)`, `lassoPull(vector)`
+- Colliders whose object has `userData.onHit(info)` get told when shot (bottles burst this way).
+- Player: `carrying`. Human: `getBone(name)`, `posedThisFrame`. CameraRig: `lift`, `zoomFov`. Settings: `targetLock`, `killCam`.
+- VFX library: muzzle_flash_{pistol|rifle|shotgun}, gun_smoke, shell_eject, tracer, impact_{dirt|wood|metal|stone|water|glass|flesh|punch}, glass_shatter, bullet_hole, scorch_small, focus_mark, kill_cam.
+- Audio hooks: `gun_<id>`, `reload_<id>`, `dry_fire`, `impact_<surface>`, `bullet_flyby`, `hit_marker`, `kill_cue`, `arrow_thunk`, `bottle_break`, `gong`, `focus_in`/`focus_out`/`focus_heartbeat`/`focus_mark`, `punch_swing`/`punch_hit`/`punch_whiff`/`knife_swing`/`knife_hit`/`shove`/`dodge`, `lasso_throw`/`lasso_catch`/`lasso_miss`, `hogtie`, `pick_up`, `ui_tick`.
+
+**Decisions:**
+- Bullets fly along the camera ray, so hits land exactly under the crosshair. The guns are bent onto that ray afterwards (IK), not the other way round.
+- Weapon models are clones that share geometry and one material. NPCs in Part 7 can carry real guns for almost nothing.
+- One owner for game.timeScale (Focus.requestTime), so Focus, the wheel and the kill cam never fight over it.
+
+**Tests:**
+- `npm test`: 35 pass. New: the weapon table matches the Bible, and the arsenal handles rate of fire, magazines, reloading from carried ammo, switching and saves.
+- Scripted in headless Chromium and on the desktop GPU:
+  - Revolver at 12 m breaks two of three bottles from a settled aim.
+  - Repeater headshots and body shots kill the walking dummies.
+  - The shotgun breaks bottles at 16 m. Reload refills from carried ammo. Bow arrows arc and stick in the boards.
+  - Focus: 4–5 marks on two dummies, then auto-fire: 4 hits, 2 kills, +16 Focus.
+  - The kill cam fires only on the last hostile and restores the camera and time.
+  - The wheel slows time to 0.4 and equips its pick.
+  - Fists: punch 8, heavy 22, shove 2; the guard lets 20 % of a frontal hit through and 100 % from behind; the dodge moves 1.2 m.
+  - Lasso: caught at 8 m, hauled in, hogtied, carried, laid on Juniper, taken off, put down.
+  - Shooting from the saddle in the main game. No console errors.
+  - CPU 2–3 ms per frame on the range.
+
+**Fixes during testing:**
+- The muzzle light sat on the barrel and burned the sleeve white. It now flashes 0.7 m ahead and dimmer.
+- The spread was too wide: the Bible's spread is now read as the full cone angle, settled aim uses half of it, and bloom widens it.
+- Long guns were held at arm's length; they are now shouldered with IK.
+- A property shadowed the saddle-aim method.
+- Focus marks raycast like sprites and broke shooting. Their first frame compiled a shader and blacked out the screen; they now warm up during loading.
+- Switching guns with one drawn left the new one holstered.
+- A body laid across the horse floated beside it; it is now centred over the rump.
+
+**Known issues:**
+- Arms and the rope are good from the gameplay camera but simple up close (no finger posing on triggers, the rope is a smooth tube).
+- No sounds yet; every hook above is silent until the audio parts.
+- Ammo pickups, shops and NPCs that shoot back arrive in Parts 7 and 9. The range dummies don't fight.
+- On touch: Focus marking by tapping is wired but not tried on a phone, and there is no on-screen button for melee shove or dodge (R and Space on desktop).
+
+**Hooks:**
+- Part 7: NPCs fight back through `combat.shootFrom()` with their own `Arsenal` (models hang on their hip and back). They respect `blockFactor` through Player.takeDamage, implement `onLasso` and `onShove`, and flag `hostile` for the kill cam.
+- Part 9: shops sell guns with `combat.give(id)` and ammo through the inventory.
+- Part 10: hunting uses the bow and rifle; `animal:killed` can read `combat:kill`.
+- Part 11: the audio hook names above.
+- Part 15: duels can use Focus `setLevel` and `requestTime`; Hollis Grant's training sets Focus level 2.

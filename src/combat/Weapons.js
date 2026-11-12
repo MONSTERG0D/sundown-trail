@@ -46,6 +46,7 @@ export class Arsenal {
     this.draw01 = 0; // bow draw (0..1)
     this._anims = []; // { obj, prop, from, to, t, dur }
     this.lastLong = null; this.prevLong = null;
+    this.unarmed = false; // Added in Part 6: holstered on purpose → fists (aim guards, fire punches)
   }
 
   /** Adds a weapon (full magazine). */
@@ -77,13 +78,15 @@ export class Arsenal {
 
   /** Switch weapons; if one was in hand the new one is drawn after the old one is put away. */
   equip(id) {
-    if (!this.owned.has(id) || id === this.current) return false;
+    if (!this.owned.has(id)) return false;
+    this.unarmed = false;
+    if (id === this.current) return false;
     const wasDrawn = this.drawn;
     if (wasDrawn) this.holster(true);
     this.current = id;
     if (this.cls === 'long' || id === 'bow') this._noteLong(id);
     this.refreshSlots();
-    if (wasDrawn) this._pendingDraw = true;
+    if (wasDrawn) this.draw(); // the old one went away instantly; bring the new one up
     return true;
   }
   _noteLong(id) { if (this.lastLong !== id) { this.prevLong = this.lastLong; this.lastLong = id; } }
