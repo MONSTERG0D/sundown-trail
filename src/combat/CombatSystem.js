@@ -9,6 +9,7 @@ import { registerCombatEffects, SURFACE_IMPACT } from './Effects.js';
 import { spreadDir, falloff, castShot, Arrows } from './Ballistics.js';
 import { armIK, aimArm, shoulderGun } from './HandIK.js';
 import { CombatHUD } from './CombatHUD.js';
+import { WeaponWheel } from './WeaponWheel.js';
 
 /**
  * The 'combat' system (GAME_BIBLE §6, §11 combat API): Eli's guns, aiming over the shoulder, hitscan shots with
@@ -45,6 +46,7 @@ export default class CombatSystem extends System {
     super(game);
     this.bloom = 0; this.aimHeld = false; this.hipFireT = 0; this.idleT = 0; this._kick = 0; this._kickYaw = 0;
     this.lockT = 0; this.lockTarget = null; this.onTarget = null; this.aimPoint = new THREE.Vector3(); this._mountedAimOn = false;
+    this.forceAim = false; this.suspendAssist = false;
     this.stats = { shots: 0, hits: 0, kills: 0 };
     this._templates = {};
   }
@@ -62,6 +64,7 @@ export default class CombatSystem extends System {
     if (!vfx.isFallback) registerCombatEffects(vfx);
     this.arrows = new Arrows(g, this.material);
     this.hud = new CombatHUD(g, { onReload: () => this.reload() });
+    this.wheel = new WeaponWheel(g, this);
     const inv = g.sys('inventory');
     this._source = {
       buildModel: (id) => this._model(id),
@@ -81,7 +84,7 @@ export default class CombatSystem extends System {
   /** Id of the equipped weapon (or null). */
   get current() { return this.arsenal?.current || null; }
   /** True while Eli aims (held aim, or briefly after firing from the hip). */
-  get isAiming() { return !!this.arsenal && (this.aimHeld || this.hipFireT > 0) && this._isGun(this.current); }
+  get isAiming() { return !!this.arsenal && (this.aimHeld || this.hipFireT > 0 || this.forceAim) && this._isGun(this.current); }
   /** Equip an owned weapon (draws it if a weapon was in hand). */
   equip(id) {
     const ok = this.arsenal.equip(id);
@@ -98,6 +101,29 @@ export default class CombatSystem extends System {
     if (ok) { this._reloadFx(); this.game.audio.play(`reload_${this.current}`, { position: this.game.player.position }); }
     return ok;
   }
+  /**
+   * Added in Part 6: fires the equipped gun exactly at a world point, ignoring the rate of fire (Focus uses this
+   * after snapping the camera onto each mark). @returns {boolean} whether a shot went off
+   */
+  fireAt(point, { spreadScale = 0, recoil = 0.5 } = {}) {
+    const g = this.game, A = this.arsenal, pl = g.player, id = A.current;
+    if (!this._isGun(id) || !A.drawn || A.rounds <= 0) return false;
+    if (A.state === 'nocking') A.state = 'ready';
+    A.cool = 0;
+    if (!A.fire()) return false;
+    this.stats.shots++;
+    const m = A.models[id];
+    g.camera.getWorldPosition(_cam);
+    m?.root.updateWorldMatrix(true, true);
+    m?.sockets.muzzle?.getWorldPosition(_m) ?? _m.copy(pl.position).setY(pl.position.y + 1.4);
+    const dir = new THREE.Vector3().subVectors(point, id === 'bow' ? _m : _cam).normalize();
+    this.shootFrom({ shooter: pl.entity, weaponId: id, origin: id === 'bow' ? _m.clone() : _cam.clone(), direction: dir, muzzle: _m.clone(), spreadScale, power: 1 });
+    this._muzzleFx(id, m);
+    if (recoil > 0) g.cameraRig.shake((id === 'shotgun' ? 0.3 : 0.16) * recoil, 0.08);
+    return true;
+  }
+  /** Added in Part 6: the latest camera-ray hit while aiming (entity, hitZone, point, object) or null. */
+  get aimHit() { return this._aimHit || null; }
   /** Added in Part 6: adds a weapon to Eli's arsenal (shops, loot, missions). */
   give(id) { return this.arsenal.give(id); }
   /** Added in Part 6: owned weapon ids. */
@@ -157,7 +183,8 @@ export default class CombatSystem extends System {
     const g = this.game, pl = g.player, A = this.arsenal, input = g.input;
     if (!A) return;
     const mounted = pl.state === 'mounted';
-    const can = g.state === 'playing' && !g.ui.isScreenOpen() && pl.control !== false && !pl.busy && pl.state !== 'dead' && pl.state !== 'cutscene' && (!mounted || pl.horse?.riderReady);
+    const wheelOpen = this.wheel.update();
+    const can = !wheelOpen && g.state === 'playing' && !g.ui.isScreenOpen() && pl.control !== false && !pl.busy && pl.state !== 'dead' && pl.state !== 'cutscene' && (!mounted || pl.horse?.riderReady);
     // weapon timers and moving parts
     const ev = A.update(dt);
     if (ev === 'reloaded') g.events.emit(EVENTS.WEAPON_RELOADED, { weaponId: A.current });
@@ -171,7 +198,8 @@ export default class CombatSystem extends System {
     if ((this.aimHeld || (can && input.pressed('fire'))) && gun && !A.drawn && A.state !== 'drawing') A.draw();
     if (can && input.pressed('holster')) { if (A.drawn) A.holster(); else if (gun) A.draw(); }
     if (can && input.pressed('reload')) this.reload();
-    if (can && input.pressed('fire')) this._playerFire();
+    const focus = g.get('focus');
+    if (can && input.pressed('fire') && !focus?.active && !focus?.executing) this._playerFire(); // in Focus, fire marks instead
     // auto-holster after a while without aiming
     if (A.drawn && !this.isAiming && A.state === 'ready') { if ((this.idleT += rawDt) > TUNING.autoHolster) { A.holster(); this.idleT = 0; } }
     else this.idleT = 0;
@@ -408,11 +436,13 @@ export default class CombatSystem extends System {
     // aim point for the arm correction and the human aim (camera ray, first thing it meets)
     g.camera.getWorldPosition(_cam); g.camera.getWorldDirection(_dir);
     if (this.isAiming) {
-      const hit = g.physics.raycast(_cam, _dir, TUNING.assist.range * 1.5, { ignore: g.player.entity });
+      const hit = g.physics.raycast(_cam, _dir, TUNING.assist.range * 3, { ignore: g.player.entity });
+      this._aimHit = hit;
       this.aimPoint.copy(_cam).addScaledVector(_dir, hit ? Math.max(3, hit.distance) : TUNING.assist.range);
       if (hit?.entity && LIVING.has(hit.entity.type) && hit.entity.alive !== false) this.onTarget = hit.entity;
     }
-    if (!can || !this.isAiming) { this.lockT = 0; return; }
+    else this._aimHit = null;
+    if (!can || !this.isAiming || this.suspendAssist) { this.lockT = 0; return; }
     // target lock: ease the camera onto the chosen target for a moment
     if (this.lockT > 0 && this.lockTarget?.alive !== false && this.lockTarget) {
       this.lockT -= rawDt;
@@ -464,7 +494,7 @@ export default class CombatSystem extends System {
   serialize() { return this.arsenal ? this.arsenal.serialize() : null; }
   deserialize(d) { if (d && this.arsenal) this.arsenal.deserialize(d); }
   dispose() {
-    this.hud?.dispose(); this.arrows?.dispose(); this.arsenal?.dispose(); this._warm?.removeFromParent();
+    this.hud?.dispose(); this.wheel?.dispose(); this.arrows?.dispose(); this.arsenal?.dispose(); this._warm?.removeFromParent();
     for (const t of Object.values(this._templates)) t.root.traverse((o) => { if (o.isMesh || o.isLine) o.geometry.dispose(); });
     this.material?.dispose(); this.lineMaterial?.dispose();
     for (const k of ['map', 'normalMap', 'ormMap']) this.atlas?.[k]?.dispose();

@@ -31,7 +31,7 @@
   <div id="touch-root"></div>
   <aside class="sd-panel tc-help" id="help">
     <h2 class="sd-title">Part 6 test: the range</h2>
-    <p>Click the view, then: right mouse aims (a tap snaps to the nearest target), left mouse fires (also from the hip), R reloads, X holsters or draws. Bottles on the posts, paper targets out to 200 m, swinging gongs and three moving dummies. E mounts Juniper to shoot from the saddle. F1: every TUNING value.</p>
+    <p>Click the view, then: right mouse aims (snaps to the nearest target), left mouse fires (also from the hip), R reloads, X holsters or draws, hold Tab for the weapon wheel. While aiming, V starts Focus: sweep over targets to mark them (or click to mark), let go of aim to fire at every mark. Bottles on the posts, paper targets out to 200 m, swinging gongs and three moving dummies. E mounts Juniper to shoot from the saddle. F1: every TUNING value.</p>
     <div class="tc-row" id="weapons"></div>
     <div class="tc-row">
       <button class="sd-button" type="button" id="ammo">Refill ammo</button>
@@ -43,6 +43,9 @@
       <label><input type="checkbox" id="lock" checked> Target lock</label>
       <label><input type="checkbox" id="hit"> Hit boxes</label>
       <label><input type="checkbox" id="walk" checked> Dummies walk</label>
+      <label><input type="checkbox" id="killcam" checked> Kill cam</label>
+      <label><input type="checkbox" id="focus2"> Focus level 2</label>
+      <button class="sd-button" type="button" id="refocus">Fill Focus</button>
     </div>
     <div class="tc-row">
       <label>Time <input type="range" id="time" min="0" max="24" step="0.25" value="15.5" style="width:110px"></label>
@@ -64,7 +67,7 @@
     const $ = (id) => document.getElementById(id);
     const game = new Game({ canvas: $('game-canvas'), uiRoot: $('ui-root'), touchRoot: $('touch-root'), debug: true });
     await game.initCore();
-    const want = new Set(['sky', 'weather', 'characters', 'player', 'horses', 'combat', 'vfx', 'postfx']);
+    const want = new Set(['sky', 'weather', 'characters', 'player', 'horses', 'combat', 'focus', 'vfx', 'postfx']);
     const manifest = MODULES.filter((m) => want.has(m.id));
     const t0 = performance.now();
     const report = await loadModules(game, manifest);
@@ -210,6 +213,9 @@
     $('lock').addEventListener('change', (e) => game.settings.set('targetLock', e.target.checked));
     $('hit').addEventListener('change', (e) => { CHAR_TUNING.showHitboxes = e.target.checked; });
     $('walk').addEventListener('change', (e) => { walking = e.target.checked; for (const d of dummies) if (d.entity.alive) d.h.setState(walking ? (d.speed > 3 ? 'run' : 'walk') : 'idle'); });
+    $('killcam').addEventListener('change', (e) => game.settings.set('killCam', e.target.checked));
+    $('focus2').addEventListener('change', (e) => game.get('focus')?.setLevel(e.target.checked ? 2 : 1));
+    $('refocus').addEventListener('click', () => { player.focus = 100; });
     $('time').addEventListener('input', (e) => sky.setTime?.(Number(e.target.value)));
     $('hide').addEventListener('click', () => { $('help').hidden = true; $('show').hidden = false; });
     $('show').addEventListener('click', () => { $('help').hidden = false; $('show').hidden = true; });
@@ -226,6 +232,7 @@
         `${w ? w.name : 'unarmed'} · ${A.state}${A.drawn ? ' (in hand)' : ''} · ${A.rounds}/${w?.mag ?? 0} + ${Number.isFinite(A.reserve()) ? A.reserve() : '∞'}`,
         `aiming ${combat.isAiming ? 'yes' : 'no'} · bloom ${combat.bloom.toFixed(2)} · spread ±${w ? (w.spread * 0.5 * combat._spreadScale()).toFixed(2) : 0}° · bow draw ${A.draw01.toFixed(2)}`,
         `shots ${s.shots} · hits ${s.hits} · kills ${s.kills} · accuracy ${s.shots ? Math.round((s.hits / s.shots) * 100) : 0}%`,
+        `focus ${player.focus.toFixed(0)} ${game.get('focus')?.active ? 'ON' : game.get('focus')?.executing ? 'FIRING' : 'off'} · marks ${game.get('focus')?.marks.length ?? 0} · time ×${game.timeScale.toFixed(2)}`,
         `particles ${vfx.countParticles?.() ?? 0} · weapon models ${Object.keys(A.models).length} · player ${player.state}`,
         `load ${(loadMs / 1000).toFixed(1)} s · missing: ${report.missing.join(', ') || 'none'}`,
       ].join('\n');

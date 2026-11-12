@@ -271,6 +271,8 @@ function buildSettings(ui) {
   row(ctl, 'Invert vertical look', toggle('invertY'));
   row(ctl, 'Crouch toggles', toggle('crouchToggle'));
   row(ctl, 'Aim assist', toggle('aimAssist'));
+  row(ctl, 'Snap to target when aiming', toggle('targetLock'));
+  row(ctl, 'Slow-motion kill camera', toggle('killCam'));
   row(ctl, 'Camera shake', slider('cameraShake', 0, 1, 0.05));
   row(ctl, 'Vibration', toggle('haptics'));
   row(ctl, 'Subtitles', toggle('subtitles'));

@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   quality: 'auto', detectedQuality: null, fpsCap: 30, uiScale: 1,
   sensitivity: 1, touchSensitivity: 1, invertY: false, crouchToggle: true,
   aimAssist: true, cameraShake: 1, haptics: true, subtitles: true,
+  targetLock: true, killCam: true, // Added in Part 6
   volumes: { master: 0.9, music: 0.7, sfx: 0.9, ambience: 0.8, ui: 0.7 },
   keybinds: DEFAULT_KEYBINDS,
 });
