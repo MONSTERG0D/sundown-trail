@@ -81,7 +81,8 @@ export class Horse {
     this.game.events.emit(EVENTS.HORSE_HURT, { horse: this, amount, source });
     if (this.health <= 0) {
       this.alive = false; this.entity.alive = false;
-      if (this.rider) this.system.dismountPlayer({ thrown: true });
+      if (this.rider === this.game.player) this.system.dismountPlayer({ thrown: true });
+      else if (this.rider) this.rider.onHorseDown?.(this); // Part 7: NPC riders are thrown
       this.animator.die(direction && direction.x > 0 ? 1 : -1);
       this.game.events.emit(EVENTS.HORSE_DIED, { horse: this });
       return { killed: true };
@@ -91,7 +92,7 @@ export class Horse {
   }
   /** Brings a dead horse back (horse reviver, or respawn). */
   revive(health = 50) { this.alive = true; this.entity.alive = true; this.health = health; this.animator.revive(); }
-  dispose() { this.system.horses.delete(this); this.rig.dispose(); this.material.dispose(); }
+  dispose() { this.system.horses.delete(this); this.game.entities.remove(this.entity); this.rig.reins?.removeFromParent(); this.object3d.removeFromParent(); this.rig.dispose(); this.material.dispose(); }
 }
 
 export default class HorseSystem extends System {

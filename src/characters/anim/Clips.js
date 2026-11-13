@@ -132,6 +132,15 @@ const CLIPS = {
     [0.48, { upperArmR: [58, 0, 24], lowerArmR: [122, 0, 0], chest: [0, 2, 0], spine: [0, 1, 0] }],
     [1, { upperArmR: [60, 0, 18], lowerArmR: [128, 0, 0], upperArmL: [62, 0, -18], lowerArmL: [128, 0, 0], chest: [-6, 0, 0], spine: [0, 0, 0] }],
   ] },
+  // Added in Part 7: hands up (surrender, arrest) and cowering with arms over the head (play over crouchIdle)
+  surrender: { layer: 'upper', dur: 2.4, loop: true, fade: 0.3, sym: true, keys: [
+    [0, { upperArmR: [128, 0, 42], lowerArmR: [62, 0, 0], handR: [-10, 0, 0], fingersR: [0, 0, -10], chest: [-4, 0, 0], neck: [6, 0, 0], head: [4, 0, 0] }],
+    [0.5, { upperArmR: [124, 0, 44], lowerArmR: [58, 0, 0], chest: [-3, 0, 0], head: [6, 0, 0] }],
+  ] },
+  cower: { layer: 'upper', dur: 1.6, loop: true, fade: 0.25, sym: true, keys: [
+    [0, { upperArmR: [118, 0, 26], lowerArmR: [132, 0, 0], handR: [0, 0, 0], fingersR: [0, 0, -60], spine: [14, 0, 0], chest: [16, 0, 0], neck: [22, 0, 0], head: [14, 0, 0] }],
+    [0.5, { upperArmR: [114, 0, 28], lowerArmR: [128, 0, 0], chest: [18, 0, 0], head: [16, 0, 0] }],
+  ] },
   block: { layer: 'upper', dur: 1.5, loop: true, fade: 0.12, keys: [
     [0, { upperArmR: [62, 0, 18], lowerArmR: [130, 0, 0], upperArmL: [62, 0, -18], lowerArmL: [130, 0, 0], fingersR: [0, 0, -90], fingersL: [0, 0, 90], neck: [-10, 0, 0], chest: [-6, 0, 0], spine: [0, 0, 0] }],
     [0.5, { upperArmR: [64, 0, 17], upperArmL: [60, 0, -19], chest: [-7, 0, 0] }],
@@ -142,7 +151,7 @@ const CLIPS = {
 export const LOCO_STATES = Object.freeze(['idle', 'walk', 'run', 'sprint', 'crouchIdle', 'crouchWalk']);
 export const PROCEDURAL_STATES = Object.freeze(['fire', 'hit', 'death']);
 export const ALL_STATES = Object.freeze(['idle', 'walk', 'run', 'sprint', 'crouchIdle', 'crouchWalk', 'jump', 'fall', 'land', 'aimPistol', 'aimRifle', 'aimBow', 'fire', 'reload', 'holster', 'draw',
-  'punch', 'block', 'hit', 'death', 'mount', 'dismount', 'ride', 'sit', 'talk', 'wave', 'carry', 'hogtied', 'skin', 'cook', 'sleep']);
+  'punch', 'block', 'hit', 'death', 'mount', 'dismount', 'ride', 'sit', 'talk', 'wave', 'carry', 'hogtied', 'skin', 'cook', 'sleep', 'surrender', 'cower']);
 
 const mirrorName = (n) => (n.endsWith('R') ? n.slice(0, -1) + 'L' : n.endsWith('L') ? n.slice(0, -1) + 'R' : n);
 const mirrorVal = (ch, v) => (ch === 'pelvis' || ch === 'rootPos' ? [-v[0], v[1], v[2]] : [v[0], -v[1], -v[2]]);

@@ -37,7 +37,8 @@ export const TUNING = {
 
 const LIVING = new Set(['player', 'npc', 'animal', 'horse']);
 /** Butt plate centre in each long gun's space (the palm is the origin), where it meets the shoulder. */
-const BUTT = { repeater: new THREE.Vector3(0, -0.035, 0.375), shotgun: new THREE.Vector3(0, -0.04, 0.365), rifle: new THREE.Vector3(0, -0.03, 0.375) };
+/** Added in Part 7 (exported for NPC shooters): where each long gun's butt sits against the shoulder. */
+export const BUTT = { repeater: new THREE.Vector3(0, -0.035, 0.375), shotgun: new THREE.Vector3(0, -0.04, 0.365), rifle: new THREE.Vector3(0, -0.03, 0.375) };
 const MUZZLE_FX = { revolver: 'muzzle_flash_pistol', repeater: 'muzzle_flash_rifle', rifle: 'muzzle_flash_rifle', shotgun: 'muzzle_flash_shotgun' };
 const _cam = new THREE.Vector3(), _dir = new THREE.Vector3(), _o = new THREE.Vector3(), _m = new THREE.Vector3(), _p = new THREE.Vector3();
 const _d2 = new THREE.Vector3(), _t = new THREE.Vector3(), _right = new THREE.Vector3(), _pole = new THREE.Vector3(), _v = new THREE.Vector3();

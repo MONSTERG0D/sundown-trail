@@ -40,8 +40,8 @@ export class HorseController {
   }
   get maxStamina() { return 100 * (this.horse.look.stamina || 1) + TUNING.levelBonus.stamina * (this.horse.bond.level - 1); }
 
-  /** Starts walking/running to a point (whistle). */
-  goTo(p) { this.target.copy(p); this.mode = 'called'; }
+  /** Starts walking/running to a point (whistle). Added in Part 7: optional gait level 0..3 for AI riders (null picks by distance). */
+  goTo(p, level = null) { this.target.copy(p); this.mode = 'called'; this.callLevel = level; }
   stop() { this.mode = 'idle'; }
 
   update(dt) {
@@ -49,7 +49,7 @@ export class HorseController {
     if (!h.alive) { this.speed = damp(this.speed, 0, 3, dt); this._move(dt, 0); return; }
     this._stumbleCool -= dt;
     let wishSpeed = 0, turn = 0;
-    if (h.rider && h.riderReady) [wishSpeed, turn] = this._ridden(dt);
+    if (h.rider && h.riderReady && !h.rider.ai) [wishSpeed, turn] = this._ridden(dt); // Part 7: AI riders steer with goTo()
     else if (this.mode === 'called') [wishSpeed, turn] = this._called(dt);
     else if (this.mode === 'flee') [wishSpeed, turn] = [this.gaitSpeed(3), 0];
     // terrain: slopes, water and roads
@@ -138,7 +138,8 @@ export class HorseController {
       const l = probe(desired + 0.6), r = probe(desired - 0.6);
       desired += l >= r ? 0.8 : -0.8;
     }
-    const level = dist > C.gallopAt ? 3 : dist > C.canterAt ? 2 : dist > C.trotAt ? 1 : 0;
+    let level = dist > C.gallopAt ? 3 : dist > C.canterAt ? 2 : dist > C.trotAt ? 1 : 0;
+    if (this.callLevel != null) level = Math.min(level === 0 ? 0 : 3, this.callLevel);
     void dt;
     return [this.gaitSpeed(level), angleDelta(h.yaw, desired) * 2.5];
   }
