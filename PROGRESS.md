@@ -388,6 +388,7 @@ One entry per part, newest last. Paste this file into every build chat with GAME
 - Water: screen-space refraction of the riverbed, depth fog from the depth buffer, sharper reflections, and a Blender-baked ripple normal map.
 - Waterfall: a real falling curtain mesh with scrolling streaks, a foam pool at the base and stronger spray, instead of the steep, foamy river surface.
 - Bridge and ranch geometry: individual planks with gaps, bevels and nails, more weathering variation, and more debris around the ruin.
+- Horse movement and animation (asked 13 Nov 2026): smoother acceleration and braking, banking into turns, blended gait transitions without pops, less foot sliding, alongside the Blender-made horse model.
 
 ## Part 4: characters and animation (10 Nov 2026)
 
@@ -755,3 +756,153 @@ One entry per part, newest last. Paste this file into every build chat with GAME
 - Part 10: hunting uses the bow and rifle; `animal:killed` can read `combat:kill`.
 - Part 11: the audio hook names above.
 - Part 15: duels can use Focus `setLevel` and `requestTime`; Hollis Grant's training sets Focus level 2.
+
+## Part 7: NPCs, AI and the law (13 Nov 2026)
+
+**Built:**
+- **7A people who live** (ai/):
+  - **NPC.js**: one NPC is a Human, an entity, an `Arsenal`, Perception, a Navigator and a Brain.
+    - kinematic capsule movement with walk, run, sprint, crouch and locomotion states
+    - faces where it walks, or at what it watches or aims at
+    - schedule poses: sit, sleep, cook, talk, wave
+    - hit reactions and stagger, ragdoll death, `npc:died`
+    - lasso hooks (`onLasso`, `lassoPull`) and shoves (`onShove`)
+    - riding: mounted NPCs sit in the saddle and their horse steers itself with `controller.goTo(point, gait)`; a horse that goes down throws its rider
+  - **Brain.js**: a hierarchical state machine with these groups:
+    - routine: idle, wander (to free spots), schedule (by the hour), patrol, talk (pairs who gesture and murmur), travel, returning
+    - alert: alert, investigate, search
+    - danger: flee, cower, surrender (hands up, `npc:surrendered`), fight, arrest
+    - out: restrained, dead
+    - Shared reactions on every tick: seeing an enemy, being aimed at (civilians beg, surrender or cower; armed men draw on you), gunfire.
+  - **Perception.js**:
+    - a vision cone (115°, 170° once alerted) with a 60 m range
+    - night cuts the range to 42 %, crouching to 55 %, sprinting adds 20 %
+    - line of sight against colliders and terrain
+    - an awareness meter that fills while seen and drains while hidden
+    - hearing: guns out to 250 m (rifle 300, shotgun 220), the bow at 28 m, running footsteps at 13 m
+    - ? / ! / red ! over heads
+  - **Navigation.js**:
+    - steering with three feelers against colliders, separation from other people, stuck recovery (sidestep)
+    - road following for trips over 90 m
+    - `NavGraph` waypoint graphs searched with A*
+    - `isBlocked()` checks a collider's real footprint
+  - **Spawner.js**: a 150 m bubble around Eli, within the quality budget (Low 8, Medium 12, High 24). Areas:
+    - Copperbell townsfolk on daily schedules
+    - Sheriff Amos Pruitt and Deputy Hale (persistent)
+    - Saltmesa traders, Greywind workers, three Blackstone guards at the estate gate
+    - the six Cinder Boys at the hideout (cleared until the next day)
+    - travelers on the roads, half of them mounted
+    - New NPCs spawn out of sight; extras leave out of sight when the hour changes.
+- **7B people who fight**:
+  - **Tactics.js**:
+    - `findCover` scans colliders for the far side that really blocks the shot at crouch height
+    - claims stop two NPCs sharing a spot
+    - `clearShot`
+    - `aimError` (distance, target and shooter movement, warm-up after spotting, crouching, difficulty)
+  - **Fight loop** (Brain): seek cover (shooting on the move now and then) → hold → peek and fire 2–4 shots (after a reaction time) → back down → reload behind cover (call-out "Reloading! / Cover me!").
+    - Flanked (the cover no longer blocks): move.
+    - No cover: crouch and trade shots from range, or charge.
+    - Unarmed: brawl or run.
+    - Losing sight for 7 s → search the last known spot → return to routine.
+    - Morale: badly hurt men may surrender.
+  - **Squads** (NPCSystem):
+    - allies join a friend's fight when they hear him shoot
+    - an attack alerts the victim's faction within 32 m
+    - when Eli is pinned (barely moving for 3.5 s) one fighter is sent round his side at ±65° ("He's pinned!", "Flank him!")
+    - "man down" when one falls
+    - civilians flee a killing
+  - **Factions**: cinder fights law and blackstone. Eli is an enemy to anyone with `def.hostile`, anyone holding a grudge, lawmen at wanted level 2+, and bounty hunters while he has a bounty.
+  - **Call-outs**: original lines as subtitles within 40 m, one voice at a time.
+  - **Difficulty**: easy, normal and hard scale accuracy, reaction time and aggression (`npcs.setDifficulty`, setting `aiDifficulty`).
+- **7C the law** (ai/LawSystem.js, the 'law' system):
+  - **Crimes**:
+    - hurting or lassoing someone who wasn't fighting Eli is assault; killing them is murder or murder of a lawman
+    - outlaws, bounty hunters and anyone who attacked first are self-defence
+    - honor hooks: −10 for an innocent, −12 for a lawman, −6 for executing a surrender, +2 for paying
+  - **Witnesses**:
+    - A lawman who sees it reports at once.
+    - Others run off and report after 9–25 s, one report per crime however many saw it.
+    - Killing, hogtying or holding them at gunpoint for 1.5 s stops them.
+    - Nobody saw: no bounty.
+  - **Bounties and levels**: regional bounties from economy.crimes. Wanted levels:
+    - 1: lawmen come to arrest
+    - 2: shoot on sight
+    - 3: a mounted posse
+    - Responders spawn out of sight 90–130 m away.
+  - **Search and escape**: a red search circle on the ground (200 m around the last sighting, shrinking while unseen). Escape by being outside it and unseen for 30 s (`law:escaped`).
+  - **Arrest at level 1**: holster and stand still near the lawman for 2.5 s. You pay the bounty, or pay half your money as a fine and spend a night in jail. Then you are taken to the office. Aiming at the lawman raises you to level 2.
+  - **Bounty hunters**: unpaid bounties over $50 send a mounted party now and then (never near an office). `payBounty(region)`. A small wanted HUD top right.
+- **Touch**: the jump button reads Dodge while guarding and the reload button reads Shove while brawling (`labelFn`), so phones can do both.
+- **tests/test-ai.html**:
+  - a Cinder camp (crates, wagon, lean-to, log pile, rocks) with six bandits
+  - a street of false-fronts with six townsfolk, the sheriff and a deputy, and a waypoint graph
+  - spawn buttons per role (townsman, woman, lawman, outlaw, thug, rider)
+  - reset, teleport, bounty hunters, clear bounty
+  - vision cones and brain-state labels
+  - difficulty and accuracy, reaction and aggression sliders; time of day
+  - a law readout
+
+**Files:**
+- new: src/ai/{NPCSystem,NPC,Brain,Perception,Navigation,Tactics,Spawner,LawSystem}.js, tests/test-ai.html
+- changed:
+  - characters/anim/Clips.js: the `surrender` and `cower` upper-body clips
+  - horse/HorseController.js: AI riders steer by `goTo(point, level)`
+  - horse/HorseSystem.js: an NPC rider is thrown when the horse dies, and `dispose` removes the horse
+  - combat/CombatSystem.js: `BUTT` is exported
+  - core/Input.js: `labelFn` touch labels
+  - tests/node: 3 tests and the stub's `distanceTo`
+
+**Public API (additions, "Added in Part 7"):**
+- npcs:
+  - `list`, `byId`, `registerGraph(graph)` / `unregisterGraph(name)`, `nearbyNPCs`
+  - `hostile(npc, entity)`, `setDifficulty(name|{accuracy, reaction, aggression})`, `spawner`
+  - def extras: `id, home, patrol, wander, wanderRadius, mounted, accuracy, reaction, aggression, health, start, destination, sight, fights, bountyHunter, canSurrender`
+- NPC:
+  - `brain`, `perception`, `nav`, `arsenal`, `human`, `horse`, `alert`
+  - `moveTo`, `stop`, `facePoint`, `aim`, `shootAt`, `draw`, `holster`, `mount`, `dismount`, `say`, `die`
+- law: `totalBounty()`, `violence(npc, source, killed, info)`, `arrest()`, `sendHunters(n)`, `pending`, `search`, `bounties`. `OFFICES` per region.
+- HorseController: `goTo(point, level)`. Horse rider objects may set `ai` and `onHorseDown(horse)`.
+- Clips: `surrender`, `cower`. Setting: `aiDifficulty`.
+- Audio hooks: `murmur`.
+
+**Decisions:**
+- NPCs shoot with the same `combat.shootFrom` and gun models as Eli, with infinite reserve ammo but real magazines, so reloads create openings.
+- Far NPCs think every 3rd or 8th frame; anyone fighting thinks every frame.
+- The search circle is drawn in the world until the Part 14 minimap can show it.
+- Bounty hunters use the civilian faction with a `bountyHunter` flag, since the Bible's faction list has none for them.
+
+**Tests:**
+- `npm test`: 38 pass. New:
+  - NavGraph A*
+  - the aim-error model
+  - law: an unseen murder costs nothing; two witnesses make one report; intimidation stops a report; a lawman makes it level 2 at once; escaping after 30 s unseen outside the circle; paying; saves
+- Headless Chromium (test-ai.html):
+  - The six-bandit camp takes cover, peeks, reloads in cover, searches when Eli hides behind a rock, and calls "He's pinned!".
+  - In the open at 30 m: 23 shots, 4 hits in 15 s.
+  - Lawmen 80 m away heard the fight and engaged the outlaws.
+  - Civilians on the street fled the shove; witnesses reported; level 1 → arrest paid $30 and moved Eli to the office; level 2 escape after 31 s.
+  - Visibility at 20 m: day 0.73, crouched 0.39; night 15 m 0.41; crouched at night only within ~12 m.
+  - A mounted traveler trotted along the road; bounty hunters rode 110 m in, dismounted and fought.
+- Full game: 9 people spawn in Copperbell at noon (townsfolk on schedules, Pruitt and Hale); at the hideout the town despawns except the persistent two and six outlaws appear. AI cost about 0.2 ms per frame.
+
+**Fixes during testing:**
+- Two problems with spawning:
+  - The world walls' bounding boxes cover the whole map, so every spawn spot looked blocked. `isBlocked` now tests real footprints, and cover search skips the walls.
+  - Townsfolk wandered into buildings; wander now picks free spots.
+- Three problems with crimes:
+  - The victim of a murder counted as his own witness.
+  - Every witness filed a separate report (6 × $5 for one shove).
+  - Civilians treated Eli as suspicious just for being seen.
+- A reload started while drawing never retried, which left a shooter stuck in "reload".
+
+**Known issues:**
+- No sounds yet; the call-outs are subtitles.
+- Towns are placeholders until Part 9: schedules use fixed spots in Copperbell, people sleep on the ground and there are no doors or interiors.
+- Mounted NPCs dismount to fight; there are no running gunfights from the saddle yet.
+- Horse theft and robbery are crime types the law accepts, but nothing triggers them until Part 8 (social: rob) and later parts.
+
+**Hooks:**
+- Part 8: dialogue and social (greet, antagonize, rob) use `npcs.nearby` and `def.dialogue`; honor `change()` already receives the law's honor deltas.
+- Part 9: towns `registerGraph` their streets and doors, replace the Copperbell placeholder spots and offices, and let you pay bounties at the sheriff's office.
+- Part 10: wildlife can reuse Perception and Navigator.
+- Part 15: missions spawn persistent named NPCs with `npcs.spawn({ id, persistent: true, … })`; encounters use `sendHunters`.

@@ -42,6 +42,9 @@ import { GAITS, gaitWeights, blendGaits, legPhase } from '../../src/horse/anim/G
 import { resolveHorse, COATS } from '../../src/horse/rig/Coats.js';
 import { HBONES, HB as HBONE, HREST, LEGS as HLEGS } from '../../src/horse/rig/HorseBones.js';
 import Weather, { STATES as WEATHER_STATES, TUNING as WEATHER_TUNING } from '../../src/world/Weather.js';
+import { NavGraph } from '../../src/ai/Navigation.js';
+import { aimError } from '../../src/ai/Tactics.js';
+import LawSystem, { TUNING as LAW_TUNING } from '../../src/ai/LawSystem.js';
 
 let passed = 0, failed = 0;
 async function test(name, fn) {
@@ -440,7 +443,7 @@ await test('two-bone IK reaches, keeps bone lengths and bends toward the pole', 
   }
 });
 await test('every Bible state is playable (clip, locomotion or procedural)', () => {
-  assert.equal(ALL_STATES.length, 31);
+  assert.equal(ALL_STATES.length, 33); // 31 Bible states + Part 7's surrender and cower
   for (const s of ALL_STATES) assert.ok(COMPILED[s] || LOCO_STATES.includes(s) || PROCEDURAL_STATES.includes(s), s);
   for (const c of Object.values(COMPILED)) for (const t of c.tracks) assert.ok(t.kind !== 'bone' || BONES[t.bone], `${c.name}: ${t.name}`);
   assert.ok(COMPILED.punchL.tracks.some((t) => t.name === 'upperArmL'), 'mirrored jab drives the left arm');
@@ -515,6 +518,63 @@ await test('arsenal: rate of fire, magazines, reloading from carried ammo', () =
   assert.equal(A.current, 'repeater'); assert.ok(A.drawn, 'switching draws the new gun');
   const saved = A.serialize(); const B = new Arsenal(A.source, null); B.deserialize(saved);
   assert.deepEqual([...B.owned], ['revolver', 'repeater']); assert.equal(B.mags.revolver, 6); assert.equal(B.drawn, false);
+});
+
+await test('AI navigation: A* finds the shortest way through a waypoint graph', () => {
+  const G = new NavGraph('t');
+  const a = G.add(0, 0), b = G.add(10, 0), c = G.add(10, 10), d = G.add(0, 10, 'door'), e = G.add(30, 30);
+  G.link(a, b); G.link(b, c); G.link(a, d); G.link(d, c);
+  assert.deepEqual(G.path(a, c).length, 3); assert.equal(G.path(a, e), null, 'unlinked node');
+  assert.equal(G.nearest(1, 9), d); assert.equal(G.nearest(200, 200), -1, 'too far to snap'); assert.deepEqual(G.tagged('door'), [d]);
+  const line = new NavGraph('line'); const ids = [0, 1, 2, 3, 4].map((i) => line.add(i * 5, 0)); for (let i = 0; i < 4; i++) line.link(ids[i], ids[i + 1]);
+  assert.deepEqual(line.path(ids[4], ids[0]).map((p) => p[0]), [20, 15, 10, 5, 0]);
+});
+await test('AI aim error: worse far away, on the move and right after spotting; difficulty scales it', () => {
+  const base = { dist: 20, targetSpeed: 0, selfSpeed: 0, sinceSpotted: 10, crouched: false, accuracy: 1 };
+  const e = (o) => aimError({ ...base, ...o });
+  assert.ok(e({ dist: 60 }) > e({}), 'distance'); assert.ok(e({ targetSpeed: 6 }) > e({}), 'moving target');
+  assert.ok(e({ selfSpeed: 3 }) > e({}), 'shooter moving'); assert.ok(e({ sinceSpotted: 0 }) > e({}), 'warm-up');
+  assert.ok(e({ crouched: true }) < e({}), 'crouched shooter steadier'); near(e({ accuracy: 0.5 }), e({}) * 0.5, 1e-9);
+  assert.ok(e({}) > 2 && e({}) < 8, `sane spread ${e({})}`);
+});
+await test('law: unseen crimes cost nothing, witnesses report once, levels, escape, pay', () => {
+  const g = fakeGame(); g.ui.notify = () => {}; g.ui.prompt = () => {}; g.ui.clearPrompt = () => {};
+  g.systems.set('wallet', new Wallet(g)); g.sys('wallet').money = 100;
+  g.systems.set('terrain', { getRegionAt: () => 'saltmesa', getHeightAt: () => 0 });
+  const pl = { position: new Vector3(0, 0, 0), velocity: new Vector3(), entity: { id: 'player', type: 'player', position: null } };
+  pl.entity.position = pl.position; g.systems.set('player', pl); Object.defineProperty(g, 'player', { get: () => pl });
+  const mk = (id, faction, x, sees) => {
+    const n = { id, faction, def: {}, dead: false, position: new Vector3(x, 0, 0), entity: { health: 50, hogtied: false }, grudges: new Set(), sets: [], reporting: false,
+      perception: { visibility: () => (sees ? 1 : 0), sees }, setAlert() {}, say() {}, brain: { state: 'idle', busy: false, d: {}, set(s) { this.state = s; n.sets.push(s); }, onEvent() {}, fight() {} } };
+    n.entity.npc = n; return n;
+  };
+  const list = []; g.systems.set('npcs', { list, nearby: (p, r) => list.filter((n) => n.position.distanceTo(p) <= r), despawn() {}, spawn: () => null });
+  const law = new LawSystem(g); g.systems.set('law', law);
+  const crimes = []; g.events.on(EVENTS.CRIME_COMMITTED, (c) => crimes.push(c));
+  // nobody around
+  const victim = mk('v', 'civilian', 2, true); list.push(victim);
+  victim.entity.health = 0; law.violence(victim, pl.entity, true, {});
+  assert.equal(law.level, 0); assert.equal(law.totalBounty(), 0); assert.equal(crimes.at(-1).witnessed, false);
+  // two witnesses, one crime: only one report
+  victim.entity.health = 50; victim.dead = false; const w1 = mk('w1', 'civilian', 10, true), w2 = mk('w2', 'civilian', 20, true); list.push(w1, w2);
+  assert.equal(law.reportCrime('assault', new Vector3(), { victim }), 'witnessed'); assert.equal(law.pending.length, 3);
+  for (let i = 0; i < 30 * 30; i++) law._witnessTick(1 / 30);
+  assert.equal(law.pending.length, 0); assert.equal(law.bounty('saltmesa'), ECONOMY.crimes.assault); assert.equal(law.level, 1);
+  // a witness held at gunpoint never reports
+  g.systems.set('combat', { isAiming: true, aimHit: { entity: w1.entity } });
+  law.reportCrime('robbery', new Vector3(), { victim: w2 }); law.pending = law.pending.filter((p) => p.npc === w1);
+  for (let i = 0; i < 30 * 30; i++) law._witnessTick(1 / 30);
+  assert.equal(law.bounty('saltmesa'), ECONOMY.crimes.assault, 'intimidated'); assert.ok(w1.sets.includes('cower'));
+  g.systems.delete('combat');
+  // a lawman sees a murder: level 2 at once, then out of sight long enough → escaped
+  const cop = mk('cop', 'law', 30, true); list.push(cop);
+  law.reportCrime('murder', new Vector3(), { victim: w2 }); assert.equal(law.level, 2); assert.equal(law.bounty('saltmesa'), 45);
+  cop.perception.sees = false; pl.position.set(400, 0, 0); let escaped = 0; g.events.on(EVENTS.LAW_ESCAPED, () => escaped++);
+  for (let i = 0; i < 30 * (LAW_TUNING.escapeTime + 1) && law.level; i++) law._searchTick(1 / 30);
+  assert.equal(law.level, 0); assert.equal(escaped, 1); assert.ok(law.search.radius < LAW_TUNING.searchRadius, 'circle shrank');
+  // paying clears the region; bounties survive a save
+  const saved = law.serialize(); assert.ok(law.payBounty('saltmesa')); assert.equal(law.bounty('saltmesa'), 0); near(g.sys('wallet').money, 55, 1e-9);
+  const law2 = new LawSystem(g); law2.deserialize(saved); assert.equal(law2.bounty('saltmesa'), 45);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

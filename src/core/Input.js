@@ -21,10 +21,10 @@ const PAD_LABELS = { jump: 'A', crouch: 'B', interact: 'X', whistle: 'Y', weapon
 /** On-screen buttons. `when(game)` decides visibility so later parts' buttons appear once their systems exist. */
 const TOUCH_BUTTONS = [
   { action: 'fire', label: 'Fire', slot: 'r0', when: (g) => !!g.get('combat') },
-  { action: 'jump', label: 'Jump', slot: 'r1' },
+  { action: 'jump', label: 'Jump', slot: 'r1', labelFn: (g) => (g.get('combat')?.melee?.blocking ? 'Dodge' : 'Jump') },
   { action: 'crouch', label: 'Crouch', slot: 'r2', tap: true, on: (g) => !!g.player?.crouched },
   { action: 'aim', label: 'Aim', slot: 'r3', when: (g) => !!g.get('combat') },
-  { action: 'reload', label: 'Reload', slot: 'r4', when: (g) => !!g.get('combat') },
+  { action: 'reload', label: 'Reload', slot: 'r4', when: (g) => !!g.get('combat'), labelFn: (g) => (g.get('combat')?.mode === 'melee' ? 'Shove' : 'Reload') },
   { action: 'focus', label: 'Focus', slot: 'r5', when: (g) => !!g.get('focus') && !!g.sys('combat').isAiming },
   { action: 'sprint', label: 'Spur', slot: 'r6', when: (g) => g.player?.state === 'mounted' },
   { action: 'weaponWheel', label: 'Guns', slot: 'r7', when: (g) => !!g.get('combat') },
@@ -134,6 +134,7 @@ export class Input {
       try { show = !def.when || def.when(this.game); } catch { show = false; }
       el.hidden = !show;
       if (def.on) el.classList.toggle('sd-on', !!def.on(this.game));
+      if (def.labelFn) { let t = def.label; try { t = def.labelFn(this.game) || def.label; } catch { /* keep the default */ } if (el.textContent !== t) el.textContent = t; } // Added in Part 7
     }
   }
 

@@ -16,6 +16,9 @@ export class Vector3 {
   lerp(v, t) { this.x += (v.x - this.x) * t; this.y += (v.y - this.y) * t; this.z += (v.z - this.z) * t; return this; }
   transformDirection() { return this; }
   toArray() { return [this.x, this.y, this.z]; }
+  distanceTo(v) { return Math.hypot(this.x - v.x, this.y - v.y, this.z - v.z); }
+  distanceToSquared(v) { return (this.x - v.x) ** 2 + (this.y - v.y) ** 2 + (this.z - v.z) ** 2; }
+  equals(v) { return this.x === v.x && this.y === v.y && this.z === v.z; }
   fromArray(a) { return this.set(a[0], a[1], a[2]); }
 }
 export class Raycaster { constructor() { this.near = 0; this.far = Infinity; } set() {} intersectObjects() { return []; } }

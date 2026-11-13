@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Part 7 test: people, fights and the law</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap">
+  <link rel="stylesheet" href="../style.css">
+  <script type="importmap">
+  { "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  } }
+  </script>
+  <style>
+    .ta-help { position: fixed; left: calc(12px + var(--safe-left)); top: calc(12px + var(--safe-top)); z-index: 55; width: min(380px, 86vw); padding: 12px 14px; font-size: 13px; line-height: 1.35; max-height: calc(100vh - 24px); overflow: auto; }
+    .ta-help h2 { font-size: 19px; margin-bottom: 4px; }
+    .ta-help p { margin: 2px 0 6px; }
+    .ta-row { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; align-items: center; }
+    .ta-row .sd-button { min-height: 40px; padding: 4px 8px; font-size: 12px; width: auto; flex: 1 1 auto; }
+    .ta-row .sd-button.on { background: var(--rust); color: #f4ead6; }
+    .ta-row label { display: flex; gap: 6px; align-items: center; min-height: 34px; }
+    .ta-row select { min-height: 34px; }
+    .ta-stats { position: fixed; right: calc(12px + var(--safe-right)); bottom: calc(12px + var(--safe-bottom)); z-index: 55; padding: 8px 10px; font: 11px/1.35 ui-monospace, Consolas, monospace; white-space: pre; max-width: 46vw; overflow: hidden; }
+    .ta-wait { position: fixed; inset: 0; display: grid; place-items: center; z-index: 80; background: rgba(29, 22, 16, 0.6); color: #efe2c2; font: 20px Rye, Georgia, serif; }
+    .ta-show { position: fixed; left: calc(12px + var(--safe-left)); bottom: calc(12px + var(--safe-bottom)); z-index: 55; min-height: 48px; width: auto; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="ui-root"></div>
+  <div id="touch-root"></div>
+  <aside class="sd-panel ta-help" id="help">
+    <h2 class="sd-title">Part 7 test: people</h2>
+    <p>North (ahead): the Cinder Boys' camp, six of them behind crates, a wagon and rocks. Go in loud or creep up crouched (C) at night. East: a street with townsfolk, two lawmen and a waypoint graph. Shoot or punch a townsman in front of people and watch the witnesses run; do it where nobody sees and nothing happens. Break line of sight and leave the red circle to lose the law. At wanted level 1, holster and stand still to be arrested. Controls as on the range (right mouse aims, left fires, X holsters, Tab weapon wheel). F1: every TUNING value.</p>
+    <div class="ta-row" id="spawn"></div>
+    <div class="ta-row">
+      <button class="sd-button" type="button" id="camp">Reset camp</button>
+      <button class="sd-button" type="button" id="street">Reset street</button>
+      <button class="sd-button" type="button" id="hunters">Bounty hunters</button>
+      <button class="sd-button" type="button" id="clear">Clear bounty</button>
+    </div>
+    <div class="tc-row ta-row">
+      <button class="sd-button" type="button" id="goCamp">Go: camp</button>
+      <button class="sd-button" type="button" id="goStreet">Go: street</button>
+      <button class="sd-button" type="button" id="goStart">Go: start</button>
+      <button class="sd-button" type="button" id="mount">Mount / dismount</button>
+    </div>
+    <div class="ta-row">
+      <label><input type="checkbox" id="debug" checked> Vision cones and states</label>
+      <label><input type="checkbox" id="god"> God mode</label>
+      <label>Difficulty <select id="diff"><option>easy</option><option selected>normal</option><option>hard</option></select></label>
+    </div>
+    <div class="ta-row">
+      <label>Accuracy <input type="range" id="acc" min="0.4" max="2" step="0.05" value="1" style="width:80px"></label>
+      <label>Reaction <input type="range" id="react" min="0.3" max="2" step="0.05" value="1" style="width:80px"></label>
+      <label>Aggression <input type="range" id="aggr" min="0.4" max="1.4" step="0.05" value="1" style="width:80px"></label>
+    </div>
+    <div class="ta-row">
+      <label>Time <input type="range" id="time" min="0" max="24" step="0.25" value="16" style="width:110px"></label>
+      <button class="sd-button" type="button" id="hide">Hide</button>
+    </div>
+  </aside>
+  <button class="sd-button ta-show" type="button" id="show" hidden>Controls</button>
+  <pre class="sd-panel ta-stats" id="stats">loading…</pre>
+  <div class="ta-wait" id="wait">Gathering folks…</div>
+  <script type="module">
+    import * as THREE from 'three';
+    import { Game } from '../src/core/Game.js';
+    import { loadModules } from '../src/core/ModuleLoader.js';
+    import { MODULES } from '../src/core/modules.js';
+    import { TUNING as SPAWN } from '../src/ai/Spawner.js';
+    import { TUNING as NPCS } from '../src/ai/NPCSystem.js';
+    import { NavGraph } from '../src/ai/Navigation.js';
+
+    SPAWN.enabled = false; // this page places its own people
+    const $ = (id) => document.getElementById(id);
+    const game = new Game({ canvas: $('game-canvas'), uiRoot: $('ui-root'), touchRoot: $('touch-root'), debug: true });
+    await game.initCore();
+    const want = new Set(['sky', 'weather', 'characters', 'player', 'horses', 'combat', 'focus', 'npcs', 'law', 'vfx', 'postfx']);
+    const manifest = MODULES.filter((m) => want.has(m.id));
+    const t0 = performance.now();
+    const report = await loadModules(game, manifest);
+    await game.initModules(manifest);
+    const loadMs = performance.now() - t0;
+    const combat = game.get('combat'), player = game.player, sky = game.sys('sky'), npcs = game.get('npcs'), law = game.get('law'), horses = game.get('horses');
+    try { (await import('../src/world/Sky.js')).TUNING.freezeTime = true; (await import('../src/world/Weather.js')).TUNING.auto = false; } catch {}
+    sky.setTime?.(16);
+    NPCS.debug = true;
+    game.start(); game.setState('playing');
+    player.teleport(0, 10); player.yaw = 0; game.cameraRig.yaw = 0; game.cameraRig.pitch = -0.08;
+    const juniper = horses?.playerHorse;
+    if (juniper) { juniper.position.set(-4, 0, 12); juniper.yaw = -Math.PI / 2; juniper.animator.teleported(); }
+    $('wait').remove();
+
+    // ---------- ground (the terrain fallback is flat at y = 0)
+    const gc = document.createElement('canvas'); gc.width = gc.height = 256; const gx = gc.getContext('2d');
+    gx.fillStyle = '#9c8a5e'; gx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 1800; i++) { gx.fillStyle = `rgba(${80 + Math.random() * 60},${75 + Math.random() * 45},${40 + Math.random() * 25},0.22)`; gx.fillRect(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 5, 2 + Math.random() * 5); }
+    const gt = new THREE.CanvasTexture(gc); gt.wrapS = gt.wrapT = THREE.RepeatWrapping; gt.repeat.set(140, 140); gt.colorSpace = THREE.SRGBColorSpace; gt.anisotropy = 8;
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(800, 800), new THREE.MeshStandardMaterial({ map: gt, roughness: 0.95 }));
+    ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; game.scene.add(ground);
+    const M = (c, r = 0.9, extra = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, ...extra });
+    const wood = M(0x6a4a2e), plank = M(0x7d5f3e), canvasM = M(0xd9cdb0), stone = M(0x6e665c, 0.95, { flatShading: true }), paint = [M(0x8a5a3a), M(0x6b7d6e), M(0x9a8a6a), M(0x7a4a3e)];
+    const box = (x, y, z, sx, sy, sz, mat, surface = 'wood', rot = 0, group = null) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat); m.position.set(x, y, z); m.rotation.y = rot; m.castShadow = m.receiveShadow = true; (group || game.scene).add(m);
+      game.physics.addCollider({ type: 'box', position: new THREE.Vector3(x, y, z), size: new THREE.Vector3(sx, sy, sz), rotationY: rot, surface, object: m });
+      return m;
+    };
+    const rock = (x, z, r) => {
+      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), stone); m.position.set(x, r * 0.6, z); m.scale.y = 0.8; m.castShadow = m.receiveShadow = true; game.scene.add(m);
+      game.physics.addCollider({ type: 'sphere', position: m.position.clone(), radius: r * 0.92, surface: 'stone', object: m });
+    };
+
+    // ---------- the Cinder camp, 55-75 m north: crates, a wagon, a lean-to, rocks; rocks on the approach for Eli
+    const CAMP = new THREE.Vector3(0, 0, -65);
+    box(CAMP.x - 6, 0.8, CAMP.z + 4, 4.2, 1.6, 1.8, plank, 'wood', 0.3);                  // wagon bed
+    box(CAMP.x - 6, 2.0, CAMP.z + 4, 3.8, 0.8, 1.6, canvasM, 'cloth', 0.3);              // wagon cover
+    box(CAMP.x + 5, 0.5, CAMP.z + 6, 1.0, 1.0, 1.0, wood); box(CAMP.x + 6.1, 0.5, CAMP.z + 6.3, 1.0, 1.0, 1.0, wood); box(CAMP.x + 5.5, 1.5, CAMP.z + 6.1, 1.0, 1.0, 1.0, wood);
+    box(CAMP.x + 1, 0.55, CAMP.z + 9, 3.2, 1.1, 0.6, wood, 'wood', -0.1);                 // log pile
+    box(CAMP.x - 1, 1.2, CAMP.z - 6, 5, 2.4, 0.3, plank);                                 // lean-to wall
+    box(CAMP.x + 9, 0.5, CAMP.z - 2, 1.0, 1.0, 1.0, wood); box(CAMP.x - 10, 0.5, CAMP.z - 3, 1.2, 1.0, 1.2, wood);
+    rock(CAMP.x + 10, CAMP.z + 12, 1.3); rock(CAMP.x - 11, CAMP.z + 10, 1.5);
+    for (const [x, z, r] of [[-6, -28, 1.3], [5, -24, 1.1], [-2, -38, 1.4], [9, -40, 1.2], [-11, -44, 1.5], [3, -48, 1.0]]) rock(x, z, r);
+    const fire = new THREE.PointLight(0xff8a3a, 6, 14, 2); fire.position.set(CAMP.x, 0.6, CAMP.z); game.scene.add(fire);
+    const pit = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.8, 0.2, 10), stone); pit.position.copy(CAMP).setY(0.1); game.scene.add(pit);
+
+    // ---------- the street, 45-95 m east: two rows of false-front buildings, a waypoint graph down the middle
+    const STREET = { x: 70, z0: -10, z1: 50 };
+    for (let i = 0; i < 5; i++) {
+      const z = STREET.z0 + 4 + i * 12;
+      for (const side of [-1, 1]) {
+        const x = STREET.x + side * 11;
+        box(x, 2.5, z, 7, 5, 9, paint[(i + (side > 0 ? 2 : 0)) % 4]);
+        box(x - side * 3.6, 0.15, z, 1.6, 0.3, 9, plank);                                  // boardwalk
+        box(x - side * 4.2, 1.5, z - 4.2, 0.18, 3, 0.18, wood); box(x - side * 4.2, 1.5, z + 4.2, 0.18, 3, 0.18, wood);
+      }
+    }
+    box(STREET.x - 4, 0.45, STREET.z0 + 22, 2, 0.9, 0.7, wood); box(STREET.x + 4, 0.45, STREET.z0 + 34, 0.7, 0.9, 0.7, wood); // trough, barrel
+    const graph = new NavGraph('test-street');
+    const nodes = [];
+    for (let k = 0; k <= 6; k++) nodes.push(graph.add(STREET.x, STREET.z0 - 6 + k * 11, k === 3 ? 'square' : null));
+    for (let k = 0; k < nodes.length - 1; k++) graph.link(nodes[k], nodes[k + 1]);
+    const west = graph.add(STREET.x - 30, STREET.z0 + 20, 'edge'); graph.link(west, nodes[3]);
+    npcs.registerGraph(graph);
+
+    // ---------- people
+    const spawned = { camp: [], street: [] };
+    const despawnAll = (arr) => { for (const n of arr) npcs.despawn(n); arr.length = 0; };
+    const resetCamp = () => {
+      despawnAll(spawned.camp);
+      const spots = [[-2, 2], [3, 1], [-4, -3], [6, -4], [0, 7], [-8, 8]];
+      spots.forEach(([dx, dz], i) => spawned.camp.push(npcs.spawn({
+        role: i === 0 ? 'outlaw' : ['outlaw', 'gambler', 'cowboy', 'thug'][i % 4], faction: 'cinder', hostile: true, name: i === 0 ? 'Cinder boss' : null,
+        weapon: [i % 3 === 2 ? 'repeater' : i === 4 ? 'shotgun' : 'revolver'], seed: `camp${i}`, position: { x: CAMP.x + dx, z: CAMP.z + dz }, home: [CAMP.x + dx, CAMP.z + dz],
+        wanderRadius: 6, aggression: 0.7 + (i % 3) * 0.15, yaw: Math.PI + (Math.random() - 0.5),
+      })));
+    };
+    const resetStreet = () => {
+      despawnAll(spawned.street);
+      const roles = ['townsman', 'townswoman', 'worker', 'gentleman', 'farmer', 'bartender'];
+      roles.forEach((role, i) => spawned.street.push(npcs.spawn({ role, faction: 'civilian', seed: `town${i}`, position: { x: STREET.x + (i % 2 ? 3 : -3), z: STREET.z0 + 4 + i * 8 }, wanderRadius: 12 })));
+      spawned.street.push(npcs.spawn({ id: 'pruitt', name: 'Sheriff Amos Pruitt', role: 'lawman', faction: 'law', persistent: true, weapon: ['revolver', 'repeater'], seed: 'pruitt', accuracy: 0.8, health: 150,
+        position: { x: STREET.x, z: STREET.z0 + 20 }, patrol: [[STREET.x, STREET.z0], [STREET.x, STREET.z1]] }));
+      spawned.street.push(npcs.spawn({ id: 'deputy', name: 'Deputy Hale', role: 'lawman', faction: 'law', weapon: ['revolver'], seed: 'deputy', position: { x: STREET.x + 2, z: STREET.z1 - 6 }, wander: false, wanderRadius: 4 }));
+    };
+    resetCamp(); resetStreet();
+
+    // ---------- spawn buttons: one per role, in front of Eli
+    const ROLES = {
+      Townsman: { role: 'townsman', faction: 'civilian' }, Woman: { role: 'townswoman', faction: 'civilian' },
+      Lawman: { role: 'lawman', faction: 'law', weapon: ['revolver'] }, Outlaw: { role: 'outlaw', faction: 'cinder', hostile: true, weapon: ['revolver'] },
+      Thug: { role: 'thug', faction: 'blackstone', weapon: ['repeater'] }, Rider: { role: 'cowboy', faction: 'civilian', mounted: true, start: 'travel' },
+    };
+    const sp = $('spawn');
+    for (const [label, def] of Object.entries(ROLES)) {
+      const b = document.createElement('button'); b.className = 'sd-button'; b.type = 'button'; b.textContent = label;
+      b.addEventListener('click', () => {
+        const f = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+        const p = player.position.clone().addScaledVector(f, label === 'Rider' ? 25 : 8);
+        const n = npcs.spawn({ ...def, seed: `${label}${Math.random().toString(36).slice(2, 6)}`, position: { x: p.x, z: p.z }, destination: label === 'Rider' ? [p.x + f.x * 150, p.z + f.z * 150] : undefined, yaw: player.yaw + Math.PI });
+        if (n?.horse) n.gait = 'run';
+      });
+      sp.append(b);
+    }
+    // ---------- player kit
+    const inv = game.sys('inventory');
+    for (const a of ['ammo_revolver', 'ammo_repeater', 'ammo_shotgun', 'ammo_rifle', 'ammo_arrow']) inv.add(a, 120);
+    for (const id of ['repeater', 'shotgun', 'rifle', 'bow']) combat.give(id);
+    game.sys('wallet').add(80, 'test');
+    // ---------- buttons
+    $('camp').addEventListener('click', resetCamp);
+    $('street').addEventListener('click', resetStreet);
+    $('hunters').addEventListener('click', () => { if (!law.totalBounty()) { law.bounties.copperbell = 60; } law.sendHunters(3); });
+    $('clear').addEventListener('click', () => { for (const r in law.bounties) law.bounties[r] = 0; if (law.level) law._clearWanted(false, 'test'); law.pending.length = 0; });
+    const go = (x, z, yaw) => { if (player.state === 'mounted') player.dismount(); player.teleport(x, z); player.yaw = yaw; game.cameraRig.yaw = yaw; };
+    $('goCamp').addEventListener('click', () => go(0, -30, 0));
+    $('goStreet').addEventListener('click', () => go(STREET.x - 30, STREET.z0 + 20, -Math.PI / 2));
+    $('goStart').addEventListener('click', () => go(0, 10, 0));
+    $('mount').addEventListener('click', () => (player.state === 'mounted' ? player.dismount() : player.mount(juniper)));
+    $('debug').addEventListener('change', (e) => { NPCS.debug = e.target.checked; });
+    $('god').addEventListener('change', (e) => { player.godMode = e.target.checked; });
+    const tune = () => npcs.setDifficulty({ accuracy: +$('acc').value, reaction: +$('react').value, aggression: +$('aggr').value });
+    $('diff').addEventListener('change', (e) => { const d = NPCS.difficulties[e.target.value]; $('acc').value = d.accuracy; $('react').value = d.reaction; $('aggr').value = d.aggression; tune(); });
+    for (const id of ['acc', 'react', 'aggr']) $(id).addEventListener('input', tune);
+    $('time').addEventListener('input', (e) => sky.setTime?.(Number(e.target.value)));
+    $('hide').addEventListener('click', () => { $('help').hidden = true; $('show').hidden = false; });
+    $('show').addEventListener('click', () => { $('help').hidden = false; $('show').hidden = true; });
+
+    // ---------- readout
+    let k = 0;
+    const loop = () => {
+      requestAnimationFrame(loop);
+      if ((k = (k + 1) % 6)) return;
+      const info = game.renderer.info.render, s = npcs.stats, alive = npcs.list.filter((n) => !n.dead);
+      const states = {}; for (const n of alive) states[n.brain.state] = (states[n.brain.state] || 0) + 1;
+      $('stats').textContent = [
+        `${game.fps.toFixed(0)} fps · cpu ${game.frameMs.toFixed(1)} ms · ${info.calls} calls · ${(info.triangles / 1000).toFixed(0)}k tris · ${game.quality.name}`,
+        `npcs ${s.npcs} (${alive.length} alive) · thinking ${s.thinking} · ai ${s.ms.toFixed(2)} ms · player ${player.state} ${player.health.toFixed(0)} hp`,
+        `states ${Object.entries(states).map(([a, b]) => `${a} ${b}`).join(' · ')}`,
+        `law: level ${law.level} · region ${law.region || '-'} · bounty $${law.totalBounty().toFixed(2)} · witnesses ${law.pending.length} · search ${Math.round(law.search.radius)} m, unseen ${law.search.unseen.toFixed(0)} s`,
+        `crimes: ${law.log.slice(0, 4).map((c) => `${c.type} (${c.how})`).join(', ') || 'none'}`,
+        `money $${game.sys('wallet').money.toFixed(2)} · load ${(loadMs / 1000).toFixed(1)} s · missing: ${report.missing.join(', ') || 'none'}`,
+      ].join('\n');
+    };
+    loop();
+    // console helpers: __tick(n), __view([x,y,z],[tx,ty,tz],fov), __view(null)
+    window.__tick = (n = 1) => { for (let i = 0; i < n; i++) { game._lastRender -= 1000; game._last = performance.now() - 33; game._tick(performance.now()); } };
+    const rigUpdate = game.cameraRig.lateUpdate.bind(game.cameraRig);
+    game.cameraRig.lateUpdate = (dt, raw) => {
+      const c = window.__cam; if (!c) return rigUpdate(dt, raw);
+      game.camera.position.set(...c.p); game.camera.lookAt(...c.t);
+      if (game.camera.fov !== c.fov) { game.camera.fov = c.fov; game.camera.updateProjectionMatrix(); }
+    };
+    window.__view = (p, t, fov = 40) => { window.__cam = p ? { p, t, fov } : null; window.__tick(2); };
+    window.__ai = { spawned, CAMP, STREET, resetCamp, resetStreet };
+    game.ui.notify('The camp is to the north, the street to the east.');
+  </script>
+</body>
+</html>
