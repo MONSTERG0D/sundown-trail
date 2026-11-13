@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Part 8 test: talk, trouble and honor</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap">
+  <link rel="stylesheet" href="../style.css">
+  <script type="importmap">
+  { "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  } }
+  </script>
+  <style>
+    .ts-help { position: fixed; left: calc(12px + var(--safe-left)); top: calc(12px + var(--safe-top)); z-index: 55; width: min(380px, 86vw); padding: 12px 14px; font-size: 13px; line-height: 1.35; max-height: calc(100vh - 24px); overflow: auto; }
+    .ts-help h2 { font-size: 19px; margin-bottom: 4px; }
+    .ts-help p { margin: 2px 0 6px; }
+    .ts-row { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; align-items: center; }
+    .ts-row .sd-button { min-height: 40px; padding: 4px 8px; font-size: 12px; width: auto; flex: 1 1 auto; }
+    .ts-row label { display: flex; gap: 6px; align-items: center; min-height: 34px; }
+    .ts-row select, .ts-help textarea { min-height: 34px; font: 11px ui-monospace, Consolas, monospace; }
+    .ts-help textarea { width: 100%; height: 120px; box-sizing: border-box; }
+    .ts-stats { position: fixed; right: calc(12px + var(--safe-right)); bottom: calc(12px + var(--safe-bottom)); z-index: 55; padding: 8px 10px; font: 11px/1.35 ui-monospace, Consolas, monospace; white-space: pre; max-width: 46vw; overflow: hidden; }
+    .ts-wait { position: fixed; inset: 0; display: grid; place-items: center; z-index: 80; background: rgba(29, 22, 16, 0.6); color: #efe2c2; font: 20px Rye, Georgia, serif; }
+    .ts-show { position: fixed; left: calc(12px + var(--safe-left)); bottom: calc(12px + var(--safe-bottom)); z-index: 55; min-height: 48px; width: auto; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="ui-root"></div>
+  <div id="touch-root"></div>
+  <aside class="sd-panel ts-help" id="help">
+    <h2 class="sd-title">Part 8 test: the street</h2>
+    <p>Walk up to anyone and hold Q (tap their name tag on a phone): Greet, Antagonize, Defuse when they're angry, Rob with a gun drawn (Tab or the Draw button). Mae, the preacher, the traveler and the card sharp have conversations: greet them. Earl the drunk is by the trough. Antagonize three times to start a fight; X holsters for fists. Watch the honor readout move.</p>
+    <div class="ts-row">
+      <label>Honor <input type="range" id="honor" min="-100" max="100" step="1" value="0" style="width:150px"> <output id="honorOut">0</output></label>
+    </div>
+    <div class="ts-row">
+      <button class="sd-button" type="button" id="reset">Reset street</button>
+      <button class="sd-button" type="button" id="draw">Draw revolver</button>
+      <button class="sd-button" type="button" id="wanted">Make wanted</button>
+      <button class="sd-button" type="button" id="clear">Clear law</button>
+    </div>
+    <div class="ts-row">
+      <label>Time <input type="range" id="time" min="0" max="24" step="0.25" value="14" style="width:110px"></label>
+      <label><input type="checkbox" id="god"> God mode</label>
+      <label><input type="checkbox" id="debug"> NPC debug</label>
+    </div>
+    <h3 style="margin:8px 0 2px">Dialogue playground</h3>
+    <div class="ts-row">
+      <select id="trees"></select>
+      <button class="sd-button" type="button" id="play">Play with nearest</button>
+      <button class="sd-button" type="button" id="playAlone">Play alone</button>
+    </div>
+    <textarea id="json" spellcheck="false"></textarea>
+    <div class="ts-row">
+      <button class="sd-button" type="button" id="load">Load JSON tree</button>
+      <button class="sd-button" type="button" id="hide">Hide</button>
+    </div>
+  </aside>
+  <button class="sd-button ts-show" type="button" id="show" hidden>Controls</button>
+  <pre class="sd-panel ts-stats" id="stats">loading…</pre>
+  <div class="ts-wait" id="wait">Filling the street…</div>
+  <script type="module">
+    import * as THREE from 'three';
+    import { Game } from '../src/core/Game.js';
+    import { loadModules } from '../src/core/ModuleLoader.js';
+    import { MODULES } from '../src/core/modules.js';
+    import { TUNING as SPAWN } from '../src/ai/Spawner.js';
+    import { TUNING as NPCS } from '../src/ai/NPCSystem.js';
+    import { validateTree } from '../src/social/Dialogue.js';
+
+    SPAWN.enabled = false;
+    const $ = (id) => document.getElementById(id);
+    const game = new Game({ canvas: $('game-canvas'), uiRoot: $('ui-root'), touchRoot: $('touch-root'), debug: true });
+    await game.initCore();
+    const want = new Set(['sky', 'weather', 'characters', 'player', 'horses', 'combat', 'focus', 'npcs', 'law', 'honor', 'dialogue', 'social', 'vfx', 'postfx']);
+    const manifest = MODULES.filter((m) => want.has(m.id));
+    const t0 = performance.now();
+    const report = await loadModules(game, manifest);
+    await game.initModules(manifest);
+    const loadMs = performance.now() - t0;
+    const combat = game.get('combat'), player = game.player, sky = game.sys('sky'), npcs = game.get('npcs'), law = game.get('law');
+    const honor = game.get('honor'), dialogue = game.get('dialogue'), social = game.get('social');
+    try { (await import('../src/world/Sky.js')).TUNING.freezeTime = true; (await import('../src/world/Weather.js')).TUNING.auto = false; } catch {}
+    sky.setTime?.(14);
+    game.start(); game.setState('playing');
+    player.teleport(0, 14); player.yaw = 0; game.cameraRig.yaw = 0; game.cameraRig.pitch = -0.08;
+    const juniper = game.get('horses')?.playerHorse;
+    if (juniper) { juniper.position.set(-6, 0, 16); juniper.yaw = -Math.PI / 2; juniper.animator.teleported(); }
+    $('wait').remove();
+
+    // ---------- a small street (flat fallback terrain)
+    const gc = document.createElement('canvas'); gc.width = gc.height = 256; const gx = gc.getContext('2d');
+    gx.fillStyle = '#9c8a5e'; gx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 1800; i++) { gx.fillStyle = `rgba(${80 + Math.random() * 60},${75 + Math.random() * 45},${40 + Math.random() * 25},0.22)`; gx.fillRect(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 5, 2 + Math.random() * 5); }
+    const gt = new THREE.CanvasTexture(gc); gt.wrapS = gt.wrapT = THREE.RepeatWrapping; gt.repeat.set(100, 100); gt.colorSpace = THREE.SRGBColorSpace;
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshStandardMaterial({ map: gt, roughness: 0.95 }));
+    ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; game.scene.add(ground);
+    const M = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9 });
+    const paint = [M(0x8a5a3a), M(0x6b7d6e), M(0x9a8a6a), M(0x7a4a3e)], plank = M(0x7d5f3e), wood = M(0x6a4a2e);
+    const box = (x, y, z, sx, sy, sz, mat) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; game.scene.add(m);
+      game.physics.addCollider({ type: 'box', position: new THREE.Vector3(x, y, z), size: new THREE.Vector3(sx, sy, sz), surface: 'wood', object: m });
+    };
+    for (let i = 0; i < 4; i++) for (const side of [-1, 1]) { box(side * 10, 2.5, -i * 12, 7, 5, 9, paint[(i + (side > 0 ? 2 : 0)) % 4]); box(side * 6.2, 0.15, -i * 12, 1.6, 0.3, 9, plank); }
+    box(-3, 0.45, -6, 2, 0.9, 0.7, wood); // trough
+
+    // ---------- people: roles, moods and conversations
+    const CAST = [
+      { name: 'Mae Dorsey', role: 'townswoman', dialogue: 'mae_intro', pos: [-3.5, 2], yaw: -Math.PI / 2 },
+      { role: 'townsman', mood: 'drunk', weapon: ['revolver'], seed: 'earl', name: 'Earl Tibbs', pos: [-1.5, -6], yaw: Math.PI, aggression: 0.7 },
+      { role: 'preacher', dialogue: 'stranger_preacher', pos: [3.5, -2], yaw: Math.PI / 2 },
+      { role: 'cowboy', dialogue: 'stranger_lost', pos: [-3.5, -12], yaw: -Math.PI / 2 },
+      { role: 'gambler', dialogue: 'stranger_cardsharp', pos: [3.5, -14], yaw: Math.PI / 2 },
+      { role: 'gentleman', pos: [3, -24], yaw: Math.PI / 2, mood: 'sour' },
+      { role: 'farmer', pos: [-3, -24], yaw: -Math.PI / 2, aggression: 0.3 },
+      { role: 'thug', faction: 'blackstone', weapon: ['revolver'], pos: [-3.5, -32], yaw: -Math.PI / 2, aggression: 0.85 },
+      { role: 'worker', pos: [0, -36], mood: 'cheery' },
+      { id: 'pruitt', name: 'Sheriff Amos Pruitt', role: 'lawman', faction: 'law', weapon: ['revolver'], pos: [3, -40], yaw: Math.PI / 2, health: 150 },
+    ];
+    let people = [];
+    const reset = () => {
+      for (const n of people) npcs.despawn(n);
+      people = CAST.map((c, i) => npcs.spawn({ faction: 'civilian', wander: false, seed: c.seed || `street${i}`, ...c, position: { x: c.pos[0], z: c.pos[1] }, home: c.pos }));
+      for (const n of people) { n.yaw = n.def.yaw ?? 0; n.object3d.rotation.y = n.yaw; }
+    };
+    reset();
+
+    // ---------- player kit
+    const inv = game.sys('inventory');
+    for (const a of ['ammo_revolver', 'ammo_repeater']) inv.add(a, 60);
+    game.sys('wallet').add(20, 'test');
+
+    // ---------- controls
+    const setHonor = (v) => { honor.change(v - honor.value, 'test slider'); };
+    $('honor').addEventListener('input', (e) => setHonor(Number(e.target.value)));
+    $('reset').addEventListener('click', reset);
+    $('draw').addEventListener('click', () => { combat.equip('revolver'); combat.arsenal.unarmed = false; combat.draw(); });
+    $('wanted').addEventListener('click', () => { law.reportCrime('assault', player.position.clone(), { witnessed: true }); });
+    $('clear').addEventListener('click', () => { for (const r in law.bounties) law.bounties[r] = 0; if (law.level) law._clearWanted(false, 'test'); law.pending.length = 0; });
+    $('time').addEventListener('input', (e) => sky.setTime?.(Number(e.target.value)));
+    $('god').addEventListener('change', (e) => { player.godMode = e.target.checked; });
+    $('debug').addEventListener('change', (e) => { NPCS.debug = e.target.checked; });
+    $('hide').addEventListener('click', () => { $('help').hidden = true; $('show').hidden = false; });
+    $('show').addEventListener('click', () => { $('help').hidden = false; $('show').hidden = true; });
+    // dialogue playground
+    const fillTrees = () => { $('trees').innerHTML = [...dialogue.trees.keys()].map((id) => `<option>${id}</option>`).join(''); };
+    fillTrees();
+    $('json').value = JSON.stringify({ id: 'my_test', start: 'a', speakerName: 'Tester', nodes: {
+      a: { speaker: 'npc', text: 'Fine evening. Want to hear a story?', choices: [{ text: 'Sure.', next: 'b', honor: 0.5 }, { text: 'No.', next: 'c' }] },
+      b: { speaker: 'npc', text: 'Once there was a horse who could count. He counted to two, then sat down. The end.', next: null },
+      c: { speaker: 'npc', text: 'Suit yourself.', next: null } } }, null, 1);
+    const nearest = () => npcs.nearby(player.position, 8, (n) => !n.dead)[0] || null;
+    $('play').addEventListener('click', () => { const n = nearest(); if (!n) { game.ui.notify('Walk up to someone first.'); return; } dialogue.start($('trees').value, { speaker: n }); });
+    $('playAlone').addEventListener('click', () => dialogue.start($('trees').value, { speaker: 'Narrator' }));
+    $('load').addEventListener('click', () => {
+      try { const t = JSON.parse($('json').value); const bad = validateTree(t); if (bad.length) { game.ui.notify(bad.join('; ')); return; } dialogue.register(t); fillTrees(); $('trees').value = t.id; game.ui.notify(`Loaded "${t.id}".`); }
+      catch (err) { game.ui.notify(`Bad JSON: ${err.message}`); }
+    });
+
+    // ---------- readout
+    let k = 0;
+    const loop = () => {
+      requestAnimationFrame(loop);
+      if ((k = (k + 1) % 6)) return;
+      const info = game.renderer.info.render, t = social.target;
+      $('honorOut').textContent = honor.value.toFixed(1);
+      $('stats').textContent = [
+        `${game.fps.toFixed(0)} fps · cpu ${game.frameMs.toFixed(1)} ms · ${info.calls} calls · ${game.quality.name}`,
+        `honor ${honor.value.toFixed(1)} (${honor.tier}) · prices ×${honor.priceMultiplier().toFixed(2)} · money $${game.sys('wallet').money.toFixed(2)}`,
+        `last: ${honor.history.slice(0, 3).map((h) => `${h.delta > 0 ? '+' : ''}${h.delta} ${h.reason}`).join(' · ') || '-'}`,
+        `facing: ${t ? `${t.name || t.role} · ${t.brain.state} · anger ${t.anger || 0} · ${t.def.mood || 'calm'}` : 'nobody'} · dialogue ${dialogue.active ? dialogue.tree?.id + ' / ' + dialogue.nodeId : 'off'}`,
+        `social: ${social.log.slice(0, 3).join(' · ') || '-'}`,
+        `law ${law.level} · bounty $${law.totalBounty().toFixed(2)} · witnesses ${law.pending.length} · player ${player.health.toFixed(0)} hp`,
+        `load ${(loadMs / 1000).toFixed(1)} s · missing: ${report.missing.join(', ') || 'none'}`,
+      ].join('\n');
+    };
+    loop();
+    window.__tick = (n = 1) => { for (let i = 0; i < n; i++) { game._lastRender -= 1000; game._last = performance.now() - 33; game._tick(performance.now()); } };
+    const rigUpdate = game.cameraRig.lateUpdate.bind(game.cameraRig);
+    game.cameraRig.lateUpdate = (dt, raw) => {
+      const c = window.__cam; if (!c) return rigUpdate(dt, raw);
+      game.camera.position.set(...c.p); game.camera.lookAt(...c.t);
+      if (game.camera.fov !== c.fov) { game.camera.fov = c.fov; game.camera.updateProjectionMatrix(); }
+    };
+    window.__view = (p, t, fov = 40) => { window.__cam = p ? { p, t, fov } : null; window.__tick(2); };
+    window.__social = { people: () => people, reset };
+    game.ui.notify('Walk up to someone and hold Q.');
+  </script>
+</body>
+</html>

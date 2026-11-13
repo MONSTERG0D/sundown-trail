@@ -2,7 +2,7 @@
 
 An original open-world western for Android, iOS and desktop browsers, inspired by the feel of Red Dead Redemption 2 and built part by part with Claude. Everything (models, animation, effects, sound, music) is generated in code.
 
-**Status:** Part 7, people and the law. Copperbell has townsfolk who keep daily routines, chat in pairs and run from gunfire, and Sheriff Pruitt and his deputy patrol it. The Cinder Boys hold their hideout and fight like a gang: they take cover, peek and fire, reload behind crates, flank you when you're pinned and shout to each other. Crimes seen by witnesses bring regional bounties, wanted levels, a search circle you can slip out of, arrests and bounty hunters. Guns and Focus from Part 6, Juniper and the world are all still there.
+**Status:** Part 8, talk, trouble and honor. Walk up to anyone and hold Q to greet them, insult them until they shove you or fight, talk them down, or rob them at gunpoint. Replies follow who they are, their mood, the hour and your reputation, and every character murmurs in their own voice. Conversations play over the shoulder with choices on parchment cards; Mae and three strangers have their own. Honor rises and falls with what you do, changes how townsfolk and lawmen treat you, and sets shop prices. The people, gunfights and the law from Part 7 are all still there.
 
 ## Run it
 
@@ -25,6 +25,7 @@ Useful extras:
 - `http://localhost:8000/tests/test-horse.html` is the horse lab: mount (E), ride (WASD, tap Shift to spur, Space to jump), whistle (H), auto-ride at any gait, play every action, swap coats, show the whole herd, add bond XP, and watch the live footfall diagram. Add `?world=1` to ride in the full world.
 - `http://localhost:8000/tests/test-combat.html` is the practice range: bottles, paper targets out to 200 m, swinging gongs and three walking dummies. There are buttons for every weapon, fists, ammo and reset, toggles for aim assist, target lock, kill cam and Focus level 2, and a live readout of spread, accuracy and Focus.
 - `http://localhost:8000/tests/test-ai.html` is the people lab: a Cinder camp with six bandits to assault and a street with townsfolk, the sheriff and a deputy. There are spawn buttons for every role (including a mounted rider), bounty hunters on demand, vision cones and brain-state labels, difficulty sliders and a live law readout (wanted level, witnesses, search circle).
+- `http://localhost:8000/tests/test-social.html` is the street: Mae, Earl the drunk, a preacher, a lost traveler, a card sharp, a thug, the sheriff and townsfolk to greet, antagonize, defuse and rob. There is an honor slider, buttons to draw a gun or get wanted, and a dialogue playground where you can paste your own tree as JSON.
 - `http://localhost:8000/tests/test-vfx.html` is the effects gallery: it spawns every effect in front of the camera, toggles looping ones, and shows decals, trails, light flashes and screen shake. It also has a burst multiplier, quality switching and a live particle, draw-call and shader-program readout. The program count should not rise as you fire effects.
 - Add `?nocache` to any URL to regenerate the world instead of loading the cached copy.
 
@@ -40,13 +41,15 @@ Useful extras:
 | Interact / mount / dismount | E | Context button | X |
 | Whistle for your horse | H | Horse button | Y |
 | Feed or brush your horse | Q (at her head) | (not on touch yet) | Up |
+| Social menu: greet, antagonize, defuse, rob | Hold Q facing someone, steer, release | Tap their name tag | Hold Up |
+| Dialogue: continue, answer, leave | Space or click, 1–4, Esc | Tap | A, — , Start |
 | Cinematic riding camera | Hold C | Cam button | Right |
 | Aim / fire | Right / left mouse | Aim, Fire | LT / RT |
-| Reload; shove (unarmed) | R | Reload (or tap the ammo) | RB |
+| Reload; shove (unarmed) | R | Reload (Shove while brawling; or tap the ammo) | RB |
 | Holster or draw (holstered = fists) | X | — | Down |
 | Focus (while aiming) | V | Focus | R3 |
 | Weapon wheel | Hold Tab | Guns | Hold LB |
-| Brawl: guard, punch (hold for heavy), dodge | Right mouse, left mouse, Space while guarding | Aim, Fire, Jump | LT, RT, A |
+| Brawl: guard, punch (hold for heavy), dodge | Right mouse, left mouse, Space while guarding | Aim, Fire, Dodge | LT, RT, A |
 | Lasso: hogtie, pick up, lay on horse | Aim + fire to throw, hold E to hogtie, E to carry | Aim, Fire, Use | LT, RT, X |
 | Pause | Esc or P | Pause button | Start |
 
@@ -91,6 +94,7 @@ src/characters/anim/      quaternion maths, Hermite curves, IK, clips, procedura
 src/horse/                horses: HorseSystem (riding, whistle, bonding, cameras), HorseRig, HorseAnimator, HorseController
 src/horse/rig/, anim/     horse skeleton, body and tack, coats and breeds, atlas; gait tables and action clips
 src/combat/               guns, aiming, ballistics, effects, Focus, weapon wheel, fists and knife, lasso, combat HUD
+src/social/               honor, the social menu (greet, antagonize, defuse, rob), phrase banks, voices, dialogue trees (dialogues/)
 src/ai/                   NPCs (NPCSystem, NPC, Brain, Perception, Navigation, Tactics, Spawner) and the law (LawSystem: crimes, witnesses, bounties, wanted)
 showcase/                 1080p stills for the website (made with tests/showcase-tools.js)
 tests/                    test pages per part, plus Node unit tests in tests/node

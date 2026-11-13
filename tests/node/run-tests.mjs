@@ -45,6 +45,11 @@ import Weather, { STATES as WEATHER_STATES, TUNING as WEATHER_TUNING } from '../
 import { NavGraph } from '../../src/ai/Navigation.js';
 import { aimError } from '../../src/ai/Tactics.js';
 import LawSystem, { TUNING as LAW_TUNING } from '../../src/ai/LawSystem.js';
+import Honor, { HONOR_ACT } from '../../src/social/Honor.js';
+import { pickLine, countLines } from '../../src/social/Phrases.js';
+import { syllables, voiceFor } from '../../src/social/Voice.js';
+import { validateTree } from '../../src/social/Dialogue.js';
+import { DIALOGUES } from '../../src/social/dialogues/index.js';
 
 let passed = 0, failed = 0;
 async function test(name, fn) {
@@ -575,6 +580,54 @@ await test('law: unseen crimes cost nothing, witnesses report once, levels, esca
   // paying clears the region; bounties survive a save
   const saved = law.serialize(); assert.ok(law.payBounty('saltmesa')); assert.equal(law.bounty('saltmesa'), 0); near(g.sys('wallet').money, 55, 1e-9);
   const law2 = new LawSystem(g); law2.deserialize(saved); assert.equal(law2.bounty('saltmesa'), 45);
+});
+
+await test('honor: tiers, prices, clamping, and the table applied from events', async () => {
+  const g = fakeGame(); const pulses = []; g.ui.honorPulse = (d) => pulses.push(d); g.ui.notify = () => {};
+  g.systems.set('sky', { day: 1 });
+  const pl = { entity: { id: 'player' }, position: new Vector3() }; Object.defineProperty(g, 'player', { get: () => pl });
+  const h = new Honor(g); g.systems.set('honor', h); await h.init();
+  assert.equal(h.tier, 'Drifter'); assert.equal(h.priceMultiplier(), 1);
+  const npc = { id: 'n1', faction: 'civilian', def: {}, position: new Vector3(), lastHit: { wasHostile: false } };
+  g.events.emit(EVENTS.SOCIAL_GREET, { npc }); g.events.emit(EVENTS.SOCIAL_GREET, { npc }); near(h.value, 0.5, 1e-9, 'once a day');
+  g.events.emit(EVENTS.NPC_DIED, { npc, killer: pl.entity }); near(h.value, -9.5, 1e-9, 'innocent');
+  const cop = { id: 'c', faction: 'law', def: {}, lastHit: { wasHostile: true } }; g.events.emit(EVENTS.NPC_DIED, { npc: cop, killer: pl.entity }); near(h.value, -21.5, 1e-9);
+  assert.equal(h.tier, 'Outlaw'); assert.equal(h.priceMultiplier(), 1.07);
+  const bandit = { id: 'b', faction: 'cinder', def: { hostile: true }, lastHit: { wasSurrendered: true } }; g.events.emit(EVENTS.NPC_DIED, { npc: bandit, killer: pl.entity }); near(h.value, -27.5, 1e-9, 'execution only');
+  g.events.emit(EVENTS.SOCIAL_ROB, { npc }); g.events.emit(EVENTS.MONEY_CHANGED, { delta: -40, reason: 'bounty' }); near(h.value, -30.5, 1e-9);
+  g.events.emit(HONOR_ACT, { action: 'donatePer5', times: 3 }); near(h.value, -27.5, 1e-9);
+  h.change(500); assert.equal(h.value, 100); assert.equal(h.tier, 'Honorable'); assert.equal(h.priceMultiplier(), 0.85);
+  assert.ok(pulses.length >= 6, 'every change pulses'); const h2 = new Honor(g); h2.deserialize(h.serialize()); assert.equal(h2.value, 100);
+});
+await test('social phrases: 100+ lines, banks follow role, mood, tier, hour and wanted', () => {
+  assert.ok(countLines() >= 100, `${countLines()} lines`);
+  const r = () => 0.1;
+  assert.equal(pickLine('greet', { tier: 'honorable', hour: 10 }, r).bank, 'greet.friendly');
+  assert.equal(pickLine('greet', { tier: 'villainous', faction: 'civilian', hour: 10 }, r).bank, 'refuse');
+  assert.equal(pickLine('greet', { wanted: true, faction: 'civilian' }, r).bank, 'wanted');
+  assert.equal(pickLine('greet', { mood: 'drunk' }, r).bank, 'greet.drunk');
+  assert.equal(pickLine('greet', { faction: 'law', tier: 'respected' }, r).bank, 'greet.lawFriendly');
+  assert.equal(pickLine('greet', { hour: 23 }, r).bank, 'greet.night');
+  assert.equal(pickLine('antagonize', { anger: 3, gun: true }, r).bank, 'antagonize.gun');
+  assert.equal(pickLine('antagonize', { anger: 2, mood: 'drunk', me: 'Hank' }, r).bank, 'antagonize.drunk2');
+  assert.equal(pickLine('defuse', { ok: false }, r).bank, 'defuse.fail');
+  assert.ok(!/\{/.test(pickLine('greet', { tier: 'honorable', hour: 8 }, () => 0).text), 'tokens filled');
+});
+await test('voice: syllables follow the text, pauses at punctuation, stable voices per seed', () => {
+  const s = syllables('Well, hello there. How are you?');
+  assert.ok(s.length >= 7 && s.length <= 9, `${s.length}`); assert.ok(s.some((x) => x.pause > 0.25)); assert.ok(s.some((x) => x.pause > 0.1 && x.pause < 0.25));
+  assert.deepEqual(voiceFor('abc'), voiceFor('abc')); assert.equal(voiceFor('x', { eli: true }).band, 'low'); assert.notEqual(voiceFor('x', { female: true }).band, 'low');
+});
+await test('dialogue trees: every shipped tree is valid, reachable and ends', () => {
+  for (const t of DIALOGUES) {
+    assert.deepEqual(validateTree(t), [], t.id);
+    const seen = new Set(), stack = [t.start];
+    while (stack.length) { const id = stack.pop(); if (!id || seen.has(id)) continue; seen.add(id); const n = t.nodes[id]; for (const c of n.choices || []) if (typeof c.next === 'string') stack.push(c.next); if (typeof n.next === 'string') stack.push(n.next); }
+    const fnBranches = Object.values(t.nodes).some((n) => (n.choices || []).some((c) => typeof c.next === 'function'));
+    if (!fnBranches) assert.equal(seen.size, Object.keys(t.nodes).length, `${t.id}: unreachable nodes`);
+    assert.ok(Object.values(t.nodes).some((n) => !n.next && !(n.choices || []).length), `${t.id}: no ending`);
+  }
+  assert.ok(validateTree({ id: 'x', start: 'a', nodes: { a: { text: 'hi', next: 'nope' } } }).length);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

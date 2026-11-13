@@ -906,3 +906,136 @@ One entry per part, newest last. Paste this file into every build chat with GAME
 - Part 9: towns `registerGraph` their streets and doors, replace the Copperbell placeholder spots and offices, and let you pay bounties at the sheriff's office.
 - Part 10: wildlife can reuse Perception and Navigator.
 - Part 15: missions spawn persistent named NPCs with `npcs.spawn({ id, persistent: true, … })`; encounters use `sendHunters`.
+
+## Part 8: interaction, dialogue and honor (13 Nov 2026)
+
+**Built:**
+- **8A social/Honor.js** (the 'honor' system):
+  - value, tier, `tierId`, `tierIndex`, `priceMultiplier()`, `change(delta, reason)` (clamped −100..100)
+  - every change emits `honor:changed`, pulses on screen at once (greetings add up quietly to 0.25 first) and announces a new tier
+  - It applies the Bible's table by listening to events:
+    - `social:greet` (once per person per day), `social:rob`, `social:antagonize {fight}`
+    - `npc:died` with Eli as killer (an innocent −10, a lawman −12, a surrendered man −6)
+    - a surrendered enemy left alive (+4)
+    - `money:changed` for a paid bounty (+2)
+    - a new `honor:act {action}` event for the other rows (donating, returning property, helping a stranger, looting, horse theft, a hogtied person left in danger)
+  - The law no longer calls honor itself.
+  - Lawmen give Respected-or-better players 6 s of warning ("I'd hate to shoot a decent man") before level 2 turns to shooting.
+  - A reputation line in the debug overlay (`debug.addLine`).
+- **8A social/Voice.js**:
+  - procedural murmurs: blips per syllable (vowel groups) with pauses at commas and full stops
+  - questions rise, statements fall
+  - each person's band, pitch and rate come from their seed (Eli low and slow, women mid or high, drunks slurred)
+  - plays `voice_blip_low|mid|high`, with a built-in two-formant synth registered when no real sound exists
+- **8B social/Social.js** (the 'social' system):
+  - Face someone within 6 m and hold Q (D-pad up), or tap their name tag on touch, for a parchment radial with Greet, Antagonize, Defuse (only when they're angry) and Rob (only with a gun drawn). Steer with the mouse or stick and release, or click or tap.
+  - **Greet**: Eli's line, then theirs, from role, mood (drunk, sour, cheery), honor tier, hour and wanted state.
+    - Friendly people wave.
+    - Townsfolk often refuse Outlaws and Villains and turn away.
+    - Civilians flee a wanted man.
+    - People with a dialogue tree start it instead.
+  - **Antagonize**:
+    - anger 1: words
+    - anger 2: they shove Eli back (no damage)
+    - anger 3: a fistfight (they keep their gun holstered), or a drawn gun from hard men (outlaws, thugs, aggressive types, and drunks 35 % of the time)
+    - Meek folk back off or cower. Lawmen threaten a cell.
+    - Starting the fight costs 1 honor, and fighting back isn't assault.
+  - **Drunks**:
+    - their own slurred lines, with their name filled in ("Nobody talks to Earl like that!")
+    - wild haymakers that miss 40 % of the time and spin them round
+  - **Defuse**: success falls with anger and rises with honor tier. Harder mid-fight or with a gun pointed. Failing starts the fight.
+  - **Rob**:
+    - hands up, then $3–18 handed over (×3 from gentlemen, pocket change from the poor, nothing twice a day), −5 honor
+    - the victim is a witness for the law
+    - armed hard men and lawmen refuse and draw
+  - **Fistfights**:
+    - end when Eli drops below 22 hp (they walk off satisfied) or they drop below 28 (they cower and beg)
+    - pointing a gun at a brawler makes him draw his own, or give up if he has none or no stomach for it
+  - Anger cools after 35 s.
+- **8B social/Phrases.js**: 166 original lines in banks:
+  - Eli's greetings, insults, apologies and demands
+  - greetings: friendly, neutral, cold, night, lawmen, respectful lawmen, drunk, outlaw, refusals, wanted
+  - antagonize at three levels: meek, gun, law, drunk
+  - defuse: ok, fail, drunk
+  - rob: plead, poor, refuse, after
+  - lawmen's warnings
+  - `pickLine(kind, ctx)`
+- **8C social/Dialogue.js** (the 'dialogue' system):
+  - Trees as data in the Bible's format, plus `text` and `next` as functions for dynamic lines and branches, `onEnter`, and `timeout` / `timeoutChoice` for timed choices.
+  - Over-the-shoulder framing that cuts between speakers; letterbox; parchment caption with the speaker's name.
+  - Typewriter text with the speaker's murmured voice and talking animation.
+  - Choice cards: click, tap, 1–4, or arrows and Enter.
+  - Music ducks under lines.
+  - It can't softlock:
+    - Esc leaves
+    - missing nodes or nodes with no way on end the conversation
+    - it ends if the other person dies, flees, fights or is more than 12 m away, or if Eli is hurt
+    - 90 s cap per node
+  - `register` / `get` / `validateTree`.
+- **8C social/dialogues/**: Mae's introduction (choices about the forged deed and staying; she gives beans and coffee) and three strangers:
+  - a lost traveler: help, charge a dollar, or mislead
+  - the preacher's roof fund: a timed choice, with donations through the wallet
+  - a card sharp's coin toss: the branch is a function
+- **AI hooks**:
+  - Brain state `social` (listening or squaring up; anger cools when Eli walks off)
+  - NPC `brawling` (fists only), `hasGun`, `shovePlayer()`, `lastHit`, `voice`
+  - call-outs now murmur too
+- **tests/test-social.html**:
+  - a street with Mae, Earl the drunk, the preacher, a lost traveler, the card sharp, a sour gentleman, a meek farmer, a Blackstone thug, a cheery worker and Sheriff Pruitt
+  - honor slider, draw revolver, make wanted or clear the law, time of day
+  - a dialogue playground: play any tree with the nearest person or alone, or paste a JSON tree to validate, load and play it
+  - a live readout of honor history, the person you're facing and their anger, social results and the law
+
+**Files:**
+- new: src/social/{Honor,Social,Dialogue,Voice,Phrases}.js, src/social/dialogues/{index,mae,strangers}.js, tests/test-social.html
+- changed:
+  - ai/Brain.js: `social` state, brawling
+  - ai/NPC.js: `brawling`, `hasGun`, `shovePlayer`, drunk punches, `lastHit`, `warn` call-outs
+  - ai/NPCSystem.js: call-outs speak
+  - ai/LawSystem.js: honor moved out, warning for respectable players
+  - core/DebugPanel.js: `addLine`
+  - tests/node: 4 tests
+
+**Public API (additions, "Added in Part 8"):**
+- honor: `tierId`, `tierIndex`, `history`. `HONOR_ACT` ('honor:act' {action, times}).
+- social:
+  - `act(kind, npc)`, `greet`, `antagonize`, `defuse`, `rob`, `startFight(npc, gun)`
+  - `say(npc, text)`, `eliSay(text)`, `speaker(npc)`, `voice`
+  - `target`, `available(npc)`, `brawls`, `log`
+- dialogue: `register(tree)`, `get(id)`, `trees`, `choose(i)`, `advance()`, `end(result)`, `node`, `nodeId`. Tree extras: function `text`/`next`, `onEnter`, `timeout`, `timeoutChoice`, `result`, `speakerName`.
+- NPC: `anger`, `brawling`, `hasGun`, `shovePlayer()`, `lastHit`. NPC def: `mood` ('drunk'|'sour'|'cheery'), `dialogue` (tree or id).
+- law: TUNING `respectedGrace`. DebugPanel: `addLine(fn)`.
+- Audio hooks: `voice_blip_low|mid|high` (a fallback synth is registered), `shove`, `punch_whiff`.
+
+**Decisions:**
+- Honor listens instead of being called, so later parts only emit events (or `honor:act`).
+- An antagonized fight is not a crime when Eli fights back, because they swung first. Starting it costs 1 honor, as in the Bible.
+- The dialogue view is a UI screen, so movement, combat and interaction pause automatically and Esc always leaves.
+
+**Tests:**
+- `npm test`: 42 pass. New:
+  - honor tiers, prices, clamping and every event rule
+  - phrase banks (166 lines; banks follow role, mood, tier, hour and wanted)
+  - voice syllables and stable voices
+  - every shipped dialogue tree is valid, fully reachable and has an ending
+- Headless Chromium (test-social.html):
+  - greeting a farmer: lines both ways, +0.5 honor, once a day
+  - Mae's tree played to the end (9 nodes, +3 honor, gifts), with the screen and camera restored afterwards
+  - Earl the drunk: words, then a shove, then a fistfight; then defused ("We're friends now. Best friends.")
+  - robbing the gentleman: hands up, $13.41, −5 honor, reported by the sheriff, who saw it
+  - the thug drew at anger 3
+  - the sheriff threatened a cell
+  - a Villainous greeting was refused; a wanted greeting sent the farmer running
+  - Esc and getting hurt both end a conversation cleanly
+- Full game: honor, dialogue and social load. Greeting a Copperbell gentleman works.
+
+**Known issues:**
+- No real voices or sound effects yet: the murmur is the fallback synth until Part 11.
+- Over-the-shoulder shots ignore walls behind the listener; in tight interiors (Part 9) the camera may need a collision check.
+- Mae's introduction is reachable on the test page only; mission 1 (Part 15) places her at the ranch.
+
+**Hooks:**
+- Part 9: shops use `honor.priceMultiplier()`; townsfolk get `dialogue` trees and `mood` from the saloon (drunks at night).
+- Part 13: companions' recruitment conversations are dialogue trees.
+- Part 14: the satchel and journal can show honor `history`.
+- Part 15: missions start trees with `dialogue.start(id, { speaker, onEnd })` and branch on the `result`; encounters emit `honor:act` (`helpStranger`, `returnProperty`).
