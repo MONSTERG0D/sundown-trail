@@ -13,6 +13,7 @@ import { isBlocked } from './Navigation.js';
  * lawman). Fighting outlaws, or anyone who attacked first, is self-defence. Lawmen who see a crime act at once; other
  * witnesses run off to report it within 25 s and can be stopped (killed, hogtied, or held at gunpoint for 1.5 s).
  * Unwitnessed crimes cost nothing. A reported crime adds bounty in its region and sets the wanted level:
+ * Honor (Part 8) listens to npc:died and money:changed itself; Respected-or-better players get a warning first.
  *   1 — lawmen come to investigate and offer arrest (holster and stand still: pay the bounty or lose a day in jail)
  *   2 — lawmen shoot on sight      3 — a mounted posse rides out
  * Escape by leaving the search circle (200 m around the last sighting, shrinking while unseen) and staying unseen 30 s.
@@ -25,7 +26,7 @@ export const TUNING = {
   arrestTime: 2.5, arrestRange: 6.5, resistRange: 30, jailFine: 0.5,
   hunterBounty: 50, hunterEvery: 240, hunterChance: 0.5, hunterCount: [2, 3], hunterTownSafe: 140,
   crimeLevel: { assault: 1, horseTheft: 1, robbery: 1, murder: 2, lawmanMurder: 3 },
-  honor: { murder: -10, lawmanMurder: -12, execute: -6, pay: 2 },
+  respectedGrace: 6, // Part 8: Respected-or-better Eli gets a warning before lawmen open fire
   showCircle: true,
 };
 
@@ -105,7 +106,6 @@ export default class LawSystem extends System {
     if (!g.sys('wallet').spend(amt, 'bounty')) { g.ui.notify(`You need $${amt.toFixed(2)} to pay the bounty.`); return false; }
     this.bounties[region] = 0;
     g.events.emit(EVENTS.BOUNTY_CHANGED, { region, amount: 0 });
-    g.sys('honor').change?.(TUNING.honor.pay, 'bounty paid');
     if (this.level && this.region === region) this._clearWanted(false, 'paid');
     return true;
   }
@@ -115,12 +115,10 @@ export default class LawSystem extends System {
   violence(npc, source, killed, info = {}) {
     const g = this.game, pl = g.player.entity;
     if (source !== pl) return;
-    if (killed && info.wasSurrendered) g.sys('honor').change?.(TUNING.honor.execute, 'executed a surrendering enemy');
     const law = npc.faction === 'law';
     if (!law && (npc.faction === 'cinder' || npc.def.hostile || npc.def.bountyHunter)) return; // outlaws are fair game
     if (!law && info.wasHostile && !info.wasSurrendered) return; // self-defence
     if (law && info.wasHostile && this.level >= 2 && !killed) return; // already shooting it out with the law
-    if (killed) g.sys('honor').change?.(law ? TUNING.honor.lawmanMurder : TUNING.honor.murder, law ? 'killed a lawman' : 'killed an innocent');
     // one assault per victim per fight is enough
     if (!killed) { if (npc._assaulted && g.now - npc._assaulted < 20) return; npc._assaulted = g.now; }
     const type = killed ? (law ? 'lawmanMurder' : 'murder') : 'assault';
@@ -162,6 +160,7 @@ export default class LawSystem extends System {
     const g = this.game, prev = this.level;
     this.level = lvl;
     g.events.emit(EVENTS.WANTED_CHANGED, { level: lvl, region: this.region });
+    if (lvl >= 2 && prev < 2 && (g.sys('honor').value ?? 0) >= 20) this._graceUntil = g.now + TUNING.respectedGrace; // Added in Part 8
     if (lvl > prev) {
       g.ui.notify(lvl === 1 ? 'Wanted: the law is coming to have a word.' : lvl === 2 ? 'Wanted dead or alive: lawmen will shoot on sight.' : 'A posse is riding out after you.', { duration: 4 });
       this._respondT = 0;
@@ -174,7 +173,10 @@ export default class LawSystem extends System {
     if (!npcs) return;
     for (const n of npcs.list) {
       if (n.dead || n.faction !== 'law') continue;
-      if (this.level === 1) { if (n.brain.state !== 'arrest' && n.position.distanceTo(pl.position) < 220) n.brain.onEvent('order', { kind: 'arrest', target: pl }); }
+      const grace = this.level >= 2 && g.now < (this._graceUntil || 0) && !n.grudges.has(pl);
+      if (this.level === 1 || grace) {
+        if (n.brain.state !== 'arrest' && n.position.distanceTo(pl.position) < 220) { n.brain.onEvent('order', { kind: 'arrest', target: pl }); if (grace) n.say('warn'); }
+      }
       else if (this.level >= 2 && n.brain.state !== 'fight') {
         if (n.perception.sees || n.position.distanceTo(pl.position) < 45) n.brain.fight(pl);
         else n.brain.set('search', { pos: this.search.center.clone() });

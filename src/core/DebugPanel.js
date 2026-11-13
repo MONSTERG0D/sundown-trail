@@ -15,6 +15,8 @@ export class DebugPanel {
   }
   /** Expose a TUNING object as sliders/toggles. meta: { key: { min, max, step } } */
   addTuning(name, obj, meta = {}) { this.tunings.set(name, { obj, meta }); if (this.visible) this._render(); }
+  /** Added in Part 8: an extra overlay line from fn() → string (e.g. honor and reputation). */
+  addLine(fn) { (this.lines || (this.lines = [])).push(fn); }
   toggle() { this.visible = !this.visible; this.panel.hidden = !this.visible; if (this.visible) this._render(); }
   update(rawDt) {
     this._t += rawDt;
@@ -25,6 +27,7 @@ export class DebugPanel {
       `${(g.fps || 0).toFixed(0)} fps (cap ${g.fpsCap}), cpu ${(g.frameMs || 0).toFixed(1)} ms, scale ${g.renderScale.toFixed(2)}, ${g.quality.name}`,
       `draw calls ${info.render.calls}, triangles ${(info.render.triangles / 1000).toFixed(0)}k, geometries ${info.memory.geometries}, textures ${info.memory.textures}`,
       `${p ? `x ${p.x.toFixed(1)}  y ${p.y.toFixed(1)}  z ${p.z.toFixed(1)}` : 'no player'}, ${g.state}, ${g.input.device}`,
+      ...(this.lines || []).map((fn) => { try { return fn(); } catch { return ''; } }),
     ].join('\n');
   }
   _render() {
