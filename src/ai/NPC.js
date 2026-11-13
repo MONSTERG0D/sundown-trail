@@ -42,6 +42,7 @@ export const LINES = {
   threat: ['You pointing that at me?', 'Big mistake, friend.', 'Draw, then!'],
   arrest: ['Hands where I can see them!', "You're under arrest. Holster that iron.", 'Easy now. Come along quiet.'],
   clear: ['That does it.', "He's done.", 'All clear.'],
+  warn: ["Stop right there! I'd hate to shoot a decent man.", "Don't make me do this, mister.", 'Last warning. Hands where I can see them.'],
   greet: ['Afternoon.', 'Howdy.', 'Evening, stranger.'],
 };
 
@@ -101,7 +102,10 @@ export class NPC {
   }
 
   // ---------------------------------------------------------------- queries
-  get armed() { return !!this.arsenal?.current; }
+  /** Has a gun and is willing to use it (a brawler keeps his holstered: Part 8). */
+  get armed() { return !!this.arsenal?.current && !this.brawling; }
+  /** Added in Part 8: owns a gun at all. */
+  get hasGun() { return !!this.arsenal?.current; }
   get canFire() { return !!this.arsenal && this.arsenal.canFire() && this.fireCool <= 0 && this._stagger <= 0; }
   get needsReload() { return !!this.arsenal && this.arsenal.rounds <= 0; }
   /** Is `e` someone this NPC should fight? */
@@ -177,7 +181,13 @@ export class NPC {
   /** A brawler's punch at an entity in reach. */
   punch(target) {
     if (this.meleeCool > 0 || !target) return;
-    this.meleeCool = rand(...TUNING.punch.cool);
+    this.meleeCool = rand(...TUNING.punch.cool) * (this.def.mood === 'drunk' ? 1.3 : 1);
+    if (this.def.mood === 'drunk' && Math.random() < 0.4) { // a wild haymaker that misses and spins him round
+      this.human?.setState('punch', { restart: true, speed: 0.8 });
+      this._stagger = 0.9; this.yaw += (Math.random() < 0.5 ? 1 : -1) * 0.9;
+      this.game.audio.play('punch_whiff', { position: this.position, volume: 0.6 });
+      return;
+    }
     this.human?.setState('punch', { hand: Math.random() < 0.5 ? 'L' : undefined, restart: true, speed: 1.1 });
     const g = this.game;
     setTimeout(() => {
@@ -187,6 +197,17 @@ export class NPC {
       g.sys('vfx').spawn('impact_punch', { position: _t.copy(target.position).setY(target.position.y + 1.45), direction: _d.clone().negate() });
       g.audio.play('punch_hit', { position: target.position });
     }, 260);
+  }
+  /** Added in Part 8: shoves Eli back a step (an argument getting physical). No damage, just a push and a stagger. */
+  shovePlayer() {
+    const g = this.game, pl = g.player;
+    this.human?.setState('punch', { hand: 'L', restart: true, speed: 1.25 });
+    setTimeout(() => {
+      if (this.dead || pl.state === 'dead' || pl.position.distanceTo(this.position) > 2.4) return;
+      _d.subVectors(pl.position, this.position).setY(0).normalize();
+      pl.velocity.addScaledVector(_d, 4.5); pl.human?.setState('hit', { direction: _d.clone(), zone: 'torso', strength: 1.2 });
+      g.cameraRig.shake(0.25, 0.15); g.audio.play('shove', { position: pl.position });
+    }, 220);
   }
   /** A call-out line ('spotted', 'flank', …) shown as a subtitle when close enough to hear. */
   say(kind) { this.system.say(this, kind); }
@@ -198,6 +219,7 @@ export class NPC {
     if (this.dead || !(amount > 0)) return { killed: false };
     const e = this.entity, wasHostile = this.isHostileToPlayer(), wasSurrendered = this.surrendered;
     e.health = Math.max(0, e.health - amount);
+    this.lastHit = { source, wasHostile, wasSurrendered }; // Added in Part 8 (honor reads it on npc:died)
     if (source) this.system._violence(this, source, e.health <= 0, { wasHostile, wasSurrendered });
     if (e.health <= 0) { this.die(direction, source); return { killed: true }; }
     this.human?.setState('hit', { direction, zone, strength: Math.min(1.5, amount / 30) });

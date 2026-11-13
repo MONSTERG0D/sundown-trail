@@ -177,7 +177,9 @@ export default class NPCSystem extends System {
     this._lastSay.set(key, g.now);
     this._sayT = NPC_TUNING.sayCooldown;
     const who = n.name || (n.faction === 'law' ? 'Lawman' : n.faction === 'cinder' ? 'Outlaw' : n.faction === 'blackstone' ? 'Blackstone man' : 'Stranger');
-    g.ui.subtitle(who, lines[Math.floor(Math.random() * lines.length)], 2.2);
+    const line = lines[Math.floor(Math.random() * lines.length)];
+    g.ui.subtitle(who, line, 2.2);
+    g.get('social')?.voice?.speak(n, line); // Added in Part 8
   }
 
   _onDeath(n, killer) {

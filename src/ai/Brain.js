@@ -185,6 +185,18 @@ const STATES = {
     enter(b) { const n = b.npc; n.setAlert(1); n.holster(); n.setCrouch(false); n.aim(null); n.moveTo(n.home, 'walk'); },
     update(b) { if (b.npc.arrived || b.t > 40) { b.npc.setAlert(0); b.set(b.npc.def.schedule ? 'schedule' : b.npc.def.patrol ? 'patrol' : 'idle'); } },
   },
+  // ---------- talking with Eli (Part 8): listening, chatting or squaring up to him
+  social: {
+    enter(b) { const n = b.npc; n.stop(); n.clearPose(); n.facePoint(n.game.player.position); if (b.d.angry) n.setAlert(Math.max(1, n.alert)); b.d.timer = b.d.timer ?? 5; },
+    update(b) {
+      const n = b.npc, pl = n.game.player, d = pl.position.distanceTo(n.position);
+      n.facePoint(pl.position); n.human?.lookAt(_c.copy(pl.position).setY(pl.position.y + 1.6));
+      if (b.t > b.d.timer || (d > (b.d.angry ? 18 : 10) && b.t > 1)) {
+        if (b.d.angry) { n.say?.('lost'); b.set('returning'); } else b.set(b.prev && CALM.has(b.prev) && b.prev !== 'returning' ? b.prev : 'idle');
+      }
+    },
+    exit(b) { const h = b.npc.human; if (h) { if (h.upperState === 'talk') h.stopUpper(0.3); h.talking = false; h.lookAt(null); } },
+  },
   // ---------- alert
   alert: {
     enter(b) { const n = b.npc; n.stop(); n.setAlert(Math.max(n.alert, b.d.soft ? 1 : 2)); n.facePoint(b.d.at); if (!b.d.soft) n.say('huh'); },
@@ -260,9 +272,9 @@ const STATES = {
     exit(b) { b.npc.aim(null); },
   },
   fight: {
-    enter(b) { const n = b.npc; if (n.horse) n.dismount(); n.setAlert(3); n.clearPose(); n.draw(); b.d.mode = 'seek'; b.d.timer = 0; b.d.shots = 0; n.system.joinFight(n, b.d.target); },
+    enter(b) { const n = b.npc; if (n.horse) n.dismount(); n.setAlert(3); n.clearPose(); if (!n.brawling) n.draw(); else n.holster(); b.d.mode = 'seek'; b.d.timer = 0; b.d.shots = 0; n.system.joinFight(n, b.d.target); },
     update(b, dt) { fightTick(b, dt); },
-    exit(b) { const n = b.npc; claim(n, null); n.aim(null); n.setCrouch(false); n.system.leaveFight(n); },
+    exit(b) { const n = b.npc; claim(n, null); n.aim(null); n.setCrouch(false); n.system.leaveFight(n); n.brawling = false; },
   },
   // ---------- out of action
   restrained: {
@@ -293,7 +305,7 @@ function fightTick(b, dt) {
   // no gun: brawl or run
   if (!n.armed) {
     if (dist < 1.6) { n.stop(); n.facePoint(T.position); if (n.meleeCool <= 0) n.punch(T); }
-    else if (n.aggression > 0.4) n.moveTo(T.position, 'run');
+    else if (n.aggression > 0.4 || n.brawling) n.moveTo(T.position, dist > 4 ? 'run' : 'walk', { direct: true });
     else b.set('flee', { from: T.position.clone() });
     return;
   }
