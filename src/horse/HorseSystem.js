@@ -382,8 +382,19 @@ export default class HorseSystem extends System {
     void reason;
   }
 
+  /** Added in Part 9: makes `h` Eli's horse (bought at a livery); the old one stays where it is. */
+  setPlayerHorse(h) {
+    if (!h || h === this.playerHorse) return;
+    if (this.playerHorse?.rider === this.game.player) this.dismountPlayer({ thrown: false });
+    this.stabled = this.stabled || [];
+    if (this.playerHorse) this.stabled.push(this.playerHorse);
+    this.stabled = this.stabled.filter((x) => x !== h);
+    this.playerHorse = h;
+    this._interactions(h);
+  }
   _interactions(h) {
     const g = this.game, pl = () => g.player;
+    if (this._mountItem) { g.interact.unregister(this._mountItem); g.interact.unregister(this._headItem); } // Part 9: a new horse replaces the old prompts
     const free = () => pl().state === 'onFoot' && h.alive && !h.rider && !this.seq && !pl().carrying; // Part 6: not with a body in arms
     this._mountItem = g.interact.register({
       object: h.object3d, radius: TUNING.mountRadius, label: `Mount ${h.name}`, key: 'interact', condition: free,
@@ -400,8 +411,11 @@ export default class HorseSystem extends System {
       onInteract: () => { h.pat(); g.ui.notify(`You pat ${h.name}.`); },
     });
     // keep the head position current (cheap: once per frame from the head bone)
-    const orig = this.lateUpdate.bind(this);
-    this.lateUpdate = (dt, raw) => { orig(dt, raw); h.rig.attach.muzzle.getWorldPosition(this._headPos); };
+    if (!this._headWrapped) {
+      this._headWrapped = true;
+      const orig = this.lateUpdate.bind(this);
+      this.lateUpdate = (dt, raw) => { orig(dt, raw); this.playerHorse?.rig.attach.muzzle.getWorldPosition(this._headPos); };
+    }
   }
 
   serialize() {
