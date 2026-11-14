@@ -1039,3 +1039,126 @@ One entry per part, newest last. Paste this file into every build chat with GAME
 - Part 13: companions' recruitment conversations are dialogue trees.
 - Part 14: the satchel and journal can show honor `history`.
 - Part 15: missions start trees with `dialogue.start(id, { speaker, onEnd })` and branch on the `result`; encounters emit `honor:act` (`helpStranger`, `returnProperty`).
+
+## Part 9: Copperbell, outposts and shops (13 Nov 2026)
+
+**Built:**
+- **9A town/Buildings.js**: a procedural western building kit on top of the Part 3 PropBuilder, so each town merges into one mesh per material.
+  - **Materials**:
+    - clapboard siding in five weathered paints, brick, shingles, rusted tin, dark trim, striped awning canvas
+    - shelves of goods, red cloth, card-table felt
+    - glass (glows warm after dusk), lantern glass, water
+    - the sign and poster atlases
+  - **Building parts**:
+    - floor platform, plank walls (hollow for interiors), corner posts and trim bands
+    - framed windows with muntins on every storey and side
+    - doors with frames
+    - roofs: gable (front-to-back behind a false front, or across), flat with a cornice, or shed
+    - false fronts with stepped pediments and painted signs
+    - porches with posts and awnings, or balconies with railings on two-storey buildings
+    - hitching rails, troughs, chimneys against the back wall, hanging lanterns
+  - **Special buildings**:
+    - a barn livery (gambrel tin roof, stalls, hay, loft door)
+    - an open blacksmith shed (forge, flue, anvil, quench barrel)
+    - Crane's stone courthouse (portico columns, steps, pediment, cupola and flag)
+    - a white church (steeple, bell, round windows)
+  - Street lamp posts and boardwalks.
+- **9A town/Signs.js**: hand-lettered sign atlas (20 signs in Rye on weathered boards) and a wanted-poster atlas with seeded ink-sketch portraits (hat or hair, brows, eyes, nose, moustache, stubble, scars), names, crimes and rewards.
+- **9A town/TownSystem.js** (the 'towns' system):
+  - **Copperbell**:
+    - The main street runs east from the crossroads between the forking Fort Granger and estate roads. It is 24 m wide.
+    - 19 buildings: saloon, hotel with baths, bank, doctor, general store, gunsmith, sheriff's office with jail and bounty board, post office and telegraph, butcher, livery with a corral, blacksmith, church, six houses, and the courthouse closing the west end.
+    - Boardwalks fill the gaps between porches; lamp posts line both sides; barrels, crates, hay and a wagon add clutter.
+  - **Saltmesa Trading Post** (adobe around a plaza): store, cantina, butcher stall, corral, house.
+  - **Greywind Lumber Camp**: Blackstone Lumber Co. office, two bunkhouses, the cook's shack, and a sawmill with a blade, carriage and log decks.
+  - **Placement**:
+    - every lot is checked against roads, the river, the pad, props and the buildings already placed
+    - blocked lots shift along the street, try alternatives, or search nearby
+    - skipped lots are logged
+  - **Doors**:
+    - instanced leaves in one draw call
+    - E opens or closes them, with colliders while they're shut
+    - NPCs open them by walking up, and they close again after 4 s
+    - the saloon's batwings swing either way for anyone passing
+  - **Dusk**: every lantern gets a halo; windows and lanterns brighten with the fading light; the nearest few lamps become real point lights (2 on Medium, 4 on High, kept in the scene so shaders never recompile).
+  - **Effects**: chimney smoke, forge sparks with a glow, dust motes in the saloon.
+  - **Interiors**: drawn only within 150 m.
+  - **Zones**:
+    - `zoneAt` returns town, building, interior and shop
+    - entering or leaving emits `zone:entered`/`zone:exited`, switches indoor reverb, and sets the music mood (town, saloon, explore)
+    - the town's name shows on arrival
+  - **Bounty boards**: on the sheriff's office and the post office (Eli's poster appears once he has a bounty).
+  - **Shopkeepers**: persistent, at their counters during opening hours and home after.
+  - **Waypoint graphs**: street, door outside/inside, counters, seats and homes. The law's offices now point at the real sheriff's door.
+- **9B town/Interiors.js** (Bible scope):
+  - **Saloon**: bar with bottles, card table and four tables with chairs, piano (music spot), staircase, hanging lamps, dust.
+  - **General store**: counter, wall and side shelving, barrels, sacks, stove.
+  - **Gunsmith**: counter, gun rack, workbench and vise.
+  - **Sheriff's office**: two cells, cots, desk, rifle rack, an inside bounty board.
+  - **Hotel**: desk and key board, a partitioned bath with a tub and a bedroom with a bed, stairs.
+  - Counters, keeper spots, seats, lamps and extras come back as anchors.
+- **9B town/Shops.js** (the 'shops' system):
+  - **Catalog**: a parchment screen with Buy, Sell, Drinks, Horses and Services tabs, categories, drawn item icons and previews (gun stats, food and tonic effects, pack sizes), stock, your money, and honor-adjusted prices.
+  - **Stock and hours**: stock restocks each morning; opening hours are per shop and can run past midnight.
+  - **Shops**: Kettle & Sons general store, Bramwell gunsmith (guns $90–260 and ammo), Ferro butcher (buys pelts and meat), the livery (five horses $60–450 and stabling), the hotel (bath $0.75, room $1), the Brass Rail saloon (drinks, rumors), the sheriff's desk and the post office (pay bounties), the doctor (tonics, treatment $2), Saltmesa's store, butcher, corral and cantina, and Greywind's camp cook.
+  - **Sleeping**: to 07:00 or 19:00 (next day if needed), heals, emits `camp:slept`, autosaves.
+  - **Drinks**: a swaying camera and drift that wear off (coffee sobers).
+  - **Rumors**: 10 rumors that point to places and side content.
+  - **Horses**: buying one makes it Eli's horse; the old one stays where it was (`HorseSystem.setPlayerHorse`).
+  - **Counters always answer**: a closed shop says when it opens, a missing or dead keeper means nobody's minding the counter, and wanted level 2+ gets refused.
+  - **Bounty board**: a screen with every poster drawn large.
+- **9C schedules**: the Spawner uses the real town (saloon seats for lunch and evening, house doors, counters, the sheriff's desk, street patrols). Shopkeepers keep hours, the saloon fills at night, and Pruitt sits at his desk mornings and nights and walks the street otherwise.
+- **tests/test-town.html**: Copperbell standalone on flat ground with a dirt street:
+  - teleport buttons for every key building and both outposts
+  - +$200, pelts and valuables, a test bounty, mount
+  - a time scrubber and a running clock
+  - townsfolk on or off, NPC debug
+  - a readout: buildings, meshes, triangles, doors, lamps, zone, reverb, music mood, money, honor, drunkenness, shop log
+
+**Files:**
+- new: src/town/{TownSystem,Buildings,Interiors,Shops,Signs}.js, tests/test-town.html
+- changed:
+  - ai/Spawner.js: real town spots and schedules
+  - horse/HorseSystem.js: `setPlayerHorse`; prompts follow the current horse
+  - world/Props.js: Copperbell's clutter moved to the town
+  - tests/node: shop test
+
+**Public API (additions, "Added in Part 9"):**
+- towns: `building(townId, id)`, `spots(townId)`, `towns`, `doors`, `toggleDoor(door, open)`, `zone`, `lit`, `stats`.
+- shops:
+  - `shopDef(id)`, `price(itemId)`, `sellPrice(itemId)`, `isOpen(id, hour)`, `closedReason(id)`, `labelFor(id)`, `stockOf(shop, item)`
+  - `service(kind, shopId)`, `sleep(until)`, `payBounty(region)`, `buyHorse(i)`, `openBoard(townId)`, `drunk`
+  - `SHOPS`, `RUMORS`, `DRINKS`
+- HorseSystem: `setPlayerHorse(h)`, `stabled`. Signs: `WANTED`, `sketchPortrait()`, `createSignAtlas()`, `createPosterAtlas()`.
+- VFX: `chimney_smoke`, `forge_sparks`. Audio hooks: `door_open`, `door_close`, `purchase`.
+
+**Decisions:**
+- Interiors are real rooms behind real doorways (no loading screens).
+- One merged mesh per material per town, plus instanced doors, keeps all of Copperbell at about 50 meshes. A dusk street view measured 82 draw calls in total, against a Medium budget of 150.
+- The street sits between the two roads that fork east of the crossroads, since a single-road axis put half the south side on the estate road.
+
+**Tests:**
+- `npm test`: 43 pass. New: shop hours (including past midnight), honor-scaled prices, buying a repeater and ammo boxes, no duplicate guns, butcher sales at Bible prices, stock and the morning restock, every shop item exists.
+- Headless Chromium (test-town.html):
+  - bought a repeater ($180)
+  - sold two ★★ deer pelts and venison ($15.75)
+  - bath ($0.75, +30 min); room (21:00 → 07:00 the next day)
+  - two whiskeys (sway) and a rumor; the gunsmith is closed at 23:00
+  - paid a $25 bounty at the sheriff's desk
+  - doors open, swing and drop their collider
+  - inside the saloon: zone saloon, interior reverb, saloon mood
+  - keepers at every counter; by 19:00 five people were in the saloon, four of them sitting
+- Full game: all 29 buildings placed with nothing skipped and none on a road.
+
+**Known issues:**
+- No sound yet (doors, purchases, the piano spot are hooks for Parts 11 and 12).
+- Chairs and the sit pose don't line up exactly; NPCs sometimes sit a little off the seat.
+- Upper floors and the balcony rooms aren't enterable (Bible scope: ground floors only).
+- Bought clothing goes into the satchel; wearing it comes with Part 14's wardrobe.
+
+**Hooks:**
+- Part 11: `door_open`/`door_close`, `purchase`, interior reverb already switches.
+- Part 12: `audio.setMusicMood('town'|'saloon'|'explore')` on zone changes; `towns.spots('copperbell').piano` for the diegetic piano.
+- Part 13: the ranch house can reuse buildBuilding and furnish.
+- Part 14: the satchel lists purchases; the map can show `towns.buildings()`.
+- Part 15: the bounty board's `WANTED` list becomes jobs, rumors become encounters, and Mae, Okafor and June can stand at counters (June already runs the telegraph).

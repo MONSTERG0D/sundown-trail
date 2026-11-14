@@ -50,6 +50,7 @@ import { pickLine, countLines } from '../../src/social/Phrases.js';
 import { syllables, voiceFor } from '../../src/social/Voice.js';
 import { validateTree } from '../../src/social/Dialogue.js';
 import { DIALOGUES } from '../../src/social/dialogues/index.js';
+import Shops, { SHOPS, RUMORS } from '../../src/town/Shops.js';
 
 let passed = 0, failed = 0;
 async function test(name, fn) {
@@ -628,6 +629,27 @@ await test('dialogue trees: every shipped tree is valid, reachable and ends', ()
     assert.ok(Object.values(t.nodes).some((n) => !n.next && !(n.choices || []).length), `${t.id}: no ending`);
   }
   assert.ok(validateTree({ id: 'x', start: 'a', nodes: { a: { text: 'hi', next: 'nope' } } }).length);
+});
+
+await test('shops: hours, honor prices, stock, buying guns and ammo, selling pelts, restock', () => {
+  const g = fakeGame(); g.ui.notify = () => {}; g.audio = { play() {} };
+  const sky = { timeOfDay: 10, day: 1 }; g.systems.set('sky', sky);
+  const inv = new Inventory(g), wal = new Wallet(g); g.systems.set('inventory', inv); g.systems.set('wallet', wal); wal.money = 400;
+  const owned = ['revolver']; g.systems.set('combat', { get owned() { return owned; }, give: (id) => owned.push(id) });
+  let mult = 1; g.systems.set('honor', { priceMultiplier: () => mult });
+  const S = new Shops(g); S._restock();
+  assert.ok(S.isOpen('cb_gunsmith')); sky.timeOfDay = 22; assert.ok(!S.isOpen('cb_gunsmith')); assert.ok(S.isOpen('cb_saloon'), 'open past midnight'); sky.timeOfDay = 1; assert.ok(S.isOpen('cb_saloon')); sky.timeOfDay = 3; assert.ok(!S.isOpen('cb_saloon')); sky.timeOfDay = 10;
+  S.current = 'cb_gunsmith';
+  assert.ok(S.buy('repeater')); near(wal.money, 220, 1e-9); assert.ok(owned.includes('repeater')); assert.ok(!S.buy('repeater'), 'owned already');
+  assert.ok(S.buy('ammo_repeater', 2)); assert.equal(inv.count('ammo_repeater'), 24); near(wal.money, 216, 1e-9);
+  mult = 0.85; near(S.price('ammo_revolver'), 1.275, 0.006); mult = 1.15; near(S.price('rifle'), 299, 1e-9); mult = 1;
+  assert.ok(!S.buy('canned_beans'), 'not sold here');
+  S.current = 'cb_butcher'; inv.add('pelt_bear_3', 1); inv.add('meat_small_raw', 4);
+  near(S.sell('pelt_bear_3', 1), 45, 1e-9); near(S.sell('meat_small_raw', 4), 2, 1e-9); assert.equal(S.sell('gold_ring', 1), 0, 'butchers don\'t buy rings');
+  S.current = 'cb_general'; const before = S.stockOf('cb_general', 'jerky'); assert.ok(S.buy('jerky', 2)); assert.equal(S.stockOf('cb_general', 'jerky'), before - 2);
+  sky.day = 2; sky.timeOfDay = 7; S._restock(); assert.equal(S.stockOf('cb_general', 'jerky'), before, 'restocked next morning');
+  assert.ok(Object.keys(SHOPS).length >= 12 && RUMORS.length >= 8);
+  for (const [id, sh] of Object.entries(SHOPS)) for (const list of Object.values(sh.sells)) for (const it of list) assert.ok(ITEMS[it] || WEAPONS[it], `${id} sells unknown ${it}`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

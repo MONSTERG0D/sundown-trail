@@ -28,15 +28,31 @@ const TOWN = {
 };
 const townsfolk = (i) => {
   const home = TOWN.homes[i % TOWN.homes.length], work = pick([TOWN.store, TOWN.stable, TOWN.church, TOWN.well]);
+  const seat = TOWN.seats?.length ? TOWN.seats[(i * 3) % TOWN.seats.length] : { at: TOWN.saloon, yaw: undefined };
   return [
-    { from: 22, to: 6, at: home, anim: 'sleep' },
-    { from: 6, to: 8, at: home, anim: 'cook' },
+    { from: 22, to: 6, at: home, anim: null },
+    { from: 6, to: 8, at: home, anim: null },
     { from: 8, to: 12, at: work, anim: Math.random() < 0.5 ? 'stand' : 'talk' },
-    { from: 12, to: 13, at: TOWN.saloon, anim: 'sit' },
+    { from: 12, to: 13, at: seat.at, anim: 'sit', yaw: seat.yaw },
     { from: 13, to: 18, at: work, anim: null },
-    { from: 18, to: 22, at: TOWN.saloon, anim: Math.random() < 0.5 ? 'sit' : null },
+    { from: 18, to: 22, at: seat.at, anim: 'sit', yaw: seat.yaw }, // the saloon fills at night
   ];
 };
+/** Added in Part 9: real spots from the built town (seats in the saloon, homes, counters, the sheriff's desk). */
+function syncTown(towns) {
+  const s = towns?.spots?.('copperbell');
+  if (!s) return false;
+  const xz = (p) => [p.x, p.z];
+  if (s.seats.length) TOWN.seats = s.seats.map((q) => ({ at: xz(q.pos), yaw: q.yaw }));
+  if (s.homes.length) TOWN.homes = s.homes.map((h) => xz(h.pos));
+  const w = s.work;
+  if (w.general) TOWN.store = xz(w.general.counter);
+  if (w.sheriff) { TOWN.office = xz(w.sheriff.keeper); TOWN.officeYaw = w.sheriff.yaw; }
+  if (w.stable) TOWN.stable = xz(w.stable.counter);
+  if (s.well) TOWN.well = xz(s.well);
+  if (s.street.length > 4) TOWN.patrol = [s.street[1], s.street[Math.floor(s.street.length / 2)], s.street[s.street.length - 2]].map(xz);
+  return true;
+}
 
 /**
  * Areas: where (x, z, radius), how many by hour, and the def for the i-th NPC.
@@ -52,9 +68,9 @@ const AREAS = [
     id: 'copperbellLaw', x: L.copperbell.x, z: L.copperbell.z, r: 60, persistent: true, count: () => 2,
     def: (i) => i === 0
       ? { id: 'pruitt', name: 'Sheriff Amos Pruitt', role: 'lawman', faction: 'law', persistent: true, weapon: ['revolver', 'repeater'], accuracy: 0.8, aggression: 0.7, health: 150, home: TOWN.office,
-        schedule: [{ from: 21, to: 6, at: TOWN.office, anim: 'sleep' }, { from: 6, to: 21, anim: 'patrol', at: TOWN.office, route: [TOWN.office, CB(20, 18), CB(-20, 18), CB(-20, -18)] }] }
+        schedule: [{ from: 21, to: 6, at: TOWN.office, anim: 'sit', yaw: TOWN.officeYaw }, { from: 9, to: 12, at: TOWN.office, anim: 'sit', yaw: TOWN.officeYaw }, { from: 6, to: 9, anim: 'patrol', at: TOWN.office, route: TOWN.patrol || [TOWN.office, CB(20, 18), CB(-20, 18), CB(-20, -18)] }, { from: 12, to: 21, anim: 'patrol', at: TOWN.office, route: TOWN.patrol || [TOWN.office, CB(20, 18), CB(-20, 18), CB(-20, -18)] }] }
       : { id: 'deputy', name: 'Deputy Hale', role: 'lawman', faction: 'law', persistent: true, weapon: ['revolver'], aggression: 0.6, home: TOWN.office,
-        patrol: [CB(0, 30), CB(30, 0), CB(0, -30), CB(-30, 0)] },
+        patrol: TOWN.patrol ? [...TOWN.patrol].reverse() : [CB(0, 30), CB(30, 0), CB(0, -30), CB(-30, 0)] },
   },
   {
     id: 'cinder', x: L.cinderHideout.x, z: L.cinderHideout.z, r: 30, camp: true, count: () => 6,
@@ -87,6 +103,7 @@ export class Spawner {
 
   update(dt) {
     if (!TUNING.enabled) return;
+    if (!this._synced) this._synced = syncTown(this.game.get('towns')) || !this.game.get('towns');
     this.t -= dt; this.travelT -= dt;
     if (this.t > 0) return;
     this.t = TUNING.checkEvery;

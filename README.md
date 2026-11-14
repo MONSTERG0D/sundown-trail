@@ -2,7 +2,7 @@
 
 An original open-world western for Android, iOS and desktop browsers, inspired by the feel of Red Dead Redemption 2 and built part by part with Claude. Everything (models, animation, effects, sound, music) is generated in code.
 
-**Status:** Part 8, talk, trouble and honor. Walk up to anyone and hold Q to greet them, insult them until they shove you or fight, talk them down, or rob them at gunpoint. Replies follow who they are, their mood, the hour and your reputation, and every character murmurs in their own voice. Conversations play over the shoulder with choices on parchment cards; Mae and three strangers have their own. Honor rises and falls with what you do, changes how townsfolk and lawmen treat you, and sets shop prices. The people, gunfights and the law from Part 7 are all still there.
+**Status:** Part 9, Copperbell. Ride in along the Fort Granger road at dusk and the lanterns come on. Copperbell has a saloon, hotel with baths, general store, gunsmith, sheriff's office with jail and bounty board, post office, bank, butcher, livery, blacksmith, church and Crane's courthouse. The saloon, store, gunsmith, sheriff's office and hotel have rooms you can walk into. Shopkeepers keep hours. You can buy guns and ammo, sell pelts, buy a horse, bathe, sleep, drink and hear rumors, and pay your bounty. Saltmesa Trading Post and Greywind Lumber Camp are built too. Talk, trouble, honor and the law from Parts 7–8 are all still there.
 
 ## Run it
 
@@ -26,6 +26,7 @@ Useful extras:
 - `http://localhost:8000/tests/test-combat.html` is the practice range: bottles, paper targets out to 200 m, swinging gongs and three walking dummies. There are buttons for every weapon, fists, ammo and reset, toggles for aim assist, target lock, kill cam and Focus level 2, and a live readout of spread, accuracy and Focus.
 - `http://localhost:8000/tests/test-ai.html` is the people lab: a Cinder camp with six bandits to assault and a street with townsfolk, the sheriff and a deputy. There are spawn buttons for every role (including a mounted rider), bounty hunters on demand, vision cones and brain-state labels, difficulty sliders and a live law readout (wanted level, witnesses, search circle).
 - `http://localhost:8000/tests/test-social.html` is the street: Mae, Earl the drunk, a preacher, a lost traveler, a card sharp, a thug, the sheriff and townsfolk to greet, antagonize, defuse and rob. There is an honor slider, buttons to draw a gun or get wanted, and a dialogue playground where you can paste your own tree as JSON.
+- `http://localhost:8000/tests/test-town.html` walks Copperbell standalone: teleport to any building or outpost, scrub the time to dusk, add money or pelts, give yourself a bounty, and watch the townsfolk's routines (the saloon fills in the evening). The readout shows draw calls, the zone you're in and the shop log.
 - `http://localhost:8000/tests/test-vfx.html` is the effects gallery: it spawns every effect in front of the camera, toggles looping ones, and shows decals, trails, light flashes and screen shake. It also has a burst multiplier, quality switching and a live particle, draw-call and shader-program readout. The program count should not rise as you fire effects.
 - Add `?nocache` to any URL to regenerate the world instead of loading the cached copy.
 
@@ -38,7 +39,7 @@ Useful extras:
 | Sprint | Shift | Push the joystick to its edge | L3 |
 | Jump | Space | Jump button | A |
 | Crouch | Ctrl | Crouch button | B |
-| Interact / mount / dismount | E | Context button | X |
+| Interact / mount / dismount / doors / counters | E | Context button | X |
 | Whistle for your horse | H | Horse button | Y |
 | Feed or brush your horse | Q (at her head) | (not on touch yet) | Up |
 | Social menu: greet, antagonize, defuse, rob | Hold Q facing someone, steer, release | Tap their name tag | Hold Up |
@@ -94,6 +95,7 @@ src/characters/anim/      quaternion maths, Hermite curves, IK, clips, procedura
 src/horse/                horses: HorseSystem (riding, whistle, bonding, cameras), HorseRig, HorseAnimator, HorseController
 src/horse/rig/, anim/     horse skeleton, body and tack, coats and breeds, atlas; gait tables and action clips
 src/combat/               guns, aiming, ballistics, effects, Focus, weapon wheel, fists and knife, lasso, combat HUD
+src/town/                 towns: building kit, Copperbell and the outposts, interiors, doors, lamps, signs and posters, shops and services
 src/social/               honor, the social menu (greet, antagonize, defuse, rob), phrase banks, voices, dialogue trees (dialogues/)
 src/ai/                   NPCs (NPCSystem, NPC, Brain, Perception, Navigation, Tactics, Spawner) and the law (LawSystem: crimes, witnesses, bounties, wanted)
 showcase/                 1080p stills for the website (made with tests/showcase-tools.js)
