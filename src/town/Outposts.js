@@ -19,14 +19,29 @@ const rnd = (R, a, b) => a + R() * (b - a);
 
 // ---------------------------------------------------------------- Saltmesa: adobe
 /**
- * An adobe building. spec: { id, kind, x, y, z, yaw, w, d, h, sign, ramada, door: { x }, windows, chimney, parapet }
+ * An adobe building. spec: { id, kind, x, y, z, yaw, w, d, h, sign, ramada, door: { x }, windows, chimney, parapet, interior }
+ * interior (added for enterable outposts): hollow 0.4 m walls, a doorway with a real swinging door, a beamed ceiling.
  * @returns info like buildBuilding (local, front, porch, lamps, chimneys, doors: [])
  */
 export function adobeBuilding(B, spec, signs) {
   const L = frame(B, spec.x, spec.y, spec.z, spec.yaw), w = spec.w, d = spec.d, h = spec.h || 3.3, F = 0.15;
   const info = { id: spec.id, kind: spec.kind, spec, local: L, doors: [], lamps: [], chimneys: [], windows: [], front: L.world(0, 0, d / 2) };
-  L.box('adobe', w + 0.3, F, d + 0.3, 0, F / 2, 0);
-  L.solid('adobe', w, h, d, 0, F + h / 2, 0, { surface: 'stone' });
+  if (spec.interior) L.solid('adobe', w + 0.3, F, d + 0.3, 0, F / 2, 0, { surface: 'dirt' }); else L.box('adobe', w + 0.3, F, d + 0.3, 0, F / 2, 0);
+  const dx = spec.door?.x ?? -w * 0.18, dw = 1.2, dh = 2.3, T = 0.4;
+  if (spec.interior) { // hollow: thick walls, a doorway, a ceiling of vigas and latillas
+    const wy = F + h / 2;
+    L.solid('adobe', w, h, T, 0, wy, -d / 2 + T / 2, { surface: 'stone' });
+    for (const s of [-1, 1]) L.solid('adobe', T, h, d, s * (w / 2 - T / 2), wy, 0, { surface: 'stone' });
+    const lw = dx - dw / 2 + w / 2, rw = w / 2 - (dx + dw / 2);
+    if (lw > 0.05) L.solid('adobe', lw, h, T, -w / 2 + lw / 2, wy, d / 2 - T / 2, { surface: 'stone' });
+    if (rw > 0.05) L.solid('adobe', rw, h, T, w / 2 - rw / 2, wy, d / 2 - T / 2, { surface: 'stone' });
+    L.solid('adobe', dw, h - dh, T, dx, F + dh + (h - dh) / 2, d / 2 - T / 2, { surface: 'stone' });
+    L.box('wood', w - 2 * T, 0.06, d - 2 * T, 0, F + h - 0.2, 0); L.col(w, 0.3, d, 0, F + h, 0);
+    const n = Math.max(3, Math.round(w / 0.95));
+    for (let i = 0; i < n; i++) L.cyl('barkOak', 0.1, 0.1, d - 2 * T, -w / 2 + 0.45 + i * (w - 0.9) / (n - 1), F + h - 0.32, -(d - 2 * T) / 2, { rx: Math.PI / 2 }, 6);
+    info.inside = { w: w - 2 * T, d: d - 2 * T, h: h - 0.4, y: F };
+    info.doors.push({ hinge: L.world(dx - dw / 2, F, d / 2 - T / 2), yaw: spec.yaw, w: dw, h: dh, batwing: false, local: { x: dx, z: d / 2 }, floor: F });
+  } else L.solid('adobe', w, h, d, 0, F + h / 2, 0, { surface: 'stone' });
   // parapet: a rim with a raised, stepped centre on the front (pueblo style)
   L.box('adobe', w + 0.1, 0.45, 0.35, 0, F + h + 0.22, d / 2 - 0.12); L.box('adobe', w + 0.1, 0.45, 0.35, 0, F + h + 0.22, -d / 2 + 0.12);
   for (const s of [-1, 1]) L.box('adobe', 0.35, 0.45, d, s * (w / 2 - 0.12), F + h + 0.22, 0);
@@ -38,16 +53,16 @@ export function adobeBuilding(B, spec, signs) {
   // canales (drain spouts) at the sides
   for (const s of [-1, 1]) L.box('wood', 0.18, 0.12, 0.9, s * (w / 2 - 0.6), F + h - 0.05, d / 2 + 0.4);
   // door: plank door in a deep reveal, a heavy lintel beam
-  const dx = spec.door?.x ?? -w * 0.18;
-  L.box('paintTeal', 1.2, 2.3, 0.08, dx, F + 1.15, d / 2 + 0.02);
+  if (!spec.interior) L.box('paintTeal', 1.2, 2.3, 0.08, dx, F + 1.15, d / 2 + 0.02);
   L.box('wood', 1.9, 0.22, 0.35, dx, F + 2.45, d / 2 + 0.05);
-  L.box('iron', 0.06, 0.06, 0.05, dx + 0.42, F + 1.1, d / 2 + 0.08);
+  if (!spec.interior) L.box('iron', 0.06, 0.06, 0.05, dx + 0.42, F + 1.1, d / 2 + 0.08);
   // deep-set windows with shutters opened back against the wall
   const wins = spec.windows ?? Math.max(1, Math.floor((w - 2) / 3));
   for (let i = 0; i < wins; i++) {
     let x = -w / 2 + (i + 0.5) * (w / wins); if (Math.abs(x - dx) < 1.4) x += x > dx ? 1.1 : -1.1;
     if (Math.abs(x) > w / 2 - 0.8) continue;
     L.box('glass', 0.8, 0.95, 0.04, x, F + 1.65, d / 2 + 0.01);
+    if (spec.interior) L.box('glass', 0.8, 0.95, 0.04, x, F + 1.65, d / 2 - 0.42);
     L.box('wood', 1.2, 0.16, 0.3, x, F + 2.2, d / 2 + 0.05); L.box('wood', 1.0, 0.08, 0.28, x, F + 1.12, d / 2 + 0.05);
     for (const s of [-1, 1]) L.box('paintTeal', 0.42, 0.95, 0.05, x + s * 0.65, F + 1.65, d / 2 + 0.06, { ry: s * 0.25 });
     info.windows.push(L.world(x, F + 1.65, d / 2));

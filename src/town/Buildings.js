@@ -220,7 +220,8 @@ export function buildBuilding(B, spec, signs) {
     L.solid('wood', w + 0.4, 0.25, pd, 0, 0.125, pz);
     const nPost = Math.max(2, Math.round(w / 3.2) + 1), ph = Math.min(S.storey - 0.25, H - 0.1);
     for (let i = 0; i < nPost; i++) {
-      const px = -w / 2 + 0.1 + i * (w - 0.2) / (nPost - 1);
+      let px = -w / 2 + 0.1 + i * (w - 0.2) / (nPost - 1);
+      if (i > 0 && i < nPost - 1 && Math.abs(px - door.x) < door.w / 2 + 0.5) px = door.x + (px >= door.x ? 1 : -1) * (door.w / 2 + 0.6); // never a post in front of the door
       L.box('trim', 0.16, ph, 0.16, px, 0.25 + ph / 2, d / 2 + pd - 0.12);
       L.col(0.2, ph, 0.2, px, 0.25 + ph / 2, d / 2 + pd - 0.12);
     }

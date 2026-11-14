@@ -1197,3 +1197,42 @@ The user found both outposts plain and wrong (a red Copperbell barn in the deser
 - In the user's browser (real terrain): all 30 buildings placed, none skipped.
 - Saltmesa reads as an adobe trading post among red mesas; Greywind is a snowy camp ringed by pines.
 - `npm test` 43 pass.
+
+## Part 9 addition: enterable outpost buildings (15 Nov 2026)
+
+**Scope change (asked for by the user):** the Bible only puts interiors in the saloon, general store, gunsmith, sheriff's office, hotel and ranch house. The outposts sold from porch counters, so their doors were painted on and the user couldn't get inside. These outpost buildings are now enterable:
+- Saltmesa: trading post, cantina, butcher
+- Greywind: lumber company office, both bunkhouses, cook shack
+
+**Built:**
+- **Outposts.js**: `adobeBuilding` with `spec.interior` builds:
+  - hollow 0.4 m adobe walls with a doorway and a real swinging door
+  - a beamed ceiling with vigas, plus a ceiling collider
+  - a solid packed-earth floor (0.15 m), and window glass on the inside too
+- **Interiors.js**:
+  - The floor height now comes from the building (it was hard-coded at 0.3 m).
+  - New furnish kinds:
+    - `trading`: counter, goods shelves, pelts, blankets, saddle rack, barrels, stove
+    - `cantina`: bar with a bottle shelf, three tables with benches (seats for townsfolk), a guitar
+    - `butcher`: counter, hanging meat, chopping block
+    - `office`: desk and chair, iron safe (`extra.safe`, a hook for the Part 15 deed), files, survey map, stove
+    - `bunkhouse`: double bunks along both walls, stove, table with benches
+    - `cook`: range, serving counter, long table with benches, shelves
+- **TownSystem.js**:
+  - `_layout(t, B, plan, innB)` furnishes interior specs; the outposts now have interiors batches, which hide beyond 150 m.
+  - Doors carry their own floor height (adobe 0.15, frame 0.3).
+  - Locked doors: every building you can't enter answers "Try the door" with a rattle and a line saying why (`TUNING.locked`, by kind). Open-fronted buildings are skipped.
+- **Buildings.js**: porch posts are moved aside so none stands in front of a door. The 13 m bunkhouses had one dead centre; Copperbell's general store had the same problem.
+
+**Tests (headless, test-town):**
+- All 7 buildings:
+  - closed door collider on, open door collider off
+  - path from the step to the inside point clear at body height
+  - zone reads the building
+  - player stands on the floor (0.15 adobe, 0.30 frame)
+  - counter and keeper spots clear; shops open from the inside counters
+  - no blocked seats
+- Keepers spawn behind the new counters.
+- 15 locked doors respond.
+- Interior screenshots checked.
+- `npm test` 43 pass; check 139 files.

@@ -24,6 +24,8 @@ import { OFFICES } from '../ai/LawSystem.js';
  * music-mood hooks.
  */
 export const TUNING = {
+  /** What a locked door says when tried, by building kind (Part 9 addition). */
+  locked: { default: 'Locked.', house: "Locked. It's somebody's home.", bank: 'The bank is barred and shuttered.', post: 'Closed to callers. Notices go on the board outside.', church: 'Locked between services.', courthouse: 'The courthouse doors are locked.', doctor: 'The doctor sees folks at the counter out front.', butcher: 'The butcher sells from the counter out front.', stable: "The tack room's locked. Ask at the counter." },
   street: 12, boardwalk: 2.6, lampEvery: 15, lampDist: 13.4, interiorsDist: 150, lights: { low: 0, medium: 2, high: 4 },
   lightIntensity: 7, lightRange: 11, lightRefresh: 0.25, duskDaylight: 0.42, windowGlow: 0.85, lampGlow: 2.4,
   doorOpen: 1.55, doorSpeed: 4, doorAuto: 1.5, doorClose: 4, zoneEvery: 0.25,
@@ -244,8 +246,9 @@ export default class TownSystem extends System {
    * Lays out an outpost from a plan in plaza coordinates (x east, z south of the centre), trying four rotations and
    * a mirror and keeping the one whose buildings clear the roads best; anything still blocked is skipped.
    * plan items: { type: 'adobe'|'frame'|'smithy'|'decor', x, z, yaw, w, d, spec?, build?(B, wx, wy, wz, wyaw) }
+ * innB (Part 9 addition): the interiors batch; specs with `interior: true` are hollow and furnished inside.
    */
-  _layout(t, B, plan) {
+  _layout(t, B, plan, innB = null) {
     const C = t.center;
     let best = null;
     for (const mirror of [1, -1]) for (let k = 0; k < 4; k++) {
@@ -269,7 +272,8 @@ export default class TownSystem extends System {
         const kind = it.type === 'adobe' ? 'adobe' : it.spec.kind;
         const info = this._place(t, B, { ...it.spec, x: p.x, z: p.z, yaw, builder: it.type === 'adobe' ? adobeBuilding : undefined, kind });
         info.kind = it.spec.kind;
-        if (it.spec.counterOut) this._counterOut(t, B, info);
+        if (it.spec.interior && innB) this._furnish(t, innB, info, it.spec.kind);
+        else if (it.spec.counterOut) this._counterOut(t, B, info);
         if (it.spec.home) t.spots.homes.push({ pos: info.front.clone().addScaledVector(_dirOf(info), 3), yaw: info.spec.yaw + Math.PI });
         out.push(info);
       } else it.build?.(B, p.x, t.y, p.z, yaw);
@@ -285,12 +289,12 @@ export default class TownSystem extends System {
 
   _buildSaltmesa() {
     const T = this.terrain, C = V(L.saltmesaPost.x, L.saltmesaPost.z), t = this._town('saltmesa', 'Saltmesa Trading Post', C, 70);
-    const ext = this._area(t, 'exterior'), R = rng(hash('saltmesa')), PI = Math.PI;
+    const ext = this._area(t, 'exterior'), inn = this._area(t, 'interiors'), R = rng(hash('saltmesa')), PI = Math.PI;
     const decor = (x, z, r, build) => ({ type: 'decor', x, z, r, build });
     const plan = [
-      { type: 'adobe', x: 0, z: -17, yaw: 0, w: 14, d: 10, spec: { id: 'sm_trading', kind: 'trading', w: 14, d: 10, h: 3.6, sign: 'trading', shop: 'sm_store', counterOut: true, chimney: true } },
-      { type: 'adobe', x: -17, z: -2, yaw: PI / 2, w: 11, d: 9, spec: { id: 'sm_cantina', kind: 'cantina', w: 11, d: 9, sign: 'cantina', shop: 'sm_cantina', counterOut: true, chimney: true } },
-      { type: 'adobe', x: -8, z: 16, yaw: PI, w: 7, d: 7, spec: { id: 'sm_butcher', kind: 'butcher', w: 7, d: 7, h: 3, sign: 'butcher', shop: 'sm_butcher', counterOut: true, parapet: false } },
+      { type: 'adobe', x: 0, z: -17, yaw: 0, w: 14, d: 10, spec: { id: 'sm_trading', kind: 'trading', w: 14, d: 10, h: 3.6, sign: 'trading', shop: 'sm_store', interior: true, chimney: true } },
+      { type: 'adobe', x: -17, z: -2, yaw: PI / 2, w: 11, d: 9, spec: { id: 'sm_cantina', kind: 'cantina', w: 11, d: 9, sign: 'cantina', shop: 'sm_cantina', interior: true, chimney: true } },
+      { type: 'adobe', x: -8, z: 16, yaw: PI, w: 7, d: 7, spec: { id: 'sm_butcher', kind: 'butcher', w: 7, d: 7, h: 3, sign: 'butcher', shop: 'sm_butcher', interior: true, parapet: false } },
       { type: 'adobe', x: 8, z: 17, yaw: PI, w: 8, d: 6, spec: { id: 'sm_house1', kind: 'house', w: 8, d: 6, h: 2.9, home: true, windows: 2 } },
       { type: 'adobe', x: 20, z: -15, yaw: -PI / 2, w: 6, d: 6, spec: { id: 'sm_house2', kind: 'house', w: 6, d: 6, h: 2.8, home: true, parapet: false, windows: 1 } },
       { type: 'adobe', x: 15.5, z: 2, yaw: -PI / 2, w: 5, d: 4.5, porch: 0.5, spec: { id: 'sm_stable', kind: 'stable', w: 5, d: 4.5, h: 2.7, sign: 'stable', shop: 'sm_stable', counterOut: true, ramada: false, parapet: false, windows: 0 } },
@@ -310,21 +314,21 @@ export default class TownSystem extends System {
     ];
     // saguaros and boulders around the edge of the post
     for (let k = 0; k < 16; k++) { const a = R() * PI * 2, r = 30 + R() * 14; plan.push(decor(Math.cos(a) * r, Math.sin(a) * r, 0.8, (B, x, y, z) => saguaro(B, x, T.getHeightAt(x, z), z, R))); }
-    this._layout(t, ext.B, plan);
+    this._layout(t, ext.B, plan, inn.B);
     for (let k = 0; k < 8; k++) t.spots.street.push(C.clone().add(V(Math.cos(k * 0.785) * 9, Math.sin(k * 0.785) * 9)).setY(t.y));
-    t.exterior = ext.done();
+    t.exterior = ext.done(); t.interiors = inn.done();
   }
 
   _buildGreywind() {
     const T = this.terrain, C = V(L.lumberCamp.x, L.lumberCamp.z), t = this._town('greywind', 'Greywind Lumber Camp', C, 75);
-    const ext = this._area(t, 'exterior'), R = rng(hash('greywind')), PI = Math.PI;
+    const ext = this._area(t, 'exterior'), inn = this._area(t, 'interiors'), R = rng(hash('greywind')), PI = Math.PI;
     const decor = (x, z, r, build) => ({ type: 'decor', x, z, r, build });
     const smoke = (p) => (t.chimneys || (t.chimneys = [])).push({ pos: p, forge: false });
     const plan = [
-      { type: 'frame', x: 0, z: -18, yaw: 0, w: 10, d: 8, spec: { id: 'gw_office', kind: 'office', w: 10, d: 8, paint: 'paintOchre', sign: 'lumber', falseFront: true, chimney: true, snow: true, hitch: true } },
-      { type: 'frame', x: -17, z: -4, yaw: PI / 2, w: 13, d: 7, spec: { id: 'gw_bunk1', kind: 'bunkhouse', w: 13, d: 7, paint: 'grey', roof: 'gableSide', sign: 'bunkhouse', chimney: true, snow: true, home: true } },
-      { type: 'frame', x: -17, z: 11, yaw: PI / 2, w: 13, d: 7, spec: { id: 'gw_bunk2', kind: 'bunkhouse', w: 13, d: 7, paint: 'grey', roof: 'gableSide', chimney: true, snow: true, home: true } },
-      { type: 'frame', x: 16, z: -9, yaw: -PI / 2, w: 8, d: 7, spec: { id: 'gw_cook', kind: 'house', w: 8, d: 7, paint: 'wood', roof: 'gableSide', chimney: true, snow: true, shop: 'gw_cook', counterOut: true } },
+      { type: 'frame', x: 0, z: -18, yaw: 0, w: 10, d: 8, spec: { id: 'gw_office', kind: 'office', w: 10, d: 8, paint: 'paintOchre', sign: 'lumber', falseFront: true, chimney: true, snow: true, hitch: true, interior: true } },
+      { type: 'frame', x: -17, z: -4, yaw: PI / 2, w: 13, d: 7, spec: { id: 'gw_bunk1', kind: 'bunkhouse', w: 13, d: 7, paint: 'grey', roof: 'gableSide', sign: 'bunkhouse', chimney: true, snow: true, home: true, interior: true } },
+      { type: 'frame', x: -17, z: 11, yaw: PI / 2, w: 13, d: 7, spec: { id: 'gw_bunk2', kind: 'bunkhouse', w: 13, d: 7, paint: 'grey', roof: 'gableSide', chimney: true, snow: true, home: true, interior: true } },
+      { type: 'frame', x: 16, z: -9, yaw: -PI / 2, w: 8, d: 7, spec: { id: 'gw_cook', kind: 'cook', w: 8, d: 7, paint: 'wood', roof: 'gableSide', chimney: true, snow: true, shop: 'gw_cook', interior: true } },
       { type: 'frame', x: 7, z: 19, yaw: PI, w: 16, d: 9, porch: 1, spec: { id: 'gw_sawmill', kind: 'sawmill', w: 16, d: 9, sign: 'sawmill' } },
       decor(15, 5, 2.4, (B, x, y, z, yaw) => smoke(tent(B, x, y, z, yaw - PI / 2))),
       decor(15, 11, 2.4, (B, x, y, z, yaw) => smoke(tent(B, x, y, z, yaw - PI / 2))),
@@ -346,7 +350,7 @@ export default class TownSystem extends System {
     // stumps across the clearing, pines ringing it
     for (let k = 0; k < 34; k++) { const a = R() * PI * 2, r = 12 + R() * 26; plan.push(decor(Math.cos(a) * r, Math.sin(a) * r, 0.6, (B, x, y, z) => stump(B, x, T.getHeightAt(x, z), z, R))); }
     for (let k = 0; k < 46; k++) { const a = (k / 46) * PI * 2 + R() * 0.12, r = 40 + R() * 12; plan.push(decor(Math.cos(a) * r, Math.sin(a) * r, 1.2, (B, x, y, z) => pine(B, x, T.getHeightAt(x, z), z, R, true, 0.85 + R() * 0.4))); }
-    const placed = this._layout(t, ext.B, plan);
+    const placed = this._layout(t, ext.B, plan, inn.B);
     // the sawmill's working parts: carriage, blade, log on the carriage, sawdust underneath
     const mill = placed.find((b) => b.id === 'gw_sawmill');
     if (mill) {
@@ -360,7 +364,7 @@ export default class TownSystem extends System {
     }
     for (let k = 0; k < 8; k++) t.spots.street.push(C.clone().add(V(Math.cos(k * 0.785) * 8, Math.sin(k * 0.785) * 8)).setY(t.y));
     t.spots.well = C.clone();
-    t.exterior = ext.done();
+    t.exterior = ext.done(); t.interiors = inn.done();
   }
 
   /** Places outpost buildings around a plaza, facing its centre, avoiding the roads. */
@@ -453,12 +457,14 @@ export default class TownSystem extends System {
     const list = [];
     for (const t of this.towns.values()) for (const b of t.buildings) for (const d of b.doors) {
       const leaves = d.batwing ? [{ x: 0, w: d.w / 2, sign: 1 }, { x: d.w, w: d.w / 2, sign: -1 }] : [{ x: 0, w: d.w, sign: 1 }];
-      const door = { building: b, town: t, hinge: d.hinge, yaw: d.yaw, w: d.w, h: d.h, batwing: d.batwing, angle: 0, target: 0, openT: 0, leaves: [], collider: null };
-      door.center = b.local.world(d.local.x, 0.3, d.local.z);
-      door.outside = b.local.world(d.local.x, 0.25, d.local.z + 2.2); door.inside = b.local.world(d.local.x, 0.3, d.local.z - 1.8);
+      const fy = d.floor ?? 0.3; // frame buildings stand on a 0.3 m floor, adobe on 0.15
+      const door = { building: b, def: d, floor: fy, town: t, hinge: d.hinge, yaw: d.yaw, w: d.w, h: d.h, batwing: d.batwing, angle: 0, target: 0, openT: 0, leaves: [], collider: null };
+      door.center = b.local.world(d.local.x, fy, d.local.z);
+      door.outside = b.local.world(d.local.x, fy - 0.05, d.local.z + 2.2); door.inside = b.local.world(d.local.x, fy, d.local.z - 1.8);
       for (const lf of leaves) { door.leaves.push({ ...lf, index: list.length }); list.push(door); }
       this.doors.push(door);
     }
+    this._lockedDoors();
     if (!list.length) return;
     const geo = new THREE.BoxGeometry(1, 1, 0.05); geo.translate(0.5, 0.5, 0);
     this.doorMesh = new THREE.InstancedMesh(geo, this.kit.materials.trim, list.length);
@@ -476,10 +482,27 @@ export default class TownSystem extends System {
       }));
     }
   }
+  /**
+   * Part 9 addition: buildings you can't go into still answer at the door (a rattle and a line saying why), so a
+   * closed door never just ignores E. Open-fronted buildings (stables, smithy, sawmill) have no door to try.
+   */
+  _lockedDoors() {
+    const g = this.game, open = new Set(['stable', 'blacksmith', 'sawmill']);
+    for (const t of this.towns.values()) for (const b of t.buildings) {
+      if (b.doors.length || (open.has(b.kind) && !b.spec.builder)) continue;
+      const sp = b.spec, adobe = sp.builder === adobeBuilding, dx = sp.door?.x ?? (adobe ? -sp.w * 0.18 : 0);
+      const pos = b.local.world(dx, adobe ? 0.15 : 0.3, sp.d / 2 + 0.8);
+      const msg = TUNING.locked[b.kind] || TUNING.locked.default;
+      this.interactions.push(g.interact.register({
+        position: pos, radius: 1.3, priority: 0.05, label: 'Try the door',
+        onInteract: () => { g.audio.play('door_close', { position: pos, volume: 0.5 }); g.ui.notify(msg, { duration: 2.5 }); },
+      }));
+    }
+  }
   _doorCollider(door, on) {
     const P = this.game.physics;
     if (on && !door.collider) {
-      const c = door.building.local.world(door.building.doors[0].local.x, 0.3 + door.h / 2, door.building.doors[0].local.z - 0.08);
+      const c = door.building.local.world(door.def.local.x, door.floor + door.h / 2, door.def.local.z - 0.08);
       door.collider = P.addCollider({ type: 'box', position: c, size: new THREE.Vector3(door.w, door.h, 0.12), rotationY: door.yaw, surface: 'wood', tag: 'door' });
     } else if (!on && door.collider) { P.removeCollider(door.collider); door.collider = null; }
   }
@@ -494,7 +517,7 @@ export default class TownSystem extends System {
     for (const lf of door.leaves) {
       const a = door.angle * TUNING.doorOpen * (door.batwing ? 0.75 : 1) * lf.sign * (door.swing || 1);
       _q.setFromAxisAngle(_up, door.yaw + (lf.sign < 0 ? Math.PI : 0) + a);
-      const off = door.building.local.world(door.building.doors[0].local.x - door.w / 2 + lf.x, door.batwing ? 0.85 : 0.3, door.building.doors[0].local.z - 0.08, _p);
+      const off = door.building.local.world(door.def.local.x - door.w / 2 + lf.x, door.batwing ? 0.85 : door.floor, door.def.local.z - 0.08, _p);
       _s.set(lf.w, door.batwing ? 1.25 : door.h, 1);
       _m.compose(off, _q, _s);
       m.setMatrixAt(lf.index, _m);
