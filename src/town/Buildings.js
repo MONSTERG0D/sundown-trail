@@ -70,6 +70,16 @@ export function createTownKit(seed, signTex, posterTex) {
     x.fillStyle = '#6a4a3a'; x.fillRect(0, 0, S, S);
     for (let r = 0; r < 16; r++) for (let c = -1; c < 8; c++) { const l = 80 + R() * 40; x.fillStyle = `rgb(${l * 1.25},${l * 0.7},${l * 0.5})`; x.fillRect(c * 34 + (r % 2) * 17 + 1, r * 16 + 1, 32, 14); }
   }, seed + 33, 1.2));
+  // Added for the outposts: snow, pine needles, cactus, terracotta, chilies, tent canvas, sawdust, teal door paint
+  add('snow', canvasTex((x, R, S) => { x.fillStyle = '#e9eef2'; x.fillRect(0, 0, S, S); for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(${R() < 0.5 ? '170,185,205' : '255,255,255'},${R() * 0.25})`; x.fillRect(R() * S, R() * S, 2 + R() * 8, 1 + R() * 4); } }, seed + 40, 2), { roughness: 0.75, envMapIntensity: 0.7 });
+  add('pine', canvasTex((x, R, S) => { x.fillStyle = '#23331f'; x.fillRect(0, 0, S, S); for (let i = 0; i < 2600; i++) { const g = 40 + R() * 50; x.strokeStyle = `rgba(${g * 0.6},${g},${g * 0.55},0.7)`; x.lineWidth = 1; const px = R() * S, py = R() * S; x.beginPath(); x.moveTo(px, py); x.lineTo(px + (R() - 0.5) * 6, py + 4 + R() * 6); x.stroke(); } }, seed + 41, 1.2), { roughness: 1 });
+  add('cactus', canvasTex((x, R, S) => { x.fillStyle = '#5a7a44'; x.fillRect(0, 0, S, S); for (let k = 0; k < 12; k++) { x.fillStyle = 'rgba(30,50,25,0.45)'; x.fillRect(k * S / 12, 0, 3, S); x.fillStyle = 'rgba(160,190,120,0.25)'; x.fillRect(k * S / 12 + 6, 0, 4, S); } for (let i = 0; i < 300; i++) { x.fillStyle = 'rgba(230,220,180,0.6)'; x.fillRect(R() * S, R() * S, 1, 2); } }, seed + 42, 0.8));
+  add('terracotta', canvasTex((x, R, S) => { x.fillStyle = '#a5583a'; x.fillRect(0, 0, S, S); for (let i = 0; i < 1200; i++) { x.fillStyle = `rgba(${R() < 0.5 ? '70,30,20' : '220,150,110'},${R() * 0.18})`; x.fillRect(R() * S, R() * S, 2 + R() * 5, 1 + R() * 3); } }, seed + 43, 0.6));
+  add('chili', canvasTex((x, R, S) => { x.fillStyle = '#9a1c12'; x.fillRect(0, 0, S, S); for (let i = 0; i < 300; i++) { x.fillStyle = `rgba(${R() < 0.5 ? '60,8,5' : '220,70,40'},${R() * 0.4})`; x.fillRect(R() * S, R() * S, 4, 10); } }, seed + 44, 0.3), { roughness: 0.5 });
+  add('tent', canvasTex((x, R, S) => { x.fillStyle = '#d6ccb2'; x.fillRect(0, 0, S, S); for (let i = 0; i < S; i += 6) { x.fillStyle = 'rgba(0,0,0,0.05)'; x.fillRect(i, 0, 2, S); } for (let i = 0; i < 160; i++) { x.fillStyle = `rgba(90,70,40,${R() * 0.15})`; x.fillRect(R() * S, R() * S, 4 + R() * 30, 3 + R() * 20); } }, seed + 45, 2), { side: THREE.DoubleSide, roughness: 1 });
+  add('sawdust', canvasTex((x, R, S) => { x.fillStyle = '#c7a066'; x.fillRect(0, 0, S, S); for (let i = 0; i < 3000; i++) { x.fillStyle = `rgba(${R() < 0.5 ? '120,85,45' : '240,210,160'},${R() * 0.4})`; x.fillRect(R() * S, R() * S, 1 + R() * 3, 1 + R() * 2); } }, seed + 46, 1), { roughness: 1 });
+  add('paintTeal', canvasTex(siding('#3f7f80', '#1f4040', '#8fc0bc'), seed + 47, 1.2));
+  add('logEnd', canvasTex((x, R, S) => { x.fillStyle = '#c49a64'; x.fillRect(0, 0, S, S); for (let r = 8; r < S; r += 6 + R() * 4) { x.strokeStyle = `rgba(110,70,35,${0.3 + R() * 0.3})`; x.lineWidth = 1.5; x.beginPath(); x.arc(S / 2, S / 2, r, 0, 7); x.stroke(); } }, seed + 48, 0.7));
   kit.materials.glass = new THREE.MeshStandardMaterial({ color: 0x2a3036, roughness: 0.08, metalness: 0.6, envMapIntensity: 1.2, emissive: 0xffb060, emissiveIntensity: 0 });
   kit.materials.lamp = new THREE.MeshStandardMaterial({ color: 0xffe2a8, roughness: 0.3, emissive: 0xffb35a, emissiveIntensity: 0.15 });
   kit.materials.water = new THREE.MeshStandardMaterial({ color: 0x3a4a48, roughness: 0.05, metalness: 0.3 });
@@ -168,6 +178,7 @@ export function buildBuilding(B, spec, signs) {
   const top = F + H, ov = S.overhang;
   if (spec.roof === 'flat') {
     L.box('tin', w + ov, 0.16, d + ov, 0, top + 0.08, 0);
+    if (spec.snow) L.box('snow', w + ov - 0.2, 0.14, d + ov - 0.2, 0, top + 0.22, 0);
     L.box('trim', w + ov + 0.2, 0.3, 0.2, 0, top + 0.3, d / 2 + ov / 2); // cornice
     L.box('trim', w + ov, 0.3, 0.12, 0, top + 0.3, -d / 2 - ov / 2);
   } else if (spec.roof === 'shed') {
@@ -185,6 +196,10 @@ export function buildBuilding(B, spec, signs) {
     if (across) { L.geo(paint, g1, w / 2, top, 0, { ry: Math.PI / 2 }); L.geo(paint, g2, -w / 2, top, 0, { ry: -Math.PI / 2 }); }
     else { L.geo(paint, g1, 0, top, d / 2); L.geo(paint, g2, 0, top, -d / 2, { ry: Math.PI }); }
     info.ridge = top + rise;
+    if (spec.snow) for (const s of [-1, 1]) { // Added for Greywind: snow lying on both slopes
+      if (across) L.box('snow', run + ov * 1.6, 0.12, len * 0.92, 0, top + rise / 2 + 0.1, s * (span / 4 + ov / 2 * Math.cos(slope)) * 0.96, { rx: s * slope });
+      else { const front = spec.falseFront ? -0.1 : ov * 0.8; L.box('snow', len * 0.92, 0.12, run + ov * 0.8 + front, s * (span / 4 + ov / 2 * Math.cos(slope)) * 0.96, top + rise / 2 + 0.1, (front - ov * 0.8) / 2, { rz: -s * slope }); }
+    }
   }
   // false front with a cornice and the sign
   let signY = F + H + 0.55;
@@ -216,6 +231,7 @@ export function buildBuilding(B, spec, signs) {
     } else {
       const a = 0.18, len = pd + 0.3;
       L.box(spec.awning ? 'awning' : 'tin', w + 0.5, 0.06, len / Math.cos(a), 0, 0.25 + ph + 0.12, d / 2 + len / 2 - 0.1, { rx: a });
+      if (spec.snow) L.box('snow', w + 0.3, 0.08, len / Math.cos(a) - 0.2, 0, 0.25 + ph + 0.2, d / 2 + len / 2 - 0.1, { rx: a });
     }
     info.porch = { y: 0.25, d: pd };
     // lanterns on the outer posts

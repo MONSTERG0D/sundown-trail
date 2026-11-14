@@ -7,6 +7,7 @@ import { barrel, crate, haystack, wagon, fence, rng } from '../world/props/Build
 import { NavGraph, isBlocked } from '../ai/Navigation.js';
 import { createTownKit, buildBuilding, buildStable, buildSmithy, buildCourthouse, buildChurch, boardwalk, lampPost, frame, hash } from './Buildings.js';
 import { furnish } from './Interiors.js';
+import { adobeBuilding, well, windmill, horno, saguaro, adobeWall, corral, skullPost, laundry, pine, stump, logDeck, lumberStack, sawdustPile, waterTower, steamDonkey, tent, firewood, outhouse, logSled, flagpole } from './Outposts.js';
 import { createSignAtlas, createPosterAtlas, WANTED } from './Signs.js';
 import { OFFICES } from '../ai/LawSystem.js';
 
@@ -45,9 +46,9 @@ const COPPERBELL = [
   { id: 'doctor', kind: 'doctor', at: 58, side: 1, w: 8, d: 9, paint: 'paintBlue', sign: 'doctor', falseFront: true, shop: 'cb_doctor', counterOut: true },
   { id: 'house1', kind: 'house', at: 68, side: 1, w: 7, d: 8, paint: 'paintOchre', roof: 'gableSide', chimney: true, search: true },
   { id: 'smithy', kind: 'blacksmith', at: -15, side: 1, w: 10, d: 8, sign: 'blacksmith' },
-  { id: 'church', kind: 'church', at: -31, side: 1, w: 9, d: 15, sign: 'church' },
+  { id: 'church', kind: 'church', at: -31, side: 1, w: 9, d: 15, sign: 'church', search: true },
   { id: 'house2', kind: 'house', at: -18, side: -1, w: 7, d: 8, paint: 'paintWhite', roof: 'gableSide', chimney: true },
-  { id: 'house3', kind: 'house', at: -30, side: -1, w: 8, d: 8, paint: 'paintBlue', roof: 'gableSide', chimney: true },
+  { id: 'house3', kind: 'house', at: -30, side: -1, w: 8, d: 8, paint: 'paintBlue', roof: 'gableSide', chimney: true, search: true },
   { id: 'house4', kind: 'house', at: 22, side: 1, back: 20, w: 7, d: 8, paint: 'paintGreen', roof: 'gableSide', chimney: true, porch: false },
   { id: 'house5', kind: 'house', at: 50, side: -1, back: 18, w: 7, d: 7, paint: 'paintWhite', roof: 'gableSide', chimney: true, porch: false },
   { id: 'house6', kind: 'house', at: 75, side: 1, back: 16, w: 8, d: 8, paint: 'paintRed', roof: 'gableSide', chimney: true, porch: false, search: true },
@@ -132,7 +133,7 @@ export default class TownSystem extends System {
     return t;
   }
   /** Is a footprint (with porch) clear of roads, water and props, and on the pad? */
-  _clear(t, x, z, yaw, w, d, porch = TUNING.boardwalk) {
+  _clear(t, x, z, yaw, w, d, porch = TUNING.boardwalk, maxDrop = 0.9) {
     const T = this.terrain, c = Math.cos(yaw), s = Math.sin(yaw);
     for (const [lx, lz] of [[-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2 + porch], [w / 2, d / 2 + porch], [0, 0], [0, -d / 2], [-w / 2, 0], [w / 2, 0], [0, d / 2 + porch], [-w / 4, 0], [w / 4, 0]]) {
       const px = x + lx * c + lz * s, pz = z - lx * s + lz * c;
@@ -144,13 +145,16 @@ export default class TownSystem extends System {
       const ri = T.getRoadInfo?.(px, pz);
       if (ri && ri.distance < 3.6) { this._why = `road ${lx.toFixed(0)},${lz.toFixed(0)}`; return false; }
       if (t.pad && Math.hypot(px - t.pad.x, pz - t.pad.z) > t.pad.flatRadius + 3) { this._why = 'off pad'; return false; }
+      const dh = T.getHeightAt(px, pz) - t.y;
+      if (dh > 0.6 || -dh > maxDrop) { this._why = 'slope'; return false; } // ground may fall away under a foundation, never rise into the floor
       if (isBlocked(this.game.physics, px, pz, 0.2)) { this._why = 'prop'; return false; }
     }
     return true;
   }
   _place(t, B, spec) {
     const builders = { stable: buildStable, blacksmith: buildSmithy, sawmill: buildSmithy, courthouse: buildCourthouse, church: buildChurch };
-    const info = (builders[spec.kind] || buildBuilding)(B, { ...spec, y: t.y }, this.signs);
+    const info = (spec.builder || builders[spec.kind] || buildBuilding)(B, { ...spec, y: t.y }, this.signs);
+    this._foundation(t, B, info);
     info.inv = info.local.M.clone().invert();
     (t.footprints || (t.footprints = [])).push({ inv: info.inv, hw: spec.w / 2, hd: spec.d / 2, front: spec.porch === false ? 0.5 : spec.kind === 'courthouse' ? 3 : TUNING.boardwalk });
     t.buildings.push(info); this.stats.buildings++;
@@ -173,7 +177,11 @@ export default class TownSystem extends System {
       let ok = null;
       const tries = [];
       for (const alt of [{ at: lot.at, side: lot.side, back: lot.back || 0 }, ...(lot.alts || [])]) for (const shift of [0, 3, -3, 6, -6]) tries.push({ ...alt, at: alt.at + shift });
-      if (lot.search) for (let back = 0; back <= 24; back += 4) for (let k = 0; k < 60; k++) for (const side of [-1, 1]) tries.push({ at: lot.at + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 2, side, back }); // anywhere near the street
+      if (lot.search) { // anywhere near the street, nearest to the planned spot first, never past the courthouse
+        const more = [];
+        for (let back = 0; back <= 28; back += 4) for (let at = -34; at <= 86; at += 2) for (const side of [-1, 1]) more.push({ at, side, back, cost: Math.abs(at - lot.at) + back * 1.5 + (side !== lot.side ? 6 : 0) });
+        tries.push(...more.sort((a, b) => a.cost - b.cost));
+      }
       for (const tr of tries) {
         const at = tr.at, dist = S.street + S.boardwalk + lot.d / 2 + tr.back;
         const x = C.x + u.x * at + n.x * tr.side * dist, z = C.z + u.z * at + n.z * tr.side * dist;
@@ -192,7 +200,7 @@ export default class TownSystem extends System {
     // the courthouse closes the west end of the street
     for (const shift of [0, 4, 8, 12, 16, 20]) {
       const at = -44 + shift, x = C.x + u.x * at, z = C.z + u.z * at, yaw = Math.atan2(u.x, u.z);
-      if (this._clear(t, x, z, yaw, 14, 11, 3)) { const ci = this._place(t, ext.B, { id: 'courthouse', kind: 'courthouse', x, z, yaw, w: 14, d: 11, sign: 'courthouse' }); ci.at = at; break; }
+      if (this._clear(t, x, z, yaw, 14, 11, 3, 5)) { const ci = this._place(t, ext.B, { id: 'courthouse', kind: 'courthouse', x, z, yaw, w: 14, d: 11, sign: 'courthouse' }); ci.at = at; break; }
       if (shift === 20) this.stats.skipped.push(`courthouse (${this._why})`);
     }
     // boardwalks in the gaps between porches, street lamps, clutter
@@ -232,43 +240,126 @@ export default class TownSystem extends System {
     if (sh) { const f = sh.front.clone().addScaledVector(_dirOf(sh), 4); for (const r of ['copperbell', 'blackstone']) Object.assign(OFFICES[r], { x: f.x, z: f.z, name: "Copperbell sheriff's office" }); }
   }
 
+  /**
+   * Lays out an outpost from a plan in plaza coordinates (x east, z south of the centre), trying four rotations and
+   * a mirror and keeping the one whose buildings clear the roads best; anything still blocked is skipped.
+   * plan items: { type: 'adobe'|'frame'|'smithy'|'decor', x, z, yaw, w, d, spec?, build?(B, wx, wy, wz, wyaw) }
+   */
+  _layout(t, B, plan) {
+    const C = t.center;
+    let best = null;
+    for (const mirror of [1, -1]) for (let k = 0; k < 4; k++) {
+      const th = k * Math.PI / 2;
+      let fails = 0;
+      for (const it of plan) if (it.w) { const p = this._plazaPt(C, it.x * mirror, it.z, th); if (!this._clear(t, p.x, p.z, th + (mirror < 0 ? -it.yaw : it.yaw), it.w, it.d, it.porch ?? 2.6)) fails++; }
+      if (!best || fails < best.fails) best = { th, mirror, fails };
+    }
+    t.plaza = best;
+    const out = [];
+    for (const it of plan) {
+      const yaw = best.th + (best.mirror < 0 ? -(it.yaw || 0) : it.yaw || 0);
+      let p = this._plazaPt(C, it.x * best.mirror, it.z, best.th);
+      if (it.w) { // nudge a blocked building around its spot before giving up
+        const tries = [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3], [4, 4], [-4, 4], [4, -4], [-4, -4], [6, 0], [-6, 0], [0, 6], [0, -6], [8, 3], [-8, 3], [3, 8], [3, -8]];
+        const ok = tries.find(([dx, dz]) => { const q = this._plazaPt(C, it.x * best.mirror + dx, it.z + dz, best.th); return this._clear(t, q.x, q.z, yaw, it.w, it.d, it.porch ?? 2.6) && (p = q); });
+        if (!ok) { this.stats.skipped.push(`${it.spec?.id || it.type} (${this._why})`); continue; }
+      }
+      if (!it.w && (isBlocked(this.game.physics, p.x, p.z, it.r ?? 0.8) || this.terrain.getRoadInfo?.(p.x, p.z)?.distance < 3.6 + (it.r || 0) || this._inFootprint(t, p.x, p.z, (it.r ?? 0.8) + 0.4) || this.terrain.isWater?.(p.x, p.z))) continue;
+      if (it.spec) {
+        const kind = it.type === 'adobe' ? 'adobe' : it.spec.kind;
+        const info = this._place(t, B, { ...it.spec, x: p.x, z: p.z, yaw, builder: it.type === 'adobe' ? adobeBuilding : undefined, kind });
+        info.kind = it.spec.kind;
+        if (it.spec.counterOut) this._counterOut(t, B, info);
+        if (it.spec.home) t.spots.homes.push({ pos: info.front.clone().addScaledVector(_dirOf(info), 3), yaw: info.spec.yaw + Math.PI });
+        out.push(info);
+      } else it.build?.(B, p.x, t.y, p.z, yaw);
+    }
+    return out;
+  }
+  /** Is (x, z) within `pad` metres of a building already placed in this town (its porch included)? */
+  _inFootprint(t, x, z, pad) {
+    for (const f of t.footprints || []) { const q = _v.set(x, 0, z).applyMatrix4(f.inv); if (Math.abs(q.x) < f.hw + pad && q.z > -f.hd - pad && q.z < f.hd + f.front + pad) return true; }
+    return false;
+  }
+  _plazaPt(C, x, z, th) { return V(C.x + x * Math.cos(th) + z * Math.sin(th), C.z - x * Math.sin(th) + z * Math.cos(th)); }
+
   _buildSaltmesa() {
     const T = this.terrain, C = V(L.saltmesaPost.x, L.saltmesaPost.z), t = this._town('saltmesa', 'Saltmesa Trading Post', C, 70);
-    const ext = this._area(t, 'exterior'), R = rng(hash('saltmesa'));
-    const lots = [
-      { id: 'sm_trading', kind: 'trading', w: 12, d: 10, paint: 'adobe', roof: 'flat', sign: 'trading', shop: 'sm_store', counterOut: true, hitch: true },
-      { id: 'sm_cantina', kind: 'cantina', w: 10, d: 9, paint: 'adobe', roof: 'flat', sign: 'cantina', shop: 'sm_cantina', counterOut: true, chimney: true },
-      { id: 'sm_butcher', kind: 'butcher', w: 7, d: 7, paint: 'adobe', roof: 'flat', sign: 'butcher', shop: 'sm_butcher', counterOut: true },
-      { id: 'sm_stable', kind: 'stable', w: 11, d: 12, sign: 'stable', shop: 'sm_stable' },
-      { id: 'sm_house', kind: 'house', w: 6, d: 6, paint: 'adobe', roof: 'flat', porch: false },
+    const ext = this._area(t, 'exterior'), R = rng(hash('saltmesa')), PI = Math.PI;
+    const decor = (x, z, r, build) => ({ type: 'decor', x, z, r, build });
+    const plan = [
+      { type: 'adobe', x: 0, z: -17, yaw: 0, w: 14, d: 10, spec: { id: 'sm_trading', kind: 'trading', w: 14, d: 10, h: 3.6, sign: 'trading', shop: 'sm_store', counterOut: true, chimney: true } },
+      { type: 'adobe', x: -17, z: -2, yaw: PI / 2, w: 11, d: 9, spec: { id: 'sm_cantina', kind: 'cantina', w: 11, d: 9, sign: 'cantina', shop: 'sm_cantina', counterOut: true, chimney: true } },
+      { type: 'adobe', x: -8, z: 16, yaw: PI, w: 7, d: 7, spec: { id: 'sm_butcher', kind: 'butcher', w: 7, d: 7, h: 3, sign: 'butcher', shop: 'sm_butcher', counterOut: true, parapet: false } },
+      { type: 'adobe', x: 8, z: 17, yaw: PI, w: 8, d: 6, spec: { id: 'sm_house1', kind: 'house', w: 8, d: 6, h: 2.9, home: true, windows: 2 } },
+      { type: 'adobe', x: 20, z: -15, yaw: -PI / 2, w: 6, d: 6, spec: { id: 'sm_house2', kind: 'house', w: 6, d: 6, h: 2.8, home: true, parapet: false, windows: 1 } },
+      { type: 'adobe', x: 15.5, z: 2, yaw: -PI / 2, w: 5, d: 4.5, porch: 0.5, spec: { id: 'sm_stable', kind: 'stable', w: 5, d: 4.5, h: 2.7, sign: 'stable', shop: 'sm_stable', counterOut: true, ramada: false, parapet: false, windows: 0 } },
+      decor(27, 5, 2, (B, x, y, z, yaw) => { t.spots.corral = corral(B, x, y, z, yaw, 14, 12, R).setY(y); }),
+      decor(0, 1, 1.4, (B, x, y, z, yaw) => { well(B, x, y, z, yaw); t.spots.well = V(x, z).setY(y).add(V(1.8, 0)); }),
+      decor(12, -7, 2, (B, x, y, z, yaw) => { (this.fans || (this.fans = [])).push(this.group.add(windmill(B, x, y, z, yaw + 0.6, this.kit)).children.at(-1)); }),
+      decor(-10, -11, 1.4, (B, x, y, z, yaw) => { const top = horno(B, x, y, z, yaw + PI / 4); (t.chimneys || (t.chimneys = [])).push({ pos: top, forge: false }); }),
+      decor(-21, 7.5, 0.5, (B, x, y, z, yaw) => adobeWall(B, x, y, z, yaw + PI / 2, 7)),
+      decor(-17, 11, 0.5, (B, x, y, z, yaw) => adobeWall(B, x, y, z, yaw, 8)),
+      decor(-16.5, 7, 0.9, (B, x, y, z) => { const F = frame(B, x, y, z, 0); F.cyl('wood', 0.55, 0.55, 0.05, 0, 0.75, 0, {}, 12); F.cyl('trim', 0.06, 0.06, 0.75, 0, 0, 0, {}, 6); for (let i = 0; i < 3; i++) F.box('wood', 0.4, 0.45, 0.4, Math.cos(i * 2.1) * 0.9, 0.22, Math.sin(i * 2.1) * 0.9); F.col(1.1, 0.8, 1.1, 0, 0.4, 0); }),
+      decor(6, 21, 0.4, (B, x, y, z, yaw) => laundry(B, x, y, z, x + Math.cos(yaw) * 5.5, z - Math.sin(yaw) * 5.5)),
+      decor(-26, -14, 0.4, (B, x, y, z, yaw) => skullPost(B, x, y, z, yaw)),
+      decor(24, -24, 0.4, (B, x, y, z, yaw) => skullPost(B, x, y, z, yaw + 2)),
+      decor(9, -9, 3, (B, x, y, z, yaw) => wagon(B, T, x, z, yaw + 2.2, R)),
+      decor(-4, -10, 0.6, (B, x, y, z) => { barrel(B, T, x, z, R); barrel(B, T, x + 0.8, z + 0.2, R); crate(B, T, x + 0.4, z + 1.1, R, 2); }),
+      decor(4, -10.5, 0.6, (B, x, y, z) => { crate(B, T, x, z, R, 1); barrel(B, T, x + 1, z, R, true); }),
     ];
-    this._ring(t, ext.B, lots, 19, R);
-    for (let k = 0; k < 10; k++) { const a = R() * Math.PI * 2, r = 8 + R() * 6, x = C.x + Math.cos(a) * r, z = C.z + Math.sin(a) * r; if (!isBlocked(this.game.physics, x, z, 0.8) && !(T.getRoadInfo?.(x, z)?.distance < 3.4)) (R() < 0.5 ? barrel : crate)(ext.B, T, x, z, R, 1); }
+    // saguaros and boulders around the edge of the post
+    for (let k = 0; k < 16; k++) { const a = R() * PI * 2, r = 30 + R() * 14; plan.push(decor(Math.cos(a) * r, Math.sin(a) * r, 0.8, (B, x, y, z) => saguaro(B, x, T.getHeightAt(x, z), z, R))); }
+    this._layout(t, ext.B, plan);
+    for (let k = 0; k < 8; k++) t.spots.street.push(C.clone().add(V(Math.cos(k * 0.785) * 9, Math.sin(k * 0.785) * 9)).setY(t.y));
     t.exterior = ext.done();
   }
 
   _buildGreywind() {
     const T = this.terrain, C = V(L.lumberCamp.x, L.lumberCamp.z), t = this._town('greywind', 'Greywind Lumber Camp', C, 75);
-    const ext = this._area(t, 'exterior'), R = rng(hash('greywind'));
-    const lots = [
-      { id: 'gw_office', kind: 'office', w: 9, d: 8, paint: 'paintOchre', sign: 'lumber', falseFront: true, chimney: true },
-      { id: 'gw_bunk1', kind: 'bunkhouse', w: 12, d: 7, paint: 'grey', roof: 'gableSide', sign: 'bunkhouse', chimney: true },
-      { id: 'gw_bunk2', kind: 'bunkhouse', w: 12, d: 7, paint: 'grey', roof: 'gableSide', chimney: true },
-      { id: 'gw_cook', kind: 'house', w: 7, d: 7, paint: 'wood', roof: 'gableSide', chimney: true, shop: 'gw_cook', counterOut: true },
+    const ext = this._area(t, 'exterior'), R = rng(hash('greywind')), PI = Math.PI;
+    const decor = (x, z, r, build) => ({ type: 'decor', x, z, r, build });
+    const smoke = (p) => (t.chimneys || (t.chimneys = [])).push({ pos: p, forge: false });
+    const plan = [
+      { type: 'frame', x: 0, z: -18, yaw: 0, w: 10, d: 8, spec: { id: 'gw_office', kind: 'office', w: 10, d: 8, paint: 'paintOchre', sign: 'lumber', falseFront: true, chimney: true, snow: true, hitch: true } },
+      { type: 'frame', x: -17, z: -4, yaw: PI / 2, w: 13, d: 7, spec: { id: 'gw_bunk1', kind: 'bunkhouse', w: 13, d: 7, paint: 'grey', roof: 'gableSide', sign: 'bunkhouse', chimney: true, snow: true, home: true } },
+      { type: 'frame', x: -17, z: 11, yaw: PI / 2, w: 13, d: 7, spec: { id: 'gw_bunk2', kind: 'bunkhouse', w: 13, d: 7, paint: 'grey', roof: 'gableSide', chimney: true, snow: true, home: true } },
+      { type: 'frame', x: 16, z: -9, yaw: -PI / 2, w: 8, d: 7, spec: { id: 'gw_cook', kind: 'house', w: 8, d: 7, paint: 'wood', roof: 'gableSide', chimney: true, snow: true, shop: 'gw_cook', counterOut: true } },
+      { type: 'frame', x: 7, z: 19, yaw: PI, w: 16, d: 9, porch: 1, spec: { id: 'gw_sawmill', kind: 'sawmill', w: 16, d: 9, sign: 'sawmill' } },
+      decor(15, 5, 2.4, (B, x, y, z, yaw) => smoke(tent(B, x, y, z, yaw - PI / 2))),
+      decor(15, 11, 2.4, (B, x, y, z, yaw) => smoke(tent(B, x, y, z, yaw - PI / 2))),
+      decor(24, -17, 0.9, (B, x, y, z, yaw) => outhouse(B, x, y, z, yaw - PI / 2)),
+      decor(-7, 24, 2, (B, x, y, z, yaw) => waterTower(B, x, y, z, yaw)),
+      decor(21, 20, 2.6, (B, x, y, z, yaw) => smoke(steamDonkey(B, x, y, z, yaw + 0.4))),
+      decor(-2, 32, 3, (B, x, y, z, yaw) => logDeck(B, x, y, z, yaw, 9, 4, R)),
+      decor(-13, 31, 3, (B, x, y, z, yaw) => logDeck(B, x, y, z, yaw + 0.1, 8, 3, R)),
+      decor(16, 29, 2, (B, x, y, z, yaw) => lumberStack(B, x, y, z, yaw + 0.2, R)),
+      decor(22, 28, 2, (B, x, y, z, yaw) => lumberStack(B, x, y, z, yaw - 0.1, R)),
+      decor(2, 26, 1.5, (B, x, y, z) => sawdustPile(B, x, y, z, 2.4)),
+      decor(12, 25, 1.2, (B, x, y, z) => sawdustPile(B, x, y, z, 1.6)),
+      decor(21, -1, 1.2, (B, x, y, z, yaw) => firewood(B, x, y, z, yaw + PI / 2)),
+      decor(-22, 4, 1.2, (B, x, y, z, yaw) => firewood(B, x, y, z, yaw + PI / 2, 3)),
+      decor(4, 3, 2.6, (B, x, y, z, yaw) => logSled(B, x, y, z, yaw + 0.5, R)),
+      decor(0, -9, 0.4, (B, x, y, z) => flagpole(B, x, y, z)),
+      decor(-6, -8, 0.6, (B, x, y, z) => { barrel(B, T, x, z, R); crate(B, T, x + 1, z, R, 2); }),
     ];
-    this._ring(t, ext.B, lots, 20, R);
-    // the sawmill: a long open shed with a carriage, a blade and log decks
-    for (const shift of [0, 1, 2, 3]) {
-      const a = Math.PI * 0.25 + shift * 0.9, x = C.x + Math.cos(a) * 30, z = C.z + Math.sin(a) * 30, yaw = Math.atan2(C.x - x, C.z - z);
-      if (!this._clear(t, x, z, yaw, 16, 9, 1)) continue;
-      const info = this._place(t, ext.B, { id: 'gw_sawmill', kind: 'sawmill', x, z, yaw, w: 16, d: 9, sign: 'sawmill' });
-      const F = info.local;
-      F.box('wood', 12, 0.5, 1.2, 0, 0.9, 0.5); F.cyl('iron', 0.8, 0.8, 0.04, 1.5, 1.2, 0.5, { rx: Math.PI / 2 }, 20);
+    // stumps across the clearing, pines ringing it
+    for (let k = 0; k < 34; k++) { const a = R() * PI * 2, r = 12 + R() * 26; plan.push(decor(Math.cos(a) * r, Math.sin(a) * r, 0.6, (B, x, y, z) => stump(B, x, T.getHeightAt(x, z), z, R))); }
+    for (let k = 0; k < 46; k++) { const a = (k / 46) * PI * 2 + R() * 0.12, r = 40 + R() * 12; plan.push(decor(Math.cos(a) * r, Math.sin(a) * r, 1.2, (B, x, y, z) => pine(B, x, T.getHeightAt(x, z), z, R, true, 0.85 + R() * 0.4))); }
+    const placed = this._layout(t, ext.B, plan);
+    // the sawmill's working parts: carriage, blade, log on the carriage, sawdust underneath
+    const mill = placed.find((b) => b.id === 'gw_sawmill');
+    if (mill) {
+      const F = mill.local;
+      F.box('wood', 12, 0.5, 1.2, 0, 0.9, 0.5); F.cyl('iron', 0.85, 0.85, 0.04, 1.5, 1.2, 0.5, { rx: Math.PI / 2 }, 24);
+      F.cyl('barkOak', 0.36, 0.34, 6, -5.5, 1.5, 0.5, { rz: -Math.PI / 2 }, 10);
+      F.box('iron', 0.9, 0.9, 0.9, 1.5, 0.6, -0.6); F.cyl('iron', 0.25, 0.25, 1.2, 1.5, 0.6, -1.4, { rx: Math.PI / 2 }, 10);
       for (let i = 0; i < 6; i++) F.cyl('barkOak', 0.32, 0.32, 7, -5 + (i % 3) * 0.7, 0.32 + Math.floor(i / 3) * 0.6, 3.6 + (i % 3) * 0.05, { rz: Math.PI / 2 }, 10);
       F.col(7, 1.3, 2, -5, 0.65, 3.6, { tag: 'logs' });
-      break;
+      F.box('snow', 16.4, 0.1, 9.4, 0, 3.78, 0, { rx: -0.15 });
     }
-    for (let k = 0; k < 6; k++) { const a = R() * Math.PI * 2, r = 10 + R() * 8, x = C.x + Math.cos(a) * r, z = C.z + Math.sin(a) * r; if (!isBlocked(this.game.physics, x, z, 2) && !(T.getRoadInfo?.(x, z)?.distance < 4)) for (let i = 0; i < 3; i++) ext.B.cyl('barkOak', 0.3, 0.3, 5, { x: x + (i - 1) * 0.62, y: T.getHeightAt(x, z) + 0.3, z, rz: Math.PI / 2, ry: a }, 10); }
+    for (let k = 0; k < 8; k++) t.spots.street.push(C.clone().add(V(Math.cos(k * 0.785) * 8, Math.sin(k * 0.785) * 8)).setY(t.y));
+    t.spots.well = C.clone();
     t.exterior = ext.done();
   }
 
@@ -290,6 +381,17 @@ export default class TownSystem extends System {
     }
     t.spots.well = C.clone();
     for (let k = 0; k < 6; k++) t.spots.street.push(C.clone().add(V(Math.cos(k) * 9, Math.sin(k) * 9)).setY(t.y));
+  }
+
+  /** Where the ground falls away a little under a lot, a stone foundation reaches down to it. */
+  _foundation(t, B, info) {
+    const sp = info.spec, c = Math.cos(sp.yaw), s = Math.sin(sp.yaw), T = this.terrain;
+    let low = t.y;
+    for (const [lx, lz] of [[-sp.w / 2, -sp.d / 2], [sp.w / 2, -sp.d / 2], [-sp.w / 2, sp.d / 2 + 2.6], [sp.w / 2, sp.d / 2 + 2.6]]) low = Math.min(low, T.getHeightAt(sp.x + lx * c + lz * s, sp.z - lx * s + lz * c));
+    const drop = t.y - low;
+    if (drop < 0.08) return;
+    const F = info.local, depth = sp.d + (info.porch ? info.porch.d : 0);
+    F.box('stone', sp.w + 0.3, drop + 0.3, depth + 0.2, 0, -drop / 2 + 0.05, (depth - sp.d) / 2);
   }
 
   /** Furnishes an interior and registers its anchors. */
@@ -489,6 +591,7 @@ export default class TownSystem extends System {
     const g = this.game;
     if (!this.towns.size) return;
     this._doorsTick(dt);
+    if (this.fans) { const wind = g.sys('weather').wind, ws = wind ? Math.hypot(wind.x, wind.z) : 1; for (const f of this.fans) f.rotation.z += dt * (0.6 + ws * 0.5); } // windmill fans turn with the wind
     // dusk: lanterns and windows light up
     const sky = g.sys('sky'), day = typeof sky.daylight === 'number' ? sky.daylight : sky.isNight?.() ? 0 : 1;
     const lit = day < TUNING.duskDaylight;

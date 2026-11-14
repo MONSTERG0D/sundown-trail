@@ -1162,3 +1162,38 @@ One entry per part, newest last. Paste this file into every build chat with GAME
 - Part 13: the ranch house can reuse buildBuilding and furnish.
 - Part 14: the satchel lists purchases; the map can show `towns.buildings()`.
 - Part 15: the bounty board's `WANTED` list becomes jobs, rumors become encounters, and Mae, Okafor and June can stand at counters (June already runs the telegraph).
+
+## Part 9 addition: Saltmesa and Greywind detail pass (15 Nov 2026)
+
+The user found both outposts plain and wrong (a red Copperbell barn in the desert, bare boxes, no snow on Greywind's roofs, an empty clearing).
+
+**Built:**
+- **town/Outposts.js**:
+  - **Saltmesa adobe kit**:
+    - thick plastered walls with stepped parapets, protruding vigas, canales
+    - deep-set windows with teal shutters, plank doors under heavy lintels
+    - ramadas of rough poles and latilla sticks with lanterns
+    - chile ristras, benches, terracotta pots with cacti
+  - **Saltmesa set pieces**:
+    - a stone well with a roofed windlass
+    - a windmill on a braced tower with a stock tank (its fan turns with the wind)
+    - a beehive horno oven that smokes, a walled cantina patio with a table
+    - a pole corral with a shade ramada, trough and hay (the livery is now an adobe tack room beside it)
+    - saguaros, cattle skulls on posts, a laundry line, a wagon, barrels and crates
+  - **Greywind kit**:
+    - snow-capped pines ringing the clearing, stumps across it
+    - log decks with ringed ends along the skidway, stacked lumber, sawdust heaps
+    - a water tower, a steam donkey engine on a log sled (smoking)
+    - two canvas wall tents with stovepipes, firewood ricks, an outhouse, a loaded log sled, a flagpole
+    - the sawmill with its carriage, blade, engine and a log on the carriage
+- **Buildings.js**:
+  - `snow` on any building (snow on gable slopes, flat roofs and porch awnings)
+  - new materials: snow, pine needles, cactus, terracotta, chiles, tent canvas, sawdust, teal paint, log ends
+- **TownSystem.js**:
+  - Outposts are laid out from designed plans (plaza and clearing coordinates). The layout tries four rotations and a mirror and keeps the one that clears the roads best; blocked buildings get nudged before being skipped; set dressing avoids buildings, roads and water.
+  - Copperbell: lots where the ground rises are rejected; where it falls away (up to 0.9 m, or 5 m for the courthouse) a stone foundation reaches down to it. The church and a house search for better lots.
+
+**Tests:**
+- In the user's browser (real terrain): all 30 buildings placed, none skipped.
+- Saltmesa reads as an adobe trading post among red mesas; Greywind is a snowy camp ringed by pines.
+- `npm test` 43 pass.
