@@ -90,7 +90,7 @@ export default class Props extends System {
         ring(L.saltmesaPost, 10, (b, x, z) => (R() < 0.5 ? barrel(b, T, x, z, R, R() < 0.2) : crate(b, T, x, z, R, 1 + Math.floor(R() * 2))));
         ring(L.lumberCamp, 12, (b, x, z) => (R() < 0.6 ? crate(b, T, x, z, R, 1) : barrel(b, T, x, z, R)));
         ring(L.cinderHideout, 9, (b, x, z) => (R() < 0.5 ? barrel(b, T, x, z, R, R() < 0.4) : crate(b, T, x, z, R, 1)));
-        ring(L.copperbell, 8, (b, x, z) => (R() < 0.4 ? haystack(b, T, x, z, R) : barrel(b, T, x, z, R)));
+        // Copperbell's clutter moved to the town (Part 9)
       });
     }
     this.stats.colliders = this.colliders.length;
