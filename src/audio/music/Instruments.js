@@ -10,6 +10,7 @@ import { SR, samples, white, pink, shape, ad, ahr, mix, biquad, lp1, hp1, osc, p
  *  fiddle  bowed saw through a violin body, delayed vibrato          harmonica reedy pulse, breath, vibrato
  *  whistle breathy sine                                              strings tremolo section, three detuned saws
  *  pad     slow, dark, wide                                          drums   low drum, frame drum, rim click, shaker
+ *  hum     (Part 13) a closed-mouth hum for the campfire
  */
 export const TUNING = { spacing: 5, release: { pluck: 0.25, sustain: 0.18, pad: 0.9 } };
 
@@ -79,6 +80,13 @@ const RENDER = {
     shape(d, (t) => Math.min(1, t / 0.12) * (0.55 + 0.45 * Math.abs(Math.sin(t * Math.PI * 11.5))));
     return { ...sustainLoop(finish(d, 0.5, { fadeOut: 0 }), 0.72, 0.05) };
   },
+  hum: (m, r) => { // Added in Part 13: a voice humming with closed lips, for the campfire
+    const f = hz(m), n = samples(2.6), vib = (t) => 1 + 0.007 * Math.min(1, Math.max(0, (t - 0.3) / 0.4)) * Math.sin(t * 2 * Math.PI * 4.8);
+    const src = osc(n, (t) => f * vib(t), 'saw'); mix(src, osc(n, (t) => f * vib(t)), 1.2); mix(src, white(n, r), 0.02);
+    const d = formant(src, 'u', 0.9, 4); lp1(d, 1100); lp1(d, 1800); biquad(d, 'peak', 250, 1, 4);
+    shape(d, (t) => Math.min(1, t / 0.12));
+    return { ...sustainLoop(finish(d, 0.5, { fadeOut: 0 }), 0.8) };
+  },
   pad: (m, r) => {
     const f = hz(m), n = samples(3.2), d = new Float32Array(n);
     for (const c of [-0.008, -0.002, 0.004, 0.009]) mix(d, osc(n, f * (1 + c), 'saw', r()), 0.25);
@@ -101,7 +109,7 @@ const DRUMS = {
 export const INSTRUMENTS = {
   guitar: { range: [40, 81], kind: 'pluck' }, banjo: { range: [55, 86], kind: 'pluck' }, bass: { range: [28, 57], kind: 'pluck' },
   piano: { range: [36, 91], kind: 'pluck' }, fiddle: { range: [55, 91], kind: 'sustain' }, harmonica: { range: [55, 86], kind: 'sustain' },
-  whistle: { range: [67, 96], kind: 'sustain' }, strings: { range: [36, 81], kind: 'sustain' }, pad: { range: [36, 74], kind: 'pad' },
+  whistle: { range: [67, 96], kind: 'sustain' }, hum: { range: [45, 74], kind: 'sustain' }, strings: { range: [36, 81], kind: 'sustain' }, pad: { range: [36, 74], kind: 'pad' },
 };
 export const DRUM_NAMES = Object.keys(DRUMS);
 

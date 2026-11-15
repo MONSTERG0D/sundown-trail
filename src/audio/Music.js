@@ -128,12 +128,16 @@ export default class Music extends System {
     if (P.positionX) { P.positionX.value = p.x; P.positionY.value = p.y + 1; P.positionZ.value = p.z; } else P.setPosition(p.x, p.y + 1, p.z);
   }
 
-  /** Test helper: plays the main motif on an instrument. */
-  playMotif(inst = 'guitar') {
-    if (!this._graph()) return;
-    const c = new Composer('explore', rng(3)), notes = c.transform('orig'), now = this.game.audio.ctx.currentTime + 0.05;
-    let t = 0; const ev = notes.map((n) => { const e = { tick: t, inst, midi: c.T.midi(n.deg, inst === 'whistle' ? 1 : 0), dur: n.dur, vel: 0.7, part: 'motif' }; t += n.dur; return e; });
+  /**
+   * Plays the main motif on an instrument (a test helper; Part 13's campfire hums it).
+   * Added in Part 13: opts { mood, transform: 'orig'|'inv'|'aug'|…, octave, vel } — returns its length in seconds.
+   */
+  playMotif(inst = 'guitar', { mood = 'explore', transform = 'orig', octave = null, vel = 0.7 } = {}) {
+    if (!this._graph()) return 0;
+    const c = new Composer(mood, rng(3)), notes = c.transform(transform), now = this.game.audio.ctx.currentTime + 0.05, oct = octave ?? (inst === 'whistle' ? 1 : 0);
+    let t = 0; const ev = notes.map((n) => { const e = { tick: t, inst, midi: c.T.midi(n.deg, oct), dur: n.dur, vel, part: 'motif' }; t += n.dur; return e; });
     this.seq.schedule(ev, now, c.tick, this.stingerBus);
+    return t * c.tick;
   }
 
   serialize() { return {}; }
