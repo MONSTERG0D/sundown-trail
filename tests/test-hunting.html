@@ -103,8 +103,16 @@
       for (let k = 0; k < 3; k++) { const ks = sc * (1.25 - k * 0.3); m4.compose(p3.set(x, (2 + k * 2) * sc, z), q.identity(), s3.set(ks, ks, ks)); cones.setMatrixAt(i * 3 + k, m4); }
     }
     trunks.castShadow = cones.castShadow = true; game.scene.add(trunks, cones);
-    const tuftG = new THREE.ConeGeometry(0.22, 0.9, 5); tuftG.translate(0, 0.45, 0);
-    const tufts = new THREE.InstancedMesh(tuftG, new THREE.MeshStandardMaterial({ color: 0xa89a58, roughness: 1 }), 900);
+    // clumps of tall dry grass: thin blades leaning out from a root, darker at the base (stand-in for Part 3's grass)
+    const blades = [], cols = [], cBase = new THREE.Color(0x5e5a2e), cTip = new THREE.Color(0xc8b46a);
+    for (let k = 0; k < 11; k++) {
+      const a = (k / 11) * Math.PI * 2 + rng() * 0.5, lean = 0.15 + rng() * 0.35, h = 0.55 + rng() * 0.45, w = 0.025 + rng() * 0.015;
+      const ox = Math.cos(a) * 0.05, oz = Math.sin(a) * 0.05, tx = ox + Math.cos(a) * lean, tz = oz + Math.sin(a) * lean, px = -Math.sin(a) * w, pz = Math.cos(a) * w;
+      blades.push(ox - px, 0, oz - pz, ox + px, 0, oz + pz, tx, h, tz);
+      cols.push(...cBase.toArray(), ...cBase.toArray(), ...cTip.toArray());
+    }
+    const tuftG = new THREE.BufferGeometry(); tuftG.setAttribute('position', new THREE.Float32BufferAttribute(blades, 3)); tuftG.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); tuftG.computeVertexNormals();
+    const tufts = new THREE.InstancedMesh(tuftG, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }), 900);
     for (let i = 0; i < 900; i++) { const cx = (rng() - 0.5) * 120, cz = -20 - rng() * 60, sc = 0.6 + rng() * 0.8; m4.compose(p3.set(O.x + cx + (rng() - 0.5) * 4, 0, O.z + cz), q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rng() * 6), s3.set(sc, sc * (0.8 + rng() * 0.6), sc)); tufts.setMatrixAt(i, m4); }
     game.scene.add(tufts);
 
