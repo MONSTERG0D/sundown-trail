@@ -1616,3 +1616,93 @@ The user found both outposts plain and wrong (a red Copperbell barn in the deser
   - Copperbell is discovered on arrival. Beans cap at 10. The slot meta saves with "Copperbell". No page errors.
 - **Screenshots**: HUD at 1280×720, a 740×360 phone and 3840×2160 4K; the map, zoomed and at phone size; satchel, journal stats, pause and settings.
 - **User's machine** (Browser pane, index.html, High quality): the title has the new menu; a new game shows the minimap with a GPS route and the rings; the 2048 px map baked in the background in 3.8 s; map, satchel and journal pause and return to playing; no system errors.
+
+## Part 15: missions, story and encounters (16 Nov 2026)
+
+**Built:**
+- **missions/MissionSystem.js** ('missions'): `register`, `start`, `active`, `complete`, `fail`, `available`, plus `abandon` and `canStart`.
+  - Missions are data: `{ id, title, kind: main|side|job|bounty|stranger|encounter, giver, requires(flags, game), steps, rewards, music, story, summary, onComplete }`.
+  - **Givers**: missions you can start show a star on the map and an E prompt where they start (Mae, a person in town, a place). The story missions announce themselves.
+  - **Cards**: a letterboxed title card opens and closes each mission (chapter, title, rewards); failing shows a red card.
+  - **Flags** carry branches across missions and saves.
+  - **Failing or dying** inside a mission fades out, clears its stage and restarts at the last checkpoint. Outside a mission you wake at the last camp, the ranch or the last town you passed through.
+  - Saves keep the done missions, flags, the running mission and its checkpoint.
+  - A new game starts mission 1 automatically.
+- **missions/MissionRunner.js** runs the steps.
+  - Step types: goto, ride, talk (expected results, re-offered if you walk off mid-choice), dialogue, kill (surrender counts), survive, wait, defend, escort (wagon or person), follow, chase, hogtie, collect, deliver, stealth (or a branch when spotted), duel, cutscene, custom.
+  - Every step can define setup (it re-stages checkpoints), onStart/onEnd, fail(ctx) checks each frame, during(ctx) scripting, and next (an id, 'complete' or a function, for branches).
+  - Waypoints and map markers follow the step. The journal gets each step.
+- **missions/Stage.js**: everything a mission puts in the world, cleared in one call. Contents:
+  - people with mission ids
+  - gangs and tags; `attack()` turns a tag on Eli
+  - horses, wagons, fires (flames, embers, smoke, flickering light, crackle), cabins from the town kit, pickups, interactions, timers
+  - named places: `start`, `ranch`, `ranchYard`, `copperbell`, Copperbell's buildings, `office`, every WORLD location, `road:<id>:<t>`, `flat:<x>,<z>`
+  - road paths, spoken lines in turn, and teleporting Eli with his horse
+- **missions/Wagon.js**: wagons and the payroll coach.
+  - Two real horses pull a timber box on turning wheels along road points, with a driver on the box, an optional strongbox, and a moving collider.
+  - The wagon stops when the team falls or the driver dies or bolts.
+- **missions/Cutscene.js**: `play(shots, { ctx, skippable })`.
+  - Shot fields: `from`/`to` and `look`/`lookTo` in world coordinates or relative to a person (their own frame), eased; spoken lines on cue (Eli's or an NPC's voice); `stage()` hooks; fade in or out; shake.
+  - The state is 'cutscene' while it plays: the HUD hides everything but subtitles, and Esc, Space, Enter, E, A, B or the Skip button skips. A skip still runs the remaining staging.
+- **missions/Duel.js**: the noon duel (missions 5 and 7, plus a drunk's challenge on the road).
+  - The camera circles, then goes over Eli's shoulder; Juniper steps off the line.
+  - A bell rings after 2.4–5.5 s. Drawing early loses the duel and costs 2 honor.
+  - After the bell, draw (fire, aim, E, A or tap), and time slows to 0.35. A reticle sways around his chest and you fire inside the ring before his draw clock runs out. Opponent skill sets the clock: Ransome 0.72, Vane harder, the drunk easy. Focus level 2 steadies the sway.
+  - `cancel()` for skipped steps.
+- **missions/Sets.js**: permanent story sets.
+  - Judge Crane's two-storey white house with a balcony inside the estate fence, and the brick deed vault beside it.
+  - The Cinder Boys' camp: four tents round a fire ring, a woodpile, crates and barrels.
+- **The story (missions/missions/main.js, finale.js, dialogues.js)**: all seven missions, each with a set piece and a ✦ choice where the Bible has one.
+  1. **Homecoming**: dawn on the Fort Granger road (opening cutscene). The tutorial teaches riding, dismounting, Mae's introduction, whistling, making camp and sleeping.
+  2. **Paper and Lead**: the deed book at the courthouse, Sheriff Pruitt, the general store, greeting. ✦ Help, pay off or ignore Tom Reese and the land agent. Then the Brass Rail and a fistfight with Dutch Keller.
+  3. **Blackstone Weather**: the Talbot homestead on fire; drive off the riders. ✦ Spare or execute their surrendering leader.
+  4. **The Payroll Road**: ✦ rob the payroll coach ($600, −honor) or escort Marshal Okafor's evidence wagon. Both lead to Pike.
+  5. **Saltmesa**: the trader, the canyon ambush in the narrows, Ransome's camp, and a noon duel. ✦ Spare Pike (testimony) or kill him (his ledger).
+  6. **Greywind**: the snowy lumber camp at night. Sneak to the office, or go in loud; the safe, the deed, then a downhill chase.
+  7. **Sundown**:
+     - **Honest path (honor ≥ 20)**: hand the deed and testimony to Okafor, hold the courthouse against Crane's men, duel Silas Vane, Crane arrested.
+     - **Outlaw path**: storm the estate, burn the deed vault, duel Vane, ride away wanted.
+  - **Epilogue** at the ranch at sundown: four shots whose lines reflect the ending, honor, the companions and the ranch level.
+- **Side content (missions/missions/side.js, bounties/Bounties.js)**:
+  - **Recruitment**: Hollis ("An Old Gun": six bottles in twenty seconds), June ("The Wire": who cuts the telegraph line), Abel ("Horse Sense": rustlers took his stock).
+  - **Six jobs**: quinine to Saltmesa, mail to Greywind, seed for the Talbots, the preacher's escort, the ore wagon, the Fort Granger stage. They pay within the Bible's $15–40.
+  - **Horse breaking**: Abel's daily horse-breaking job from Part 13.
+  - **Three stranger chains**: Old Pete's map → claim jumpers; the widow at the Hanging Oak → Gus Pell; the stolen church bell → Sunday bell.
+  - **Bounties**: the sheriff's board posters (Loomis, Calloway, Whitmore, Hatcher, Voss) become jobs. Each has a hideout camp with a few hard men. Report the target dead for the dead reward, or hogtie him and bring him to the sheriff's office for the alive reward. Ransome's poster stays for the story.
+- **missions/Encounters.js** ('encounters'): `trigger(id?)`, `active`.
+  - One every 2–4 minutes in the saddle, picked from the regional pool, never the same type twice running, each with a 10-minute cooldown.
+  - Never in a town or outpost, during a mission, or while wanted; daytime-only types wait for day.
+  - Staged 60–90 m ahead, on the road when you're on one. An encounter ends when its steps do or when you ride 220 m on.
+- **The twelve encounters (missions/encounters/index.js)**: snakebite, broken wheel, ambush, robbery in progress, the prisoner, a drunk's challenge (a duel), lost traveler, wolves on a rider, poacher, runaway horse, funeral procession, travelling preacher. They carry the Bible's honor values (help a stranger +5, rob −5…).
+- **Other changes**:
+  - UI: the HUD shows only subtitles in cutscenes.
+  - NPCSystem: `addHostility(a, b)` (factions ally, outlaw).
+  - Foley: a duel bell.
+  - Styles for mission cards, the skip button and the duel.
+
+**Fixed while testing:**
+- A mission's title card could start the next mission's runner if the mission was abandoned or replaced during the card.
+- Three checkpoints (Saltmesa noon, Hollis's bottles, Old Pete's search) lost people spawned by earlier steps. `restage()` brings them back.
+
+**Tests:**
+- **Node**:
+  - All 40 missions and encounters have known step types, unique ids, real `next` targets, and registered, valid dialogue trees. There are twelve encounters.
+  - The story unlocks in order: Sundown waits for Greywind, and the epilogue follows either ending.
+  - Story rewards stay within $25–150 (payroll $600).
+  - `npm test` 57 pass (2 new).
+- **Headless main game**:
+  - New game autostarts Homecoming with its card and the dawn cutscene.
+  - Every mission (8 story, 3 recruitment, 6 jobs, 6 stranger, 5 bounties) runs from start to DONE by skipping steps, with no errors. The outlaw ending finishes too.
+  - The honest path (honor 30, Pike spared) finishes: branch → hand-over → courthouse siege → Vane duel → arrest; the epilogue reads `ending=honest`.
+  - Death in Paper and Lead at the saloon restarts at the saloon checkpoint.
+  - Every checkpoint of every mission re-stages the people its later steps need.
+  - All 12 encounters start and stage their people.
+  - The Saltmesa duel was played for real: the bell, the draw, the aim inside the ring; Ransome falls and the mission moves on to Pike.
+- **Screenshots**: the noon duel (circle and aim), the estate house and vault, the hideout camp.
+- **tests/test-missions.html**:
+  - Pick any mission and start it with or without its card; go to any step; skip, complete, fail or abandon; kill the enemies; die to test checkpoints.
+  - Set the branch flags (Reese, the thug, payroll, Pike, loud Greywind) and honor; mark the story done up to any chapter.
+  - Trigger any encounter or a random one, or let them come while riding.
+  - Mount, noon, night, money, guns. The readout follows mission, step, checkpoint, stage, flags, available missions and encounters.
+- **Cutscene camera**: it never goes below the ground (keeps 1.4 m above the terrain); the dawn opening was framing from inside a hill near the map edge.
+- **User's machine** (Browser pane, index.html): a new game shows the Homecoming card, then the dawn cutscene (letterboxed, with Skip) over Eli riding the Fort Granger road; 40 missions and the story sets are loaded; no system errors.

@@ -856,5 +856,50 @@ await test('settings: Part 14 defaults exist and graphics overrides apply on top
   assert.equal(q.shadows, false); assert.equal(q.drawDistance, PRESETS.high.drawDistance); assert.equal(q.scaleMax, 0.5); assert.ok(q.scaleMin <= q.scaleMax);
 });
 
+console.log('missions (Part 15)');
+const { MAIN_MISSIONS } = await import('../../src/missions/missions/main.js');
+const { FINAL_MISSIONS } = await import('../../src/missions/missions/finale.js');
+const { SIDE_MISSIONS } = await import('../../src/missions/missions/side.js');
+const { STORY_DIALOGUES } = await import('../../src/missions/missions/dialogues.js');
+const { ENCOUNTERS, ENCOUNTER_TREES } = await import('../../src/missions/encounters/index.js');
+const { TYPES } = await import('../../src/missions/MissionRunner.js');
+
+await test('missions: every step has a known type, unique id and a real next; every tree exists and is valid', () => {
+  const all = [...MAIN_MISSIONS, ...FINAL_MISSIONS, ...SIDE_MISSIONS, ...ENCOUNTERS];
+  const trees = new Set([...DIALOGUES, ...STORY_DIALOGUES, ...ENCOUNTER_TREES].map((t) => t.id));
+  const ids = new Set();
+  for (const m of all) {
+    assert.ok(!ids.has(m.id), `unique mission id ${m.id}`); ids.add(m.id);
+    assert.ok(Array.isArray(m.steps) && m.steps.length, `${m.id} has steps`);
+    const sid = new Set(m.steps.map((x) => x.id));
+    assert.equal(sid.size, m.steps.length, `${m.id}: step ids are unique`);
+    for (const st of m.steps) {
+      assert.ok(TYPES[st.type], `${m.id}/${st.id}: type ${st.type}`);
+      if (typeof st.next === 'string') assert.ok(st.next === 'complete' || sid.has(st.next), `${m.id}/${st.id} → ${st.next}`);
+      if (typeof st.tree === 'string') assert.ok(trees.has(st.tree), `${m.id}/${st.id}: tree ${st.tree}`);
+      if (st.tree && typeof st.tree === 'object') assert.deepEqual(validateTree(st.tree), [], `${m.id}/${st.id}: inline tree`);
+    }
+  }
+  for (const t of [...STORY_DIALOGUES, ...ENCOUNTER_TREES]) assert.deepEqual(validateTree(t), [], `tree ${t.id}`);
+  assert.equal(ENCOUNTERS.length, 12, 'twelve road encounters');
+});
+
+await test('story: the seven missions unlock in order and the epilogue follows either ending', () => {
+  const story = [...MAIN_MISSIONS, ...FINAL_MISSIONS].filter((m) => m.kind === 'main');
+  assert.deepEqual(story.map((m) => m.id), ['homecoming', 'paperLead', 'weather', 'payroll', 'saltmesa', 'greywind', 'sundown', 'epilogue']);
+  const flags = {}, g = { get: () => null, sys: () => ({}) };
+  for (const m of story) {
+    if (m.requires) assert.equal(!!m.requires(flags, g), true, `${m.id} opens after the one before`);
+    flags[`done_${m.id}`] = true;
+  }
+  const sd = story.find((m) => m.id === 'sundown');
+  assert.equal(!!sd.requires({ done_greywind: true }, g), true);
+  assert.equal(!!sd.requires({}, g), false, 'Sundown waits for Greywind');
+  const ep = story.find((m) => m.id === 'epilogue');
+  for (const ending of ['honest', 'outlaw']) assert.equal(!!ep.requires({ done_sundown: true, ending }, g), true, `epilogue after the ${ending} ending`);
+  const r = (m) => (typeof m.rewards === 'function' ? m.rewards({}, g) : m.rewards || {});
+  for (const m of story) { const v = r(m); if (v.money) assert.ok(v.money >= 25 && v.money <= 600, `${m.id} pays within the Bible's $25–150 (payroll $600)`); }
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

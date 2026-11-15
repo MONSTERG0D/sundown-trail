@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Part 15 test: missions</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap">
+  <link rel="stylesheet" href="../style.css">
+  <script type="importmap">
+  { "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  } }
+  </script>
+  <style>
+    .tm-help { position: fixed; right: calc(12px + var(--safe-right)); top: calc(12px + var(--safe-top)); z-index: 55; width: min(380px, 88vw); padding: 12px 14px; font-size: 13px; line-height: 1.35; max-height: calc(100vh - 24px); overflow: auto; }
+    .tm-help h2 { font-size: 18px; margin-bottom: 4px; } .tm-help h3 { font: 14px Rye, Georgia, serif; margin: 8px 0 2px; color: var(--rust); }
+    .tm-row { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0; align-items: center; }
+    .tm-row .sd-button { min-height: 36px; padding: 3px 8px; font-size: 12px; width: auto; flex: 1 1 auto; text-align: center; }
+    .tm-row select { flex: 1; min-width: 0; font: inherit; padding: 4px; }
+    .tm-row label { display: flex; gap: 4px; align-items: center; font-size: 12px; }
+    .tm-stats { white-space: pre-wrap; font: 11px/1.35 ui-monospace, Consolas, monospace; background: rgba(0, 0, 0, 0.06); padding: 6px; max-height: 220px; overflow: auto; }
+    .tm-wait { position: fixed; inset: 0; display: grid; place-items: center; z-index: 80; background: rgba(29, 22, 16, 0.6); color: #efe2c2; font: 20px Rye, Georgia, serif; }
+    .tm-show { position: fixed; right: calc(12px + var(--safe-right)); bottom: calc(12px + var(--safe-bottom)); z-index: 56; width: auto; min-height: 44px; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="ui-root"></div>
+  <div id="touch-root"></div>
+  <aside class="sd-panel tm-help" id="help">
+    <h2 class="sd-title">Part 15 test: missions</h2>
+    <p>Pick any mission (story, side, job, bounty, stranger) and start it, jump to any step, set the branch flags and honor, die to test checkpoints, or trigger any road encounter. The readout follows the running mission.</p>
+    <h3>Mission</h3>
+    <div class="tm-row"><select id="mission"></select><button class="sd-button" id="start">Start</button><button class="sd-button" id="startCard">Start with card</button></div>
+    <div class="tm-row"><select id="step"></select><button class="sd-button" id="goto">Go to step</button><button class="sd-button" id="skip">Skip step</button></div>
+    <div class="tm-row"><button class="sd-button" id="complete">Complete</button><button class="sd-button" id="fail">Fail</button><button class="sd-button" id="abandon">Abandon</button><button class="sd-button" id="kill">Kill enemies</button><button class="sd-button" id="die">Die (checkpoint)</button></div>
+    <h3>Story flags and honor</h3>
+    <div class="tm-row" id="flags"></div>
+    <div class="tm-row"><label>Honor <input type="range" id="honor" min="-100" max="100" value="0"> <output id="honorOut">0</output></label><button class="sd-button" id="doneAll">Mark story done to…</button><select id="upTo"></select></div>
+    <h3>Encounters</h3>
+    <div class="tm-row"><select id="enc"></select><button class="sd-button" id="trigger">Trigger</button><button class="sd-button" id="random">Random</button><label><input type="checkbox" id="auto" checked> While riding</label></div>
+    <h3>Elsewhere</h3>
+    <div class="tm-row"><button class="sd-button" id="mount">Mount / dismount</button><button class="sd-button" id="noon">Noon</button><button class="sd-button" id="night">Night</button><button class="sd-button" id="money">+$200</button><button class="sd-button" id="guns">Guns</button><button class="sd-button" id="hide">Hide</button></div>
+    <div class="tm-stats" id="stats">loading…</div>
+  </aside>
+  <button class="sd-button tm-show" type="button" id="show" hidden>Test panel</button>
+  <div class="tm-wait" id="wait">Saddling up…</div>
+  <script type="module">
+    import { Game } from '../src/core/Game.js';
+    import { loadModules } from '../src/core/ModuleLoader.js';
+    import { MODULES } from '../src/core/modules.js';
+    import { TUNING as ENC } from '../src/missions/Encounters.js';
+    import { TUNING as MIS } from '../src/missions/MissionSystem.js';
+
+    const $ = (id) => document.getElementById(id);
+    const game = new Game({ canvas: $('game-canvas'), uiRoot: $('ui-root'), touchRoot: $('touch-root'), debug: true });
+    await game.initCore();
+    const manifest = MODULES.filter((m) => m.id !== 'photo');
+    await loadModules(game, manifest);
+    MIS.autostartFirst = false;
+    await game.initModules(manifest);
+    game.start(); game.newGame();
+    $('wait').remove();
+    const M = game.get('missions'), E = game.get('encounters'), ui = game.ui, pl = game.player;
+    const STORY = ['homecoming', 'paperLead', 'weather', 'payroll', 'saltmesa', 'greywind', 'sundown', 'epilogue'];
+    const opt = (sel, v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.append(o); };
+    for (const d of M.defs.values()) if (d.kind !== 'encounter') opt($('mission'), d.id, `${d.kind === 'main' ? '✦ ' : ''}${d.title || d.id} (${d.kind})`); else opt($('enc'), d.id, d.title || d.id);
+    for (const id of STORY) opt($('upTo'), id, M.defs.get(id)?.title || id);
+    const fillSteps = () => { $('step').textContent = ''; const d = M.defs.get($('mission').value); for (const s of d?.steps || []) opt($('step'), s.id, `${s.id} · ${s.type}`); };
+    $('mission').onchange = fillSteps; fillSteps();
+    const startSel = (card) => { if (M.active) M.abandon(); ui.closeAll(); if (game.state !== 'playing') game.setState('playing'); M.start($('mission').value, { skipCard: !card }); };
+    $('start').onclick = () => startSel(false); $('startCard').onclick = () => startSel(true);
+    $('goto').onclick = () => { if (!M.active || M.active.id !== $('mission').value) startSel(false); setTimeout(() => M.runner?.goto($('step').value), 50); };
+    $('skip').onclick = () => M.runner?.skip(); $('complete').onclick = () => M.complete(); $('fail').onclick = () => M.fail('Failed from the test page.'); $('abandon').onclick = () => M.abandon();
+    $('kill').onclick = () => { for (const n of M.stage?.npcs?.values() || []) if (!n.dead && (n.def.hostile || ['blackstone', 'cinder', 'outlaw'].includes(n.faction))) n.die?.(null, pl.entity); };
+    $('die').onclick = () => pl.takeDamage({ amount: 999 });
+    // branch flags
+    const FLAGS = [['m2_homesteader', ['help', 'pay', 'ignore']], ['m3_thug', ['spare', 'execute']], ['payroll', ['rob', 'escort']], ['m5_pike', ['spare', 'kill']], ['m6_loud', [true, false]]];
+    for (const [k, vals] of FLAGS) { const s = document.createElement('select'); s.title = k; opt(s, '', `${k}: unset`); for (const v of vals) opt(s, String(v), `${k}: ${v}`); s.onchange = () => { if (s.value === '') delete M.flags[k]; else M.flags[k] = s.value === 'true' ? true : s.value === 'false' ? false : s.value; }; $('flags').append(s); }
+    $('honor').oninput = (e) => { game.get('honor').value = Number(e.target.value); $('honorOut').textContent = e.target.value; };
+    $('doneAll').onclick = () => { for (const id of STORY) { if (id === $('upTo').value) break; M.done.add(id); M.flags[`done_${id}`] = true; } ui.notify(`Story marked done up to ${$('upTo').value}.`); };
+    $('trigger').onclick = () => { if (M.active) M.abandon(); E.trigger($('enc').value); };
+    $('random').onclick = () => { if (M.active) M.abandon(); E.trigger(); };
+    $('auto').onchange = (e) => { ENC.enabled = e.target.checked; };
+    $('mount').onclick = () => (pl.state === 'mounted' ? pl.dismount() : pl.mount(game.get('horses').playerHorse));
+    $('noon').onclick = () => game.sys('sky').setTime(12); $('night').onclick = () => game.sys('sky').setTime(22);
+    $('money').onclick = () => game.sys('wallet').add(200, 'test');
+    $('guns').onclick = () => { const A = game.get('combat')?.arsenal; for (const w of ['repeater', 'shotgun', 'rifle']) A?.give(w); const inv = game.sys('inventory'); inv.add('ammo_revolver', 48); inv.add('ammo_repeater', 48); inv.add('ammo_shotgun', 16); inv.add('ammo_rifle', 18); };
+    $('hide').onclick = () => { $('help').hidden = true; $('show').hidden = false; }; $('show').onclick = () => { $('help').hidden = false; $('show').hidden = true; };
+    setInterval(() => {
+      const r = M.runner, st = r?.step;
+      $('stats').textContent = [
+        `active: ${M.active?.id || '-'} · step: ${st ? `${st.id} (${st.type})` : '-'} · t ${r ? r.t.toFixed(1) : '-'}`,
+        `checkpoint: ${r?.checkpoint?.step || '-'} · fails: ${JSON.stringify(M.failedCount)}`,
+        `stage: ${M.stage ? `${M.stage.npcs.size} people, ${M.stage.wagons.size} wagons, ${M.stage.fires.length} fires` : '-'}`,
+        `flags: ${Object.entries(M.flags).filter(([k]) => !k.startsWith('hint_')).map(([k, v]) => (v === true ? k : `${k}=${v}`)).join(' ') || '-'}`,
+        `available: ${M.available().map((d) => d.id).join(', ') || '-'}`,
+        `encounters: ${E.active || '-'} · ride ${E.ride.toFixed(0)}/${E.next.toFixed(0)} s · ${E.count} so far · last ${E.log[0] || '-'}`,
+        `honor ${game.get('honor').value.toFixed(1)} · $${game.sys('wallet').money.toFixed(2)} · state ${game.state} · ${pl.state}`,
+        `log: ${M.log.slice(0, 4).join(' · ')}`,
+      ].join('\n');
+    }, 400);
+    window.__tick = (n = 1) => { for (let i = 0; i < n; i++) { game._lastRender -= 1000; game._last = performance.now() - 33; game._tick(performance.now()); } };
+    window.__m = { M, E };
+  </script>
+</body>
+</html>
