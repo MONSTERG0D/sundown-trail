@@ -1377,3 +1377,62 @@ The user found both outposts plain and wrong (a red Copperbell barn in the deser
 **Notes for later parts:**
 - Part 12 music uses `audio.setMusicMood`, and the saloon piano is positional.
 - Part 14 HUD sliders can call `audio.setBusVolume`.
+
+## Part 12: adaptive music (16 Nov 2026)
+
+**Built:**
+- **audio/music/Instruments.js**: the band as a small sampler. It holds 77 samples rendered during loading, a fourth apart, so a note is never pitch-shifted more than 2.5 semitones. Loading takes about 0.85–1.05 s of CPU in Node, with no single sample over about 47 ms.
+  - steel guitar (Karplus-Strong through a body with resonances at 105, 230 and 2600 Hz)
+  - banjo (bright pluck with a drum-head ring at 650 Hz)
+  - upright bass (pluck plus fundamental)
+  - honky-tonk piano (7 partials as detuned string pairs, plus hammer)
+  - fiddle (saw through a violin body with delayed vibrato and bow noise)
+  - harmonica (pulse and saw reeds, breath, vibrato)
+  - whistle
+  - tremolo strings (three detuned saws at 11.5 Hz)
+  - pad
+  - drums: low drum, frame drum, rim, shaker
+  - Bowed, blown and pad notes carry a seamless sustain loop: the tail is blended into the samples just before the loop start.
+- **audio/music/Moods.js**: the Bible's table with keys, modes, tempos and meters, progressions (borrowed bII and bVII, a major V in minor, ragtime secondary dominants), phrase lengths, rests, and parts that enter at an intensity. It also defines the motif and the stingers.
+  - explore: D Dorian 72, 6/8
+  - ride: D Dorian 96, 6/8
+  - town: G 104, swung 4/4
+  - saloon: C 120, ragtime
+  - night: A minor 60, 6/8
+  - ranch: G 84
+  - tension: D minor 90
+  - combat: D Phrygian 132
+  - mission: D minor 100, 6/8
+- **audio/music/Composer.js**:
+  - **Theory**: scale steps to MIDI, chord tones, and voicings chosen to move as little as possible from the last one.
+  - **Phrases**: each picks a progression (never the same one twice in a row) and a melody instrument (it rotates).
+  - **Melody**: grown from the motif, which is played as written, inverted, transposed by a degree, with its pitches reversed, ornamented with neighbour notes, or augmented to 8 bars. A memory of 5 recent choices stops repeats. It is answered by material built from the motif's rhythmic cells (ragtime 3-3-2 cells in the saloon) that steps between chord tones and comes home to the tonic. Explore and night thin out notes, and the saloon anticipates beats.
+  - **Parts**: arpeggio, gallop strum (rolled across the strings, upstrokes reversed), boom-chick, bass (two-feel, walking in town, driving eighths in combat), pad, banjo roll, stride piano, gallop and combat drums with phrase-end fills, shaker, tremolo, heartbeat, pulse, ostinato, syncopated stabs.
+  - **Stingers**: victory (the motif resolved in D major over strummed I, IV, I), death (the motif in A minor on harmonica over a minor pad and low drum), honor up and down, mission (the motif's opening over a frame-drum roll).
+- **audio/music/Sequencer.js**: schedules on the AudioContext clock.
+  - Humanizing: ±9 ms timing (±4 ms on drums), 13 ms strum rolls, swing on off-beat eighths, velocity curve.
+  - Per-note envelopes: sustained notes release smoothly; plucked notes ring 0.45 s past their value, then damp.
+  - Voices are capped at 160, with solo and mute for tests.
+- **audio/music/Director.js**: picks the mood every 0.5 s, and a new mood must hold for 1.5 s before it switches. Combat and death switch at once.
+  - **Order**: dead → death stinger then silence; NPCs in a fight with Eli within 110 m, or predators charging, circling or bluffing within 45 m → combat; wanted, hostile NPCs searching, or predators stalking → tension; saloon interior → saloon; town zone → town (night after dark); ranch within 100 m → ranch; cantering or galloping for 2 s → ride; night → night; otherwise explore.
+  - **Combat**: intensity rises with the number of foes and when Eli is hurt; combat lingers 6 s, and winning plays the victory stinger.
+  - **Other stingers**: honor tier changes and mission starts.
+  - `override()` lets missions force a mood.
+- **audio/Music.js** ('music'):
+  - The band renders in 6 ms slices after the sound effects.
+  - A 25 ms scheduler timer with a 0.3 s look-ahead.
+  - **Mood changes**: they happen on the bar line. The old mood stops writing and its bus fades over 2.2 s while the new one fades in over 1.2 s (combat in 0.12 s), so tempos never overlap rhythmically.
+  - Exploration and night rest 20–60 s and 10–30 s between phrases (a few seconds after combat or a ride).
+  - Stingers dip the score to 25%.
+  - **Saloon**: it is diegetic, played from the piano's spot through an HRTF panner.
+  - **API**: `setMusicMood(mood)` from outside forces a mood until `setMusicMood('auto')`; 'victory' and 'death' play stingers; `setIntensity`; `duck(on)`.
+- **TownSystem**: stopped calling setMusicMood on zone changes (the director owns that now).
+- **Ducking under dialogue**: still Part 8's audio.duck(0.6) per line.
+- **tests/test-music.html**: mood buttons plus auto, intensity, stingers, a transition tester, motif playback per instrument, solo and mute, and a readout.
+
+**Tests:**
+- **Node**: the motif maps to MIDI 57 62 64 65 64 62 57 60 62. Every transformation stays in each mood's mode and fills 4 bars (augmentation 8). I → IV voice-leads by small steps. Every bar's events sit inside the bar, phrases end on the tonic, ten minutes of explore produce only unique phrases, and about 25–80% of explore bars are silent. All 77 instrument samples are finite and in range, with seamless sustain loops.
+- **Headless browser**: the band is ready, and every mood is audible on an analyser (combat loudest at 0.12 RMS, the gentle moods around 0.03–0.04). Mood changes land on the next bar line, combat after 0.52 s. The victory stinger sounds over the score, 935 notes were scheduled with none skipped, and there were no errors.
+- **Main game**: explore at the start, town in Copperbell, night out of town at 23:00, combat when wolves charge (intensity 0.62), back to explore once they're gone, and mission forced then auto.
+- `npm test` 50 pass (2 new).
+- I can't hear it. The user should judge it in test-music.html and in the game.

@@ -750,5 +750,41 @@ await test('synth: sounds are finite, in range, click-free at the edges; loops j
   assert.ok(Math.abs(C.sin1(0.25) - 1) < 1e-4 && Math.abs(C.sin1(0.5)) < 1e-4, 'sine table');
 });
 
+console.log('music (Part 12)');
+const { Composer, Theory } = await import('../../src/audio/music/Composer.js');
+const { MOODS, SCALES, MOTIF, METERS } = await import('../../src/audio/music/Moods.js');
+const { rng: srng } = await import('../../src/audio/synth/Core.js');
+
+await test('music theory: the motif is A3 D4 E4 F4 | E4 D4 A3 | C4 D4 and every transformation stays in key', () => {
+  const T = new Theory(MOODS.explore);
+  assert.deepEqual(MOTIF.steps.map((s) => T.midi(s)), [57, 62, 64, 65, 64, 62, 57, 60, 62]);
+  for (const meter of ['6/8', '4/4']) assert.equal(MOTIF.rhythm[meter].reduce((a, b) => a + b, 0), METERS[meter].ticks * 4, `${meter}: motif fills 4 bars`);
+  for (const [name, def] of Object.entries(MOODS)) {
+    if (!def.melody) continue;
+    const c = new Composer(name, srng(name));
+    for (const kind of ['orig', 'invert', 'transpose', 'retro', 'ornament', 'augment']) {
+      const n = c.transform(kind, 2), total = n.reduce((a, x) => a + x.dur, 0);
+      assert.equal(total, METERS[def.meter].ticks * (kind === 'augment' ? 8 : 4), `${name} ${kind} length`);
+      for (const x of n) assert.ok(SCALES[def.scale].includes((((c.T.midi(x.deg) - def.key) % 12) + 12) % 12), `${name} ${kind}: in ${def.scale}`);
+    }
+  }
+  const v1 = T.voice(0, 3, 57), v2 = T.voice(3, 3, 57, v1);
+  assert.ok(v2.reduce((s, m, i) => s + Math.abs(m - v1[i]), 0) <= 6, 'i → IV moves by small steps');
+});
+
+await test('composer: bars fill their meter, phrases resolve home, ten minutes of explore never repeats a phrase', () => {
+  for (const [name, def] of Object.entries(MOODS)) {
+    const c = new Composer(name, srng('bars' + name)), TB = METERS[def.meter].ticks;
+    for (let i = 0; i < 40; i++) { const b = c.next(1); for (const e of b.events) { assert.ok(e.tick >= 0 && e.tick < TB, `${name}: event inside the bar`); assert.ok(e.midi === null || Number.isFinite(e.midi)); } }
+    if (def.melody) { const m = c.melody(8, Array(8).fill(0)); assert.equal(m[m.length - 1].deg, 0, `${name}: phrase ends on the tonic`); }
+  }
+  const c = new Composer('explore', srng('ten minutes')); let t = 0; const seen = new Map(); let phrases = 0;
+  while (t < 600) { const b = c.next(0.6); if (b.phraseBar === 0) { phrases++; const sig = c.phrase.melody.map((n) => `${n.deg}.${n.dur}`).join(' ') + '|' + c.phrase.chords.join(''); seen.set(sig, (seen.get(sig) || 0) + 1); } t += c.barSeconds; }
+  assert.ok(phrases >= 6, `${phrases} phrases in ten minutes`);
+  assert.equal(seen.size, phrases, 'no phrase repeats note for note');
+  const quiet = (() => { const k = new Composer('explore', srng('rest')); let r = 0, n = 0; for (let i = 0; i < 300; i++) { const b = k.next(0.5); n++; if (b.rest) r++; } return r / n; })();
+  assert.ok(quiet > 0.25 && quiet < 0.8, `explore rests between phrases (${(quiet * 100).toFixed(0)}% silent bars)`);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

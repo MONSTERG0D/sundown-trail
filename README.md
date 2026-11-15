@@ -2,7 +2,7 @@
 
 An original open-world western for Android, iOS and desktop browsers, inspired by the feel of Red Dead Redemption 2 and built part by part with Claude. Everything (models, animation, effects, sound, music) is generated in code.
 
-**Status:** Part 11, sound. Every sound is synthesized in the browser: gunshots whose echoes follow the land, footsteps and hooves on every surface, horses, wolves, birds, thunder and rain, the campfire and the town murmur. Ambience shifts with the biome, the hour and the weather. Wildlife, hunting and camp (Part 10), Copperbell and the outposts, the law and everything from Parts 1–9 are still there.
+**Status:** Part 12, the score. An original generative western score plays from moods the game picks for you: sparse guitar and harmonica while exploring, a galloping 6/8 when you ride, banjo in town, a live ragtime piano inside the saloon, a lonely harmonica at night, tremolo and a heartbeat when you're wanted, drums when the shooting starts, and stingers when you win, die or change your standing. Sound, wildlife and camp, Copperbell and the outposts, the law and everything from Parts 1–11 are still there.
 
 ## Run it
 
@@ -29,6 +29,7 @@ Useful extras:
 - `http://localhost:8000/tests/test-town.html` walks Copperbell standalone: teleport to any building or outpost, scrub the time to dusk, add money or pelts, give yourself a bounty, and watch the townsfolk's routines (the saloon fills in the evening). The readout shows draw calls, the zone you're in and the shop log.
 - `http://localhost:8000/tests/test-hunting.html` is the hunting ground: a clearing in the pines with spawn buttons for every animal (single or a whole group), a wind arrow and wind slider, a pelt-quality and AI-state overlay, a hunting kit (bow, repeater, rolling-block, shotgun), make camp, empty the cores to test eating, and a time slider for wolves at night.
 - `http://localhost:8000/tests/test-audio.html` is the soundboard. Click once to start the sound. It has every synthesized sound by group, gunshots fired in a canyon, mountains or a valley to compare the echoes, a sound circling you to test direction and distance, and an ambience mixer (biome, hour, weather, wind, indoors, a call now, the church bell). The readout shows voices (24 at most), rendering and the current mix.
+- `http://localhost:8000/tests/test-music.html` is the score lab. Click once to start the sound. It has a button for every mood (or auto, to let the director choose), an intensity slider that adds and drops layers, stingers, a transition tester that swaps two moods every few bars, the main motif played on any instrument, and solo/mute per instrument. The readout shows the key, tempo, bar, chord, melody instrument and voices.
 - `http://localhost:8000/tests/test-vfx.html` is the effects gallery: it spawns every effect in front of the camera, toggles looping ones, and shows decals, trails, light flashes and screen shake. It also has a burst multiplier, quality switching and a live particle, draw-call and shader-program readout. The program count should not rise as you fire effects.
 - Add `?nocache` to any URL to regenerate the world instead of loading the cached copy.
 
@@ -105,6 +106,8 @@ src/social/               honor, the social menu (greet, antagonize, defuse, rob
 src/wildlife/             animals: Wildlife (spawning, gunshots, predator bites), Animals (species table, pelt quality), AnimalRig/AnimalBody (skinned bodies, gaits), AnimalAI (senses, prey, predators, birds), Hunting (tracks, vitals, skinning, pelts on the horse)
 src/survival/             Survival (cores, food, buffs, satchel), Camp (tent, fire, sleep), Cooking
 src/audio/                SFX (the catalog, aliases, footsteps, horse sounds, gunshot echoes from the terrain) and Ambience (beds, river and town sources, calls, the church bell, indoor muffling)
+src/audio/Music.js        the score: the band rendered into a sampler, bar-by-bar scheduling on the audio clock, mood changes on the bar line, stingers, the diegetic saloon piano
+src/audio/music/          Instruments (sampler), Moods (keys, tempos, parts), Composer (progressions, voice leading, the motif and its transformations), Sequencer (humanized timing), Director (mood from play)
 src/audio/synth/          the synthesis kit (noise, filters, FM, plucks, formants, loops) and the sounds: weapons, foley, creatures, nature, interface
 src/ai/                   NPCs (NPCSystem, NPC, Brain, Perception, Navigation, Tactics, Spawner) and the law (LawSystem: crimes, witnesses, bounties, wanted)
 showcase/                 1080p stills for the website (made with tests/showcase-tools.js)

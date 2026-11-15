@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Part 12 test: music</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap">
+  <link rel="stylesheet" href="../style.css">
+  <script type="importmap">
+  { "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  } }
+  </script>
+  <style>
+    .tm-help { position: fixed; left: calc(12px + var(--safe-left)); top: calc(12px + var(--safe-top)); z-index: 55; width: min(520px, 92vw); padding: 12px 14px; font-size: 13px; line-height: 1.35; max-height: calc(100vh - 24px); overflow: auto; }
+    .tm-help h2 { font-size: 19px; margin-bottom: 4px; }
+    .tm-help h3 { font: 15px Rye, Georgia, serif; margin: 10px 0 2px; }
+    .tm-row { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; align-items: center; }
+    .tm-row .sd-button { min-height: 36px; padding: 2px 8px; font-size: 12px; width: auto; flex: 0 1 auto; }
+    .tm-row .sd-button.on { outline: 2px solid var(--rust); }
+    .tm-row label { display: flex; gap: 6px; align-items: center; min-height: 32px; }
+    .tm-stats { position: fixed; right: calc(12px + var(--safe-right)); bottom: calc(12px + var(--safe-bottom)); z-index: 55; padding: 8px 10px; font: 11px/1.35 ui-monospace, Consolas, monospace; white-space: pre; }
+    .tm-show { position: fixed; left: calc(12px + var(--safe-left)); bottom: calc(12px + var(--safe-bottom)); z-index: 55; min-height: 48px; width: auto; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="ui-root"></div>
+  <div id="touch-root"></div>
+  <aside class="sd-panel tm-help" id="help">
+    <h2 class="sd-title">Part 12 test: the score</h2>
+    <p>Click once to start the sound. Pick a mood (it changes on the next bar line), drag the intensity to add or drop layers, or hand control back to the director. The band is rendered in the background; the readout shows when it's ready. F1: every TUNING value.</p>
+    <h3>Mood</h3><div class="tm-row" id="moods"></div>
+    <div class="tm-row"><label>Intensity <input type="range" id="int" min="0" max="1" step="0.05" value="0.6" style="width:160px"> <output id="intOut">0.60</output></label></div>
+    <h3>Stingers</h3><div class="tm-row" id="stingers"></div>
+    <h3>Transition tester</h3>
+    <div class="tm-row"><select id="ta"></select><select id="tb"></select><label>every <input type="number" id="tn" min="1" max="16" value="4" style="width:48px"> bars</label><button class="sd-button" type="button" id="tgo">Start / stop</button></div>
+    <h3>The motif</h3><div class="tm-row" id="motif"></div>
+    <h3>Solo / mute</h3><div class="tm-row"><label>Solo <select id="solo"><option value="">(all)</option></select></label></div><div class="tm-row" id="mutes"></div>
+    <div class="tm-row"><button class="sd-button" type="button" id="hide">Hide</button></div>
+  </aside>
+  <button class="sd-button tm-show" type="button" id="show" hidden>Controls</button>
+  <pre class="sd-panel tm-stats" id="stats">loading…</pre>
+  <script type="module">
+    import { Game } from '../src/core/Game.js';
+    import { loadModules } from '../src/core/ModuleLoader.js';
+    import { MODULES } from '../src/core/modules.js';
+    import { MOODS } from '../src/audio/music/Moods.js';
+    import { INSTRUMENTS, DRUM_NAMES } from '../src/audio/music/Instruments.js';
+
+    const $ = (id) => document.getElementById(id);
+    const game = new Game({ canvas: $('game-canvas'), uiRoot: $('ui-root'), touchRoot: $('touch-root'), debug: true });
+    await game.initCore();
+    const want = new Set(['sky', 'weather', 'characters', 'player', 'music', 'postfx']);
+    const manifest = MODULES.filter((m) => want.has(m.id));
+    const report = await loadModules(game, manifest);
+    await game.initModules(manifest);
+    game.start(); game.setState('playing'); game.player.teleport(0, 0);
+    const music = game.get('music'), A = game.audio;
+    const btn = (row, label, fn) => { const b = document.createElement('button'); b.className = 'sd-button'; b.type = 'button'; b.textContent = label; b.addEventListener('click', () => { A.unlock(); fn(b); }); $(row).append(b); return b; };
+    const intensity = () => Number($('int').value);
+    const moodBtns = {};
+    for (const m of [...Object.keys(MOODS), 'auto']) moodBtns[m] = btn('moods', m, () => music.setMood(m, { intensity: intensity() }));
+    for (const s of ['victory', 'death', 'honor_up', 'honor_down', 'mission']) btn('stingers', s, () => music.stinger(s));
+    for (const i of Object.keys(INSTRUMENTS)) btn('motif', i, () => music.playMotif(i));
+    for (const id of ['ta', 'tb']) for (const m of Object.keys(MOODS)) { const o = document.createElement('option'); o.textContent = m; $(id).append(o); }
+    $('ta').value = 'explore'; $('tb').value = 'combat';
+    $('int').addEventListener('input', () => { $('intOut').textContent = intensity().toFixed(2); if (music.director.forced) music.director.forced.intensity = intensity(); else music.setIntensity(intensity()); });
+    for (const i of [...Object.keys(INSTRUMENTS), ...DRUM_NAMES]) {
+      const o = document.createElement('option'); o.textContent = i; $('solo').append(o);
+      const l = document.createElement('label'); const c = document.createElement('input'); c.type = 'checkbox'; c.addEventListener('change', () => { if (!music.seq) return; c.checked ? music.seq.mute.add(i) : music.seq.mute.delete(i); }); l.append(c, ` ${i}`); $('mutes').append(l);
+    }
+    $('solo').addEventListener('change', (e) => { if (music.seq) music.seq.solo = e.target.value || null; });
+    let trans = null;
+    $('tgo').addEventListener('click', () => { A.unlock(); if (trans) { trans = null; return; } trans = { a: $('ta').value, b: $('tb').value, n: Number($('tn').value), lastBar: music.bars, on: 'a' }; music.setMood(trans.a, { intensity: intensity() }); });
+    $('hide').addEventListener('click', () => { $('help').hidden = true; $('show').hidden = false; });
+    $('show').addEventListener('click', () => { $('help').hidden = false; $('show').hidden = true; });
+    window.addEventListener('pointerdown', () => A.unlock());
+
+    let k = 0;
+    const loop = () => {
+      requestAnimationFrame(loop);
+      if (trans && music.bars - trans.lastBar >= trans.n) { trans.lastBar = music.bars; trans.on = trans.on === 'a' ? 'b' : 'a'; music.setMood(trans[trans.on], { intensity: intensity() }); }
+      if ((k = (k + 1) % 8)) return;
+      for (const [m, b] of Object.entries(moodBtns)) b.classList.toggle('on', m === music.mood || (m === 'auto' && !music.director.forced));
+      const bar = music.lastBar, c = music.comp, seq = music.seq;
+      $('stats').textContent = [
+        `audio ${A.ctx ? A.ctx.state : 'locked (click)'} · band ${music.ready ? 'ready' : `rendering ${music.totalJobs - music.jobs.length}/${music.totalJobs}`} in ${music.renderMs.toFixed(0)} ms`,
+        `mood ${music.mood}${music.target !== music.mood ? ' → ' + music.target : ''} · intensity ${music.intensity.toFixed(2)} · ${music.director.forced ? 'forced' : 'director: ' + music.director.reason}`,
+        c ? `${c.def.scale} on ${c.def.key} · ${c.def.bpm} bpm ${c.def.meter} · bar ${c.barSeconds.toFixed(2)} s` : '-',
+        bar ? (bar.rest ? `resting (${c?.restBars ?? 0} bars left)` : `bar ${bar.phraseBar + 1}/${bar.phraseBars} · chord ${bar.chord} · ${bar.events.length} notes · melody ${c.phrase?.inst || '-'}`) : 'silent',
+        `voices ${seq?.active ?? 0} · scheduled ${seq?.scheduled ?? 0} · skipped ${seq?.skipped ?? 0} · bars ${music.stats.bars} · stingers ${music.stats.stingers}`,
+        `missing: ${report.missing.join(', ') || 'none'} · failed: ${report.failed.join(', ') || 'none'}`,
+      ].join('\n');
+    };
+    loop();
+    window.__music = { music, A };
+    game.ui.notify('Click anywhere to start the music.');
+  </script>
+</body>
+</html>
