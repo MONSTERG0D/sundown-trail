@@ -1308,3 +1308,72 @@ The user found both outposts plain and wrong (a red Copperbell barn in the deser
 - **Part 11** sound names used: wolf_howl, wolf_growl, wolf_bite, bear_roar, bear_swipe, crow_caw, `<species>_death`, skinning, sizzle, campfire, camp_make, eat, drink.
 - **Part 14**: a touch button for camp in the satchel; core rings on the HUD (the diamonds are a stand-in).
 - **Polish backlog**: animal LOD2 for birds is low-poly (~300 triangles), not a billboard; animal gaits could get foot IK on slopes, like the horse's.
+
+## Part 11: sound effects and ambience (16 Nov 2026)
+
+**Built:**
+- **audio/synth/Core.js**: a synthesis kit in plain JavaScript, so buffers render without an AudioContext and in Node tests.
+  - Seeded random; white, pink and brown noise; crackle.
+  - Envelopes; RBJ biquads (fixed or swept); one-pole filters; table oscillators (sine, saw, square, triangle, pulse); two-operator FM; Karplus-Strong plucks; vowel formant banks.
+  - Soft clipping; a baked Schroeder tail.
+  - Click-free edge fades and DC blocking.
+  - Seamless loops (crossfaded tails; loops skip the DC filter so the seam stays intact); cheap stereo by rotating a loop half way.
+- **synth/Weapons.js**:
+  - Gunshots as crack + swept body + low thump + baked tail, with a character per weapon. The rolling-block cracks hardest and rings longest; the shotgun is low and wide.
+  - Dark echo sounds per class (pistol, rifle, shotgun).
+  - Bow and arrow hit, dry fire, reloads timed to each weapon (revolver gate, shells and cylinder; lever ×5; break-action; block; bow), shell tinkle, bullet flyby.
+  - Seven bullet impacts by surface.
+  - Fighting: punch, whoosh, body fall, knife slash and hit, dodge, shove.
+- **synth/Foley.js**:
+  - Footsteps on 9 surfaces (4 variations each); hooves at walk, trot, canter and gallop on 9 surfaces (3 variations each).
+  - Doors (creak plus latch), coins, cash register, pickup, eat, drink, glass.
+  - Rope and leather: lasso throw, tighten and miss, hogtie, saddle creak.
+  - The two-tone whistle, skinning, camp make.
+  - Loops: the campfire (roar, crackle, pops) and the sizzle.
+- **synth/Creatures.js**:
+  - Voiced sources through formants: horse snort, whinny and hurt; wolf howl, growl and bite; coyote yips; bear roar and swipe; deer bleat.
+  - Death cries per species.
+  - Birds: meadowlark (FM whistles), raven, hawk screech, crow caw, owl.
+  - Crickets as a stereo loop.
+- **synth/Nature.js**: far thunder (rolling rumble), close thunder (crack and boom), plus loops for rain, wind (gusts and whistles), the river, and the crowd (babble from formant syllables). Also a single murmur and the church bell (inharmonic partials).
+- **synth/UI.js**: click, hover, tick, open, close, notify chime, honor up and down, Focus enter, exit and mark, the heartbeat loop, hit marker, kill cue, and voice blips in three bands (6 vowel variations).
+- **core/AudioEngine.js** (additions only, no renames):
+  - `register` options `variants`, `pitchVar` and `priority`; `prerender(name)`; `play` option `delay`.
+  - A 24-voice cap that steals the lowest-priority, oldest voice, or drops a less important new sound.
+  - Air absorption: a low-pass falling from 18 kHz to 900 Hz over 140 m.
+  - `voices` and `stats`.
+- **audio/SFX.js** ('sfx'):
+  - Registers 140 catalog sounds plus 40 aliases for the names earlier parts play (`gun_revolver`, `impact_wood`, `focus_in`, `purchase`, `skinning`, `sizzle`, `campfire`, the animal death names…). Aliases share the same buffers.
+  - Renders everything in 7 ms slices from load (UI, steps and hooves first, beds last).
+  - Footsteps for Eli and NPCs within 28 m: floors are wood, wet ground is mud, snow cover is snow.
+  - Horse sounds: whinny on rear, panic and whistle arrival; snort on shake, graze and stumble; hurt; saddle creak on mount and dismount.
+  - **Gunshot echoes from the land**: `envAt` samples terrain in 12 directions out to 220 m for rising walls.
+    - Canyon: 3 echoes from the actual walls, delayed by the extra path, plus the canyon reverb preset.
+    - Mountain: 2 longer rolls.
+    - Valley: one soft late thump.
+    - No echoes indoors.
+- **audio/Ambience.js** ('ambience'):
+  - Beds: wind from the weather's wind speed (×1.25 in the high country, ×1.15 in the desert, plus the rush when riding) and crickets on dry nights. All fades take 1.6 s.
+  - Point sources: the river slides to the nearest bank, the falls are louder, and Copperbell and Saltmesa murmur from 07:30 to 21:30 (not in the rain).
+  - Calls by biome and hour, 45–160 m away: meadowlark, raven and hawk by day; owls, distant wolves and coyotes at night; deer at twilight. Rain silences them.
+  - The church bell at 8, 12 (four strikes) and 18.
+  - Indoors the ambience bus goes through a 650 Hz low-pass at 0.55 level.
+  - `override` drives the mixer.
+- **tests/test-audio.html**: soundboard, echo comparisons, a circling source, the ambience mixer, and a voice and render readout.
+
+**Tests:**
+- **Node**: all 140 sounds render with no NaNs, peaks in range, faded edges, and seamless loops. Warm, they take about 0.6 s of CPU in total, and no single sound takes more than about 35 ms.
+- **The user's PC**: all 311 buffers (every variation) render in about 1.7–2.3 s of CPU, spread across the loading time in 7 ms slices, one variation per task.
+  - Envelopes are evaluated every 8 samples, sines come from a table, and swept filters recompute every 32 samples.
+  - The heaviest single task measured was 73 ms on a cold JIT; the crowd loop has since been shortened.
+- **Headless browser**:
+  - Every catalog name and alias plays (175, 0 missing); a burst of 40 footsteps holds at 24 voices.
+  - A rifle in a canyon gives 3 echoes; in a valley, 1.
+  - Night valley gives wind and crickets; indoors the low-pass goes to about 650 Hz.
+  - Main game: sfx and ambience load with no errors, footsteps play while walking, and the wind bed runs.
+- `npm test` 48 pass (2 new: catalog coverage parsed from the Bible plus code hooks, synth quality).
+- I can't hear the sounds. They were checked by the numbers and spectrograms (gunshots decay from broadband to low, the howl glides in harmonics, the meadowlark whistles in sweeps). The user should listen through test-audio.html and flag anything that sounds wrong.
+
+**Notes for later parts:**
+- Part 12 music uses `audio.setMusicMood`, and the saloon piano is positional.
+- Part 14 HUD sliders can call `audio.setBusVolume`.

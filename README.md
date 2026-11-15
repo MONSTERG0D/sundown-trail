@@ -2,7 +2,7 @@
 
 An original open-world western for Android, iOS and desktop browsers, inspired by the feel of Red Dead Redemption 2 and built part by part with Claude. Everything (models, animation, effects, sound, music) is generated in code.
 
-**Status:** Part 10, wildlife, hunting, survival and camp. Deer, elk, rabbits, coyotes, wolf packs, black bears, turkeys, hawks and crows live in the wild by biome and hour. Stalk downwind, read prints and blood, check vitals in Focus, skin for ★–★★★ pelts that ride on Juniper, and sell them at a butcher. Health, stamina and focus cores need food and sleep. Hold B to make camp, cook and sleep. Copperbell, the outposts, the law and everything from Parts 1–9 are still there.
+**Status:** Part 11, sound. Every sound is synthesized in the browser: gunshots whose echoes follow the land, footsteps and hooves on every surface, horses, wolves, birds, thunder and rain, the campfire and the town murmur. Ambience shifts with the biome, the hour and the weather. Wildlife, hunting and camp (Part 10), Copperbell and the outposts, the law and everything from Parts 1–9 are still there.
 
 ## Run it
 
@@ -28,6 +28,7 @@ Useful extras:
 - `http://localhost:8000/tests/test-social.html` is the street: Mae, Earl the drunk, a preacher, a lost traveler, a card sharp, a thug, the sheriff and townsfolk to greet, antagonize, defuse and rob. There is an honor slider, buttons to draw a gun or get wanted, and a dialogue playground where you can paste your own tree as JSON.
 - `http://localhost:8000/tests/test-town.html` walks Copperbell standalone: teleport to any building or outpost, scrub the time to dusk, add money or pelts, give yourself a bounty, and watch the townsfolk's routines (the saloon fills in the evening). The readout shows draw calls, the zone you're in and the shop log.
 - `http://localhost:8000/tests/test-hunting.html` is the hunting ground: a clearing in the pines with spawn buttons for every animal (single or a whole group), a wind arrow and wind slider, a pelt-quality and AI-state overlay, a hunting kit (bow, repeater, rolling-block, shotgun), make camp, empty the cores to test eating, and a time slider for wolves at night.
+- `http://localhost:8000/tests/test-audio.html` is the soundboard. Click once to start the sound. It has every synthesized sound by group, gunshots fired in a canyon, mountains or a valley to compare the echoes, a sound circling you to test direction and distance, and an ambience mixer (biome, hour, weather, wind, indoors, a call now, the church bell). The readout shows voices (24 at most), rendering and the current mix.
 - `http://localhost:8000/tests/test-vfx.html` is the effects gallery: it spawns every effect in front of the camera, toggles looping ones, and shows decals, trails, light flashes and screen shake. It also has a burst multiplier, quality switching and a live particle, draw-call and shader-program readout. The program count should not rise as you fire effects.
 - Add `?nocache` to any URL to regenerate the world instead of loading the cached copy.
 
@@ -103,6 +104,8 @@ src/town/                 towns: building kit, Copperbell and the outposts, inte
 src/social/               honor, the social menu (greet, antagonize, defuse, rob), phrase banks, voices, dialogue trees (dialogues/)
 src/wildlife/             animals: Wildlife (spawning, gunshots, predator bites), Animals (species table, pelt quality), AnimalRig/AnimalBody (skinned bodies, gaits), AnimalAI (senses, prey, predators, birds), Hunting (tracks, vitals, skinning, pelts on the horse)
 src/survival/             Survival (cores, food, buffs, satchel), Camp (tent, fire, sleep), Cooking
+src/audio/                SFX (the catalog, aliases, footsteps, horse sounds, gunshot echoes from the terrain) and Ambience (beds, river and town sources, calls, the church bell, indoor muffling)
+src/audio/synth/          the synthesis kit (noise, filters, FM, plucks, formants, loops) and the sounds: weapons, foley, creatures, nature, interface
 src/ai/                   NPCs (NPCSystem, NPC, Brain, Perception, Navigation, Tactics, Spawner) and the law (LawSystem: crimes, witnesses, bounties, wanted)
 showcase/                 1080p stills for the website (made with tests/showcase-tools.js)
 tests/                    test pages per part, plus Node unit tests in tests/node

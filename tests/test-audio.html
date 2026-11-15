@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Part 11 test: sound</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap">
+  <link rel="stylesheet" href="../style.css">
+  <script type="importmap">
+  { "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  } }
+  </script>
+  <style>
+    .ta-help { position: fixed; left: calc(12px + var(--safe-left)); top: calc(12px + var(--safe-top)); z-index: 55; width: min(560px, 92vw); padding: 12px 14px; font-size: 13px; line-height: 1.35; max-height: calc(100vh - 24px); overflow: auto; }
+    .ta-help h2 { font-size: 19px; margin-bottom: 4px; }
+    .ta-help h3 { font: 15px Rye, Georgia, serif; margin: 10px 0 2px; }
+    .ta-row { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; align-items: center; }
+    .ta-row .sd-button { min-height: 34px; padding: 2px 7px; font-size: 11.5px; width: auto; flex: 0 1 auto; }
+    .ta-row label { display: flex; gap: 6px; align-items: center; min-height: 32px; }
+    .ta-stats { position: fixed; right: calc(12px + var(--safe-right)); bottom: calc(12px + var(--safe-bottom)); z-index: 55; padding: 8px 10px; font: 11px/1.35 ui-monospace, Consolas, monospace; white-space: pre; }
+    .ta-wait { position: fixed; inset: 0; display: grid; place-items: center; z-index: 80; background: rgba(29, 22, 16, 0.6); color: #efe2c2; font: 20px Rye, Georgia, serif; }
+    .ta-show { position: fixed; left: calc(12px + var(--safe-left)); bottom: calc(12px + var(--safe-bottom)); z-index: 55; min-height: 48px; width: auto; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="ui-root"></div>
+  <div id="touch-root"></div>
+  <aside class="sd-panel ta-help" id="help">
+    <h2 class="sd-title">Part 11 test: every sound</h2>
+    <p>Click anywhere first (browsers only start sound after a click). Every sound is synthesized in code during loading. Spatial sounds play 4 m in front of Eli; turn the camera to hear them move. F1: every TUNING value.</p>
+    <div id="board"></div>
+    <h3>Gunshot echoes</h3>
+    <div class="ta-row" id="echo"></div>
+    <h3>A sound circling you</h3>
+    <div class="ta-row"><select id="orbitSound"></select><label>Radius <input type="range" id="orbitR" min="2" max="80" value="10" style="width:90px"></label><label>Speed <input type="range" id="orbitS" min="0" max="2" step="0.05" value="0.4" style="width:70px"></label><button class="sd-button" type="button" id="orbit">Start / stop</button></div>
+    <h3>Ambience mixer</h3>
+    <div class="ta-row">
+      <label>Biome <select id="biome"><option value="">(where you stand)</option><option>valley</option><option>riverbank</option><option>highland</option><option>snow</option><option>desert</option></select></label>
+      <label>Weather <select id="weather"><option>clear</option><option>cloudy</option><option>rain</option><option>storm</option><option>fog</option><option>snow</option></select></label>
+    </div>
+    <div class="ta-row">
+      <label>Hour <input type="range" id="hour" min="0" max="24" step="0.25" value="21" style="width:120px"> <output id="hourOut"></output></label>
+      <label>Wind <input type="range" id="wind" min="0" max="12" step="0.5" value="3" style="width:80px"></label>
+      <label><input type="checkbox" id="indoors"> Indoors</label>
+      <button class="sd-button" type="button" id="callNow">A call now</button>
+      <button class="sd-button" type="button" id="bell">Church bell</button>
+    </div>
+    <div class="ta-row"><label><input type="checkbox" id="amb" checked> Ambience on</label><button class="sd-button" type="button" id="hide">Hide</button></div>
+  </aside>
+  <button class="sd-button ta-show" type="button" id="show" hidden>Controls</button>
+  <pre class="sd-panel ta-stats" id="stats">loading…</pre>
+  <div class="ta-wait" id="wait">Tuning up…</div>
+  <script type="module">
+    import * as THREE from 'three';
+    import { Game } from '../src/core/Game.js';
+    import { loadModules } from '../src/core/ModuleLoader.js';
+    import { MODULES } from '../src/core/modules.js';
+    import { ALIASES } from '../src/audio/SFX.js';
+
+    const $ = (id) => document.getElementById(id);
+    const game = new Game({ canvas: $('game-canvas'), uiRoot: $('ui-root'), touchRoot: $('touch-root'), debug: true });
+    await game.initCore();
+    const want = new Set(['sky', 'weather', 'characters', 'player', 'horses', 'combat', 'focus', 'sfx', 'ambience', 'vfx', 'postfx']);
+    const manifest = MODULES.filter((m) => want.has(m.id));
+    const report = await loadModules(game, manifest);
+    await game.initModules(manifest);
+    const player = game.player, sky = game.sys('sky'), sfx = game.get('sfx'), amb = game.get('ambience'), A = game.audio;
+    try { (await import('../src/world/Sky.js')).TUNING.freezeTime = true; (await import('../src/world/Weather.js')).TUNING.auto = false; } catch {}
+    sky.setTime?.(21);
+    game.start(); game.setState('playing');
+    player.teleport(0, 0);
+    $('wait').remove();
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: 0x6f6a42, roughness: 1 }));
+    ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; game.scene.add(ground);
+
+    // ---------- soundboard, grouped
+    const groups = [
+      ['Guns', /_fire$|^bow_|^arrow_|^dry_fire|^reload_|^shell_|^bullet_flyby|^gun_echo/],
+      ['Impacts', /^bullet_impact_/], ['Fighting', /^punch_|^body_fall|^knife_|^dodge|^shove/],
+      ['Footsteps', /^footstep_/], ['Hooves (gallop; others in the orbit list)', /^hoof_gallop_/],
+      ['Horse', /^horse_|^saddle_|^whistle_call/], ['Rope, money, food', /^lasso_|^hogtie|^coins|^cash_|^pickup|^eat$|^drink$|^glass_|^door_/],
+      ['Camp', /^campfire_|^cooking_|^skin_|^camp_/], ['Animals', /^wolf_|^coyote_|^bear_|^deer_|^rabbit_|^bird_|^crow_|^owl/],
+      ['Weather and places', /^thunder|^rain_|^wind_|^river_|^crickets_|^crowd_|^murmur|^church_/],
+      ['Interface', /^ui_|^notify|^honor_|^focus_|^heartbeat|^hit_marker|^kill_cue|^voice_blip/],
+    ];
+    const loops = new Map();
+    const front = () => { const y = game.cameraRig.yaw; return new THREE.Vector3(player.position.x - Math.sin(y) * 4, 1.2, player.position.z - Math.cos(y) * 4); };
+    const play = (name) => {
+      A.unlock();
+      const def = A.sounds.get(name);
+      if (def?.loop) { const h = loops.get(name); if (h) { h.stop(0.3); loops.delete(name); return; } loops.set(name, A.play(name, { position: def.spatial ? front() : undefined })); return; }
+      A.play(name, { position: def?.spatial ? front() : undefined });
+    };
+    const used = new Set();
+    for (const [title, re] of groups) {
+      const names = sfx.catalog.filter((n) => re.test(n) && !used.has(n)); if (!names.length) continue;
+      names.forEach((n) => used.add(n));
+      const h = document.createElement('h3'); h.textContent = title; $('board').append(h);
+      const row = document.createElement('div'); row.className = 'ta-row'; $('board').append(row);
+      for (const n of names) { const b = document.createElement('button'); b.className = 'sd-button'; b.type = 'button'; b.textContent = n.replace(/^(bullet_impact_|footstep_|hoof_gallop_|voice_blip_)/, ''); b.title = n; b.addEventListener('click', () => play(n)); row.append(b); }
+    }
+    const rest = sfx.catalog.filter((n) => !used.has(n) && !n.startsWith('hoof_'));
+    if (rest.length) { const h = document.createElement('h3'); h.textContent = 'Other'; $('board').append(h); const row = document.createElement('div'); row.className = 'ta-row'; $('board').append(row); for (const n of rest) { const b = document.createElement('button'); b.className = 'sd-button'; b.type = 'button'; b.textContent = n; b.addEventListener('click', () => play(n)); row.append(b); } }
+
+    // ---------- echoes
+    for (const [kind, gun] of [['canyon', 'revolver'], ['mountain', 'revolver'], ['valley', 'revolver'], ['canyon', 'rifle'], ['valley', 'rifle'], ['canyon', 'shotgun']]) {
+      const b = document.createElement('button'); b.className = 'sd-button'; b.type = 'button'; b.textContent = `${gun} in a ${kind}`;
+      b.addEventListener('click', () => { A.unlock(); sfx.envOverride = kind; A.setReverb(kind === 'canyon' ? 'canyon' : 'outdoor'); const p = player.position.clone().setY(1.4); A.play(`${gun}_fire`, { position: p }); game.events.emit('weapon:fired', { weaponId: gun, position: p, shooter: player.entity }); });
+      $('echo').append(b);
+    }
+
+    // ---------- orbit
+    for (const n of sfx.catalog) { const o = document.createElement('option'); o.textContent = n; if (n === 'campfire_loop') o.selected = true; $('orbitSound').append(o); }
+    const marker = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff8a30 })); marker.visible = false; game.scene.add(marker);
+    let orbit = null, orbitA = 0, orbitRepeat = 0;
+    $('orbit').addEventListener('click', () => {
+      A.unlock();
+      if (orbit) { orbit.h?.stop(0.3); orbit = null; marker.visible = false; return; }
+      const name = $('orbitSound').value, def = A.sounds.get(name);
+      orbit = { name, loop: !!def?.loop, h: def?.loop ? A.play(name, { position: marker.position, loop: true }) : null }; marker.visible = true;
+    });
+
+    // ---------- ambience mixer
+    const syncAmb = () => {
+      amb.override = { biome: $('biome').value || undefined, hour: Number($('hour').value), weather: $('weather').value, wind: Number($('wind').value), interior: $('indoors').checked };
+      sky.setTime?.(Number($('hour').value));
+      game.sys('weather').set?.($('weather').value, 1);
+      const h = Number($('hour').value); $('hourOut').textContent = `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
+    };
+    for (const id of ['biome', 'weather', 'hour', 'wind']) $(id).addEventListener('input', syncAmb);
+    syncAmb();
+    $('indoors').addEventListener('change', syncAmb);
+    $('callNow').addEventListener('click', () => { A.unlock(); const S = amb.scene(); const sets = { day: ['bird_meadowlark', 'bird_raven', 'bird_hawk'], night: ['owl', 'wolf_howl', 'coyote_yip'] }; const set = S.night ? sets.night : sets.day; amb.call(set[Math.floor(Math.random() * set.length)]); });
+    $('bell').addEventListener('click', () => { A.unlock(); amb.bell(3); });
+    $('amb').addEventListener('change', (e) => { amb.enabled = e.target.checked; if (!e.target.checked) { amb.dispose(); amb.beds = {}; amb.points = {}; } });
+    $('hide').addEventListener('click', () => { $('help').hidden = true; $('show').hidden = false; });
+    $('show').addEventListener('click', () => { $('help').hidden = false; $('show').hidden = true; });
+
+    // ---------- loop and readout
+    let k = 0, last = performance.now();
+    const loop = () => {
+      requestAnimationFrame(loop);
+      const now = performance.now(), dt = (now - last) / 1000; last = now;
+      if (orbit) {
+        orbitA += dt * Number($('orbitS').value) * 2;
+        const r = Number($('orbitR').value); marker.position.set(player.position.x + Math.sin(orbitA) * r, 1.2, player.position.z + Math.cos(orbitA) * r);
+        if (orbit.h) orbit.h.setPosition(marker.position);
+        else if ((orbitRepeat -= dt) <= 0) { orbitRepeat = 1.1; A.play(orbit.name, { position: marker.position.clone() }); }
+      }
+      if ((k = (k + 1) % 10)) return;
+      const st = A.stats, S = amb.state || {};
+      $('stats').textContent = [
+        `audio ${A.ctx ? A.ctx.state : 'locked (click)'} · voices ${A.voices.size}/24 · played ${st.played} · stolen ${st.stolen} · dropped ${st.dropped}`,
+        `rendered ${sfx.rendered} buffers in ${sfx.renderMs.toFixed(0)} ms · queue ${sfx.queue.length} · catalog ${sfx.catalog.length} + ${Object.keys(ALIASES).length} aliases`,
+        `reverb ${A.reverbPreset} · echoes ${sfx.stats.echoes} · steps ${sfx.stats.steps}`,
+        `ambience: ${S.biome || '-'} ${S.night ? 'night' : S.twilight ? 'twilight' : 'day'} ${S.weather || ''} wind ${(S.wind || 0).toFixed(1)}${S.interior ? ' · indoors' : ''}`,
+        `beds: ${Object.entries(amb.beds).map(([n, b]) => `${n} ${b.v.toFixed(2)}`).join(' · ') || '-'}`,
+        `points: ${Object.entries(amb.points).map(([n, b]) => `${n} ${b.v.toFixed(2)}`).join(' · ') || '-'} · calls ${amb.stats.calls} (${amb.stats.lastCall || '-'})`,
+        `missing: ${report.missing.join(', ') || 'none'} · failed: ${report.failed.join(', ') || 'none'}`,
+      ].join('\n');
+    };
+    loop();
+    window.__audio = { A, sfx, amb, play };
+    game.ui.notify('Click anywhere to start the sound.');
+  </script>
+</body>
+</html>

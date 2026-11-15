@@ -707,5 +707,48 @@ await test('survival cores: drain over two days, low cores halve regen, food, bu
   const saved = S.serialize(); const S2 = new Survival(g); S2.deserialize(saved); assert.equal(S2.cores.health, S.cores.health);
 });
 
+console.log('sound (Part 11)');
+await test('sfx catalog: every Bible name and every name the code plays has a sound', async () => {
+  const fs = await import('node:fs');
+  const bible = fs.readFileSync(new URL('../../GAME_BIBLE.md', import.meta.url), 'utf8');
+  const block = bible.slice(bible.indexOf('SFX catalog'), bible.indexOf('## 9.'));
+  const names = [];
+  for (const tok of block.slice(block.indexOf('```text') + 7, block.lastIndexOf('```')).split(/\s+/).filter(Boolean)) {
+    const groups = [...tok.matchAll(/\{([^}]+)\}/g)].map((m) => m[1].split('|'));
+    let list = [tok];
+    for (const gr of groups) list = list.flatMap((t) => gr.map((x) => t.replace(/\{[^}]+\}/, x)));
+    names.push(...list);
+  }
+  assert.ok(names.length > 100, `parsed ${names.length} Bible names`);
+  const { ALIASES } = await import('../../src/audio/SFX.js');
+  const SFXmod = await import('../../src/audio/SFX.js');
+  const g = fakeGame(); const reg = new Map(); g.audio = { sounds: reg, register: (n, gen, o) => reg.set(n, { gen, o }), prerender() {} }; g.debug = null;
+  const S = new SFXmod.default(g); await S.init(); clearTimeout(S._timer);
+  const have = new Set([...S.catalog, ...Object.keys(ALIASES)]);
+  for (const n of names) assert.ok(have.has(n), `Bible sound missing: ${n}`);
+  const used = ['gun_revolver', 'gun_repeater', 'gun_shotgun', 'gun_rifle', 'gun_bow', 'impact_dirt', 'impact_wood', 'impact_metal', 'impact_stone', 'impact_water', 'impact_glass', 'impact_flesh', 'arrow_thunk', 'punch_swing', 'punch_whiff', 'knife_swing', 'knife_hit', 'dodge', 'shove', 'focus_in', 'focus_out', 'focus_mark', 'focus_heartbeat', 'kill_cue', 'hit_marker', 'ui_tick', 'purchase', 'pick_up', 'lasso_catch', 'lasso_miss', 'hogtie', 'skinning', 'sizzle', 'campfire', 'camp_make', 'murmur', 'thunder_close', 'reload_bow', 'reload_rifle', 'wolf_bite', 'bear_swipe', 'crow_caw', 'deer_death', 'rabbit_death', 'bear_death', 'wolf_death', 'coyote_death', 'elk_death', 'turkey_death', 'hawk_death', 'crow_death', 'coyote_growl', 'hoof_walk_mud', 'footstep_mud'];
+  for (const n of used) assert.ok(have.has(n), `hook missing: ${n}`);
+  for (const t of Object.values(ALIASES)) assert.ok(S.catalog.includes(t), `alias target ${t}`);
+});
+
+await test('synth: sounds are finite, in range, click-free at the edges; loops join seamlessly', async () => {
+  const C = await import('../../src/audio/synth/Core.js');
+  const W = await import('../../src/audio/synth/Weapons.js'), F = await import('../../src/audio/synth/Foley.js'), U = await import('../../src/audio/synth/UI.js'), CR = await import('../../src/audio/synth/Creatures.js'), N = await import('../../src/audio/synth/Nature.js');
+  const oneShots = { revolver_fire: W.WEAPON_SOUNDS.revolver_fire, punch_hit: W.FIGHT_SOUNDS.punch_hit, bullet_impact_metal: W.IMPACT_SOUNDS.bullet_impact_metal, door_open: F.FOLEY_SOUNDS.door_open, ui_click: U.UI_SOUNDS.ui_click, horse_snort: CR.CREATURE_SOUNDS.horse_snort, owl: CR.CREATURE_SOUNDS.owl, footstep: (r) => F.footstep(r, 'gravel' === 'x' ? 'rock' : 'rock'), hoof: (r) => F.hoof(r, 'gallop', 'road'), blip: (r) => U.voiceBlip(r, 'mid') };
+  for (const [n, gen] of Object.entries(oneShots)) {
+    const d = gen(C.rng(n)), pk = C.peak(d);
+    assert.ok(d.every(Number.isFinite), `${n}: finite`); assert.ok(pk <= 1 && pk > 0.05, `${n}: peak ${pk}`);
+    assert.ok(Math.abs(d[0]) < 0.02 && Math.abs(d[d.length - 1]) < 0.02, `${n}: edges fade`);
+  }
+  for (const [n, gen] of Object.entries({ campfire_loop: F.FOLEY_SOUNDS.campfire_loop, heartbeat: U.UI_SOUNDS.heartbeat, river_loop: N.NATURE_SOUNDS.river_loop })) {
+    const d = gen(C.rng(n)); let step = 0; for (let i = 1; i < d.length; i++) step = Math.max(step, Math.abs(d[i] - d[i - 1]));
+    assert.ok(Math.abs(d[d.length - 1] - d[0]) <= step * 1.05 + 1e-4, `${n}: seam no bigger than any step inside`);
+  }
+  const lp = C.lp1(C.white(44100, C.rng(1)), 200), hp = C.white(44100, C.rng(1));
+  const rms = (x) => Math.sqrt(x.reduce((a, v) => a + v * v, 0) / x.length);
+  assert.ok(rms(lp) < rms(hp) * 0.2, 'low-pass removes most of white noise');
+  assert.ok(Math.abs(C.sin1(0.25) - 1) < 1e-4 && Math.abs(C.sin1(0.5)) < 1e-4, 'sine table');
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
