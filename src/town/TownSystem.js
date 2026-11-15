@@ -669,7 +669,7 @@ export default class TownSystem extends System {
     if (prev) g.events.emit(EVENTS.ZONE_EXITED, { zone: prev });
     if (key) g.events.emit(EVENTS.ZONE_ENTERED, { zone: key, info: z });
     g.audio.setReverb?.(z?.interior ? 'interior' : 'outdoor');
-    g.audio.setMusicMood?.(z?.interior && z.building === 'saloon' ? 'saloon' : z ? 'town' : 'explore');
+    // (Part 12: the music director now picks town, saloon and explore music from the zone itself)
     if (z && !prev?.startsWith(z.town)) g.ui.notify(z.name, { duration: 2.5 });
   }
 
