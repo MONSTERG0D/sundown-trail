@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sizeFor, anisotropy } from '../../render/TextureDetail.js';
 import { RNG } from '../../core/utils/rng.js';
 
 /**
@@ -121,7 +122,7 @@ function layerPainters(size) {
 }
 
 function paintDetailNormal(size) {
-  const rng = new RNG('terrain-detail'), f = fbmTile(rng, 5, 8), data = new Uint8Array(size * size * 4), h = new Float32Array(size * size);
+  const rng = new RNG('terrain-detail'), f = fbmTile(rng, 5 + Math.max(0, Math.round(Math.log2(size / 256))), 8), data = new Uint8Array(size * size * 4), h = new Float32Array(size * size); // Part 16: finer octaves at 512 / 1024
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) h[y * size + x] = f(x / size, y / size);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const xl = (x - 1 + size) % size, xr = (x + 1) % size, yu = (y - 1 + size) % size, yd = (y + 1) % size;
@@ -131,7 +132,7 @@ function paintDetailNormal(size) {
   }
   const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.generateMipmaps = true; tex.needsUpdate = true;
+  tex.generateMipmaps = true; tex.anisotropy = anisotropy(); tex.needsUpdate = true;
   return tex;
 }
 
@@ -204,7 +205,7 @@ export async function createTerrainTextures(renderer, opts = {}) {
   }
   painted = null;
   const aniso = TUNING.anisotropy[opts.quality] || 4;
-  return { array: makeArray(color, size, true, renderer, aniso), nrm: makeArray(nrm, size, false, renderer, aniso), detail: paintDetailNormal(TUNING.textureSize), baked: !!baked, size };
+  return { array: makeArray(color, size, true, renderer, aniso), nrm: makeArray(nrm, size, false, renderer, aniso), detail: paintDetailNormal(sizeFor('terrainDetail')), baked: !!baked, size };
 }
 
 const linear = (h) => new THREE.Color(h); // THREE.Color stores linear values

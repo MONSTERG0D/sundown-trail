@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Part 16 test: texture detail</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap">
+  <link rel="stylesheet" href="../style.css">
+  <script type="importmap">
+  { "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  } }
+  </script>
+  <style>
+    body { background: #1d1610; }
+    canvas#c { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; touch-action: none; }
+    .tx-help { position: fixed; left: calc(12px + var(--safe-left)); top: calc(12px + var(--safe-top)); z-index: 5; width: min(360px, 88vw); padding: 12px 14px; font-size: 13px; line-height: 1.35; max-height: calc(100vh - 24px); overflow: auto; }
+    .tx-help h2 { font-size: 18px; margin-bottom: 4px; } .tx-help h3 { font: 14px Rye, Georgia, serif; margin: 8px 0 2px; color: var(--rust); }
+    .tx-row { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0; align-items: center; }
+    .tx-row .sd-button { min-height: 36px; padding: 3px 8px; font-size: 12px; width: auto; flex: 1 1 auto; text-align: center; }
+    .tx-row .sd-button.sd-on { background: var(--rust); color: var(--parchment); }
+    .tx-stats { white-space: pre-wrap; font: 11px/1.35 ui-monospace, Consolas, monospace; background: rgba(0, 0, 0, 0.06); padding: 6px; }
+    .tx-label { position: fixed; color: #f3e6c8; font: 12px Georgia, serif; text-shadow: 0 1px 2px #000; pointer-events: none; transform: translate(-50%, 0); white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="labels"></div>
+  <aside class="sd-panel tx-help" id="help">
+    <h2 class="sd-title">Part 16 test: texture detail</h2>
+    <p>Every painted tiling material (props kit and town kit) on a block, lit low from the side so relief shows, at the tier you pick. Drag to orbit, wheel or pinch to zoom. Close-up shows one block filling the view.</p>
+    <h3>Tier</h3>
+    <div class="tx-row" id="tiers"></div>
+    <h3>View</h3>
+    <div class="tx-row"><button class="sd-button" id="far">Overview</button><button class="sd-button" id="near">Close-up</button><button class="sd-button" id="prev">‹ Block</button><button class="sd-button" id="next">Block ›</button><button class="sd-button" id="sun">Move sun</button></div>
+    <div class="tx-stats" id="stats">painting…</div>
+  </aside>
+  <script type="module">
+    import * as THREE from 'three';
+    import { DETAIL, TUNING } from '../src/render/TextureDetail.js';
+    import { createTownKit } from '../src/town/Buildings.js';
+
+    const $ = (id) => document.getElementById(id);
+    const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true });
+    renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    DETAIL.maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
+    const scene = new THREE.Scene(); scene.background = new THREE.Color(0x8fa6b8);
+    const cam = new THREE.PerspectiveCamera(45, 1, 0.05, 200);
+    const sun = new THREE.DirectionalLight(0xfff0d8, 3.2); scene.add(sun, new THREE.HemisphereLight(0xbfd4e6, 0x6b5640, 0.9));
+    let sunA = 0.5; const placeSun = () => sun.position.set(Math.cos(sunA) * 10, 3.2, Math.sin(sunA) * 10 + 4);
+    placeSun();
+    const pmrem = new THREE.PMREMGenerator(renderer); scene.environment = pmrem.fromScene(new THREE.Scene().add(new THREE.HemisphereLight(0xbfd4e6, 0x6b5640, 1)), 0.04).texture;
+    const group = new THREE.Group(); scene.add(group);
+    let kit = null, blocks = [], focus = 0, view = 'far', orbit = { yaw: 0.3, pitch: 0.12, dist: 15 };
+    const SKIP = new Set(['glass', 'lamp', 'water', 'signs', 'posters', 'bottle', 'foliage']);
+    function build(tier) {
+      for (const b of blocks) { b.mesh.geometry.dispose(); b.label.remove(); } blocks = []; group.clear(); kit?.dispose();
+      DETAIL.tier = tier; DETAIL.stats = { tiles: 0, bytes: 0, ms: 0 };
+      const t0 = performance.now();
+      kit = createTownKit(1899, null, null);
+      const ms = performance.now() - t0;
+      const names = Object.keys(kit.materials).filter((k) => !SKIP.has(k) && kit.materials[k]?.map), cols = 8;
+      names.forEach((name, i) => {
+        const m = kit.tex[name].userData.metres || 1, w = 1.6, h = 1.6, d = 0.5, g = new THREE.BoxGeometry(w, h, d), uv = g.getAttribute('uv');
+        for (let v = 0; v < uv.count; v++) uv.setXY(v, uv.getX(v) * w / m, uv.getY(v) * h / m);
+        const mesh = new THREE.Mesh(g, kit.materials[name]); mesh.position.set((i % cols - (cols - 1) / 2) * 2, 1 + Math.floor(i / cols) * -2.1 + 4, 0); group.add(mesh);
+        const label = document.createElement('div'); label.className = 'tx-label'; label.textContent = name; $('labels').append(label);
+        blocks.push({ name, mesh, label });
+      });
+      const s = DETAIL.stats;
+      $('stats').textContent = `tier ${tier}: tile ${TUNING.tile[tier]} px (small ${TUNING.tileSmall[tier]}), normal ${TUNING.normal[tier] || 'none'}, rough ${TUNING.rough[tier] || 'none'}\n${s.tiles} textures painted in ${ms.toFixed(0)} ms · ${(s.bytes / 1048576).toFixed(1)} MB with mips\nmax anisotropy ${DETAIL.maxAnisotropy}`;
+      for (const b of $('tiers').children) b.classList.toggle('sd-on', b.dataset.t === tier);
+      window.__last = { tier, ms, mb: s.bytes / 1048576, count: s.tiles };
+    }
+    for (const t of ['low', 'medium', 'high']) { const b = document.createElement('button'); b.className = 'sd-button'; b.textContent = t[0].toUpperCase() + t.slice(1); b.dataset.t = t; b.onclick = () => build(t); $('tiers').append(b); }
+    $('far').onclick = () => { view = 'far'; orbit.dist = 15; }; $('near').onclick = () => { view = 'near'; orbit.dist = 1.6; };
+    $('next').onclick = () => { focus = (focus + 1) % blocks.length; view = 'near'; orbit.dist = Math.min(orbit.dist, 2.2); };
+    $('prev').onclick = () => { focus = (focus + blocks.length - 1) % blocks.length; view = 'near'; orbit.dist = Math.min(orbit.dist, 2.2); };
+    $('sun').onclick = () => { sunA += 0.7; placeSun(); };
+    let drag = null; const pts = new Map();
+    $('c').addEventListener('pointerdown', (e) => { pts.set(e.pointerId, [e.clientX, e.clientY]); drag = [e.clientX, e.clientY]; $('c').setPointerCapture(e.pointerId); });
+    $('c').addEventListener('pointermove', (e) => { if (!pts.has(e.pointerId)) return; const p = pts.get(e.pointerId);
+      if (pts.size === 2) { const [a, b] = [...pts.values()], d0 = Math.hypot(a[0] - b[0], a[1] - b[1]); pts.set(e.pointerId, [e.clientX, e.clientY]); const [c, d] = [...pts.values()], d1 = Math.hypot(c[0] - d[0], c[1] - d[1]); if (d0 > 0) orbit.dist = Math.max(0.6, Math.min(30, orbit.dist * d0 / d1)); return; }
+      orbit.yaw -= (e.clientX - p[0]) * 0.005; orbit.pitch = Math.max(-1.2, Math.min(1.2, orbit.pitch + (e.clientY - p[1]) * 0.005)); pts.set(e.pointerId, [e.clientX, e.clientY]); });
+    for (const ev of ['pointerup', 'pointercancel']) $('c').addEventListener(ev, (e) => pts.delete(e.pointerId));
+    $('c').addEventListener('wheel', (e) => { e.preventDefault(); orbit.dist = Math.max(0.6, Math.min(30, orbit.dist * (e.deltaY > 0 ? 1.12 : 0.89))); }, { passive: false });
+    const v = new THREE.Vector3();
+    function frame() {
+      const W = innerWidth, H = innerHeight; if (renderer.domElement.width !== Math.floor(W * renderer.getPixelRatio())) renderer.setSize(W, H, false);
+      cam.aspect = W / H; cam.updateProjectionMatrix();
+      const t = view === 'near' && blocks[focus] ? blocks[focus].mesh.position : v.set(0, 1.9, 0);
+      const tx = t.x, ty = t.y, tz = t.z;
+      cam.position.set(tx + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * orbit.dist, ty + Math.sin(orbit.pitch) * orbit.dist, tz + Math.cos(orbit.yaw) * Math.cos(orbit.pitch) * orbit.dist); cam.lookAt(tx, ty, tz);
+      renderer.render(scene, cam);
+      for (const b of blocks) { v.copy(b.mesh.position); v.y -= 0.95; v.project(cam); const vis = v.z < 1 && orbit.dist > 4; b.label.style.display = vis ? '' : 'none'; if (vis) { b.label.style.left = `${(v.x * 0.5 + 0.5) * W}px`; b.label.style.top = `${(-v.y * 0.5 + 0.5) * H}px`; } }
+    }
+    build(new URLSearchParams(location.search).get('tier') || 'high');
+    renderer.setAnimationLoop(frame);
+    window.__tx = { build, frame, setView: (vw, i, d, yaw = 0.3) => { view = vw; if (i !== undefined) focus = i; if (d) orbit.dist = d; orbit.yaw = yaw; }, blocks: () => blocks.map((b) => b.name) };
+  </script>
+</body>
+</html>

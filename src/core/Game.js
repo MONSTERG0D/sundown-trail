@@ -17,6 +17,7 @@ import { getFallback } from './Fallbacks.js';
 import { PRESETS, benchmark, isTouchDevice } from './Quality.js';
 import { WORLD } from '../data/world.js';
 import { START_KIT } from '../data/items.js';
+import { configureTextureDetail } from '../render/TextureDetail.js';
 
 /** Engine tuning: frame pacing, dynamic resolution, autosave. */
 export const TUNING = { dynamicResolution: true, dynResStep: 0.05, dynResEvery: 1, autosaveEvery: 300, pausedRenderFrames: 3 };
@@ -41,6 +42,7 @@ export class Game {
     const r = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: this.quality.antialias, powerPreference: 'high-performance', stencil: false });
     r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1;
     r.shadowMap.enabled = this.quality.shadows;
+    this.renderer = r; configureTextureDetail(this); // Part 16: the texture tier, before any system paints a texture
     r.shadowMap.type = this.quality.name === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     r.info.autoReset = false;
     this.renderer = r;
@@ -127,6 +129,7 @@ export class Game {
   applyQuality() {
     const name = this._presetName(), q = this._qualityFor(name);
     this.quality = q;
+    configureTextureDetail(this); // Part 16: the texture tier (painted textures read it when they're built)
     this.renderer.shadowMap.enabled = q.shadows;
     this.scene.traverse((o) => {
       if (o.isLight && o.shadow && o.userData.shadowCaster) { o.castShadow = q.shadows; o.shadow.mapSize.set(q.shadowMapSize, q.shadowMapSize); o.shadow.map?.dispose(); o.shadow.map = null; }

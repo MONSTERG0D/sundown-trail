@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sizeFor, anisotropy } from '../../render/TextureDetail.js';
 
 /**
  * The vegetation atlas: bark strips, leaf cards and rock skin painted once on a 1024 px canvas
@@ -25,8 +26,10 @@ const hsl = (h, s, l, a = 1) => `hsla(${h},${s}%,${l}%,${a})`;
 
 /** @param {number} seed @returns {THREE.CanvasTexture} sRGB, mipmapped */
 export function createVegetationAtlas(seed = 1899) {
-  const c = document.createElement('canvas'); c.width = c.height = ATLAS_SIZE;
+  const px = sizeFor('vegetation'), k = px / ATLAS_SIZE; // Part 16: 1024 or 2048 px, painted in 1024-px space
+  const c = document.createElement('canvas'); c.width = c.height = px;
   const x = c.getContext('2d'), R = prng(seed);
+  x.setTransform(k, 0, 0, k, 0, 0);
   const region = (name, draw) => { const [rx, ry, w, h] = REGIONS[name]; x.save(); x.beginPath(); x.rect(rx, ry, w, h); x.clip(); x.translate(rx, ry); draw(w, h); x.restore(); };
 
   // --- bark: vertical furrows with noise
@@ -124,7 +127,7 @@ export function createVegetationAtlas(seed = 1899) {
     for (let i = 0; i < 18; i++) { x.strokeStyle = 'rgba(50,45,40,0.35)'; x.lineWidth = 1 + R(); x.beginPath(); let px = R() * w, py = R() * h; x.moveTo(px, py); for (let k = 0; k < 5; k++) { px += (R() - 0.5) * 50; py += (R() - 0.5) * 50; x.lineTo(px, py); } x.stroke(); }
   });
   const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = Math.max(4, anisotropy());
   tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true;
   return tex;
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sizeFor, lodBias } from '../render/TextureDetail.js';
 import System from '../core/System.js';
 import { HumanRig, TUNING as RIG_TUNING, showHitboxes, cachedLooks } from './HumanRig.js';
 import { HumanAnimator } from './HumanAnimator.js';
@@ -98,7 +99,7 @@ export default class CharacterFactory extends System {
 
   async init() {
     const g = this.game;
-    const size = g.quality?.name === 'high' ? TEX_TUNING.size : TEX_TUNING.phoneSize;
+    const size = sizeFor('human'); // Part 16: 512 / 1024 / 2048 by texture detail (was 1024 on High, 512 elsewhere)
     const t0 = performance.now();
     this.atlas = buildHumanAtlas(size);
     this.material = new THREE.MeshStandardMaterial({
@@ -149,7 +150,7 @@ export default class CharacterFactory extends System {
       } else { _pos.copy(o.position); env.yaw = o.rotation.y; env.scale = o.scale.x; }
       env.x = _pos.x; env.y = _pos.y; env.z = _pos.z;
       const dist = _pos.distanceTo(_cam);
-      const lod = h.forceLOD ?? h.rig.updateLOD(dist, TUNING.lodBias);
+      const lod = h.forceLOD ?? h.rig.updateLOD(dist, TUNING.lodBias * lodBias()); // Part 16: × High's bias
       if (h.forceLOD !== undefined) h.rig.setLOD(h.forceLOD);
       _sphere.center.set(_pos.x, _pos.y + 0.9 * env.scale, _pos.z); _sphere.radius = TUNING.frustumRadius * env.scale;
       const onScreen = o.visible && lod < 3 && _frustum.intersectsSphere(_sphere);

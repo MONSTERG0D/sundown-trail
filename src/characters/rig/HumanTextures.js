@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { anisotropy } from '../../render/TextureDetail.js';
 import { RNG } from '../../core/utils/rng.js';
 
 /**
@@ -44,7 +45,7 @@ export function buildHumanAtlas(size = TUNING.size) {
  * @param {{size: number, regions: object, draw: object, surface: object, seed: string, normalStrength?: number}} o
  */
 export function buildAtlas({ size, regions, draw, surface, seed, normalStrength = TUNING.normalStrength }) {
-  const cell = size / GRID;
+  const cell = size / GRID, k = size > 1024 ? size / 1024 : 1; // Part 16: past 1024 px, paint in 1024-px space, scaled (sharper, same look)
   const mk = () => { const c = document.createElement('canvas'); c.width = c.height = size; return c; };
   const albedo = mk(), height = mk(), orm = mk();
   const A = albedo.getContext('2d'), H = height.getContext('2d'), O = orm.getContext('2d');
@@ -55,18 +56,30 @@ export function buildAtlas({ size, regions, draw, surface, seed, normalStrength 
     const x0 = (r % GRID) * cell, y0 = ((r / GRID) | 0) * cell;
     const [rough, metal] = surface[name] || [0.85, 0];
     O.fillStyle = `rgb(255,${Math.round(rough * 255)},${Math.round(metal * 255)})`; O.fillRect(x0, y0, cell, cell);
-    for (const ctx of [A, H, O]) { ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, cell, cell); ctx.clip(); ctx.translate(x0, y0); }
-    draw[name]?.({ A, H, O, s: cell, rng: rng.fork(name) });
+    for (const ctx of [A, H, O]) { ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, cell, cell); ctx.clip(); ctx.translate(x0, y0); if (k !== 1) ctx.scale(k, k); }
+    draw[name]?.({ A, H, O, s: cell / k, rng: rng.fork(name) });
     for (const ctx of [A, H, O]) ctx.restore();
   }
-  const normal = heightToNormal(height, size, cell, normalStrength);
+  // the relief was painted in 1024-px space, so past 1024 the normal map stays at 1024 (nothing finer to hold)
+  let hsrc = height; if (k !== 1) { hsrc = document.createElement('canvas'); hsrc.width = hsrc.height = size / k; hsrc.getContext('2d').drawImage(height, 0, 0, size / k, size / k); }
+  const normal = heightToNormal(hsrc, size / k, cell / k, normalStrength);
+  if (k !== 1) { // a fine weave-and-pore grain at full resolution, the detail 1024 px couldn't hold
+    const g = document.createElement('canvas'); g.width = g.height = 128; const gx = g.getContext('2d'), img = gx.createImageData(128, 128), gd = img.data, r = new RNG(`${seed}-grain`);
+    for (let i = 0; i < gd.length; i += 4) { const v = 255 - Math.abs(r.next() + r.next() - 1) * 46; gd[i] = gd[i + 1] = gd[i + 2] = v; gd[i + 3] = 255; }
+    gx.putImageData(img, 0, 0);
+    A.globalCompositeOperation = 'multiply'; A.globalAlpha = 1; // the swatches are near-white (vertex colour tints them), so darken-only A.fillStyle = A.createPattern(g, 'repeat'); A.fillRect(0, 0, size, size); A.globalCompositeOperation = 'source-over'; A.globalAlpha = 1;
+  }
   const tex = (canvas, srgb) => {
     const t = new THREE.CanvasTexture(canvas);
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
     return t;
   };
-  return { map: tex(albedo, true), normalMap: tex(normal, false), ormMap: tex(orm, false), canvases: { albedo, height, orm, normal } };
+  // Part 16: past 1024 px the roughness / metal map goes at half size (it's mostly flat per swatch), saving a third
+  let ormOut = orm;
+  if (size > 1024) { ormOut = document.createElement('canvas'); ormOut.width = ormOut.height = size / 2; const c = ormOut.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(orm, 0, 0, size / 2, size / 2); }
+  const t = (canvas, srgb) => { const x = tex(canvas, srgb); x.anisotropy = Math.max(4, anisotropy()); return x; };
+  return { map: t(albedo, true), normalMap: t(normal, false), ormMap: t(ormOut, false), canvases: { albedo, height, orm, normal } };
 }
 
 // Draws `fn(dx, dy)` at the 9 wrapped offsets so strokes near an edge continue on the other side (tileable swatches).

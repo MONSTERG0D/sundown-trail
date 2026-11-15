@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sizeFor, lodBias } from '../render/TextureDetail.js';
 import System from '../core/System.js';
 import { EVENTS } from '../core/Events.js';
 import { smoother01 } from '../characters/anim/Curves.js';
@@ -104,7 +105,7 @@ export default class HorseSystem extends System {
 
   async init() {
     const g = this.game, t0 = performance.now();
-    this.atlas = buildHorseAtlas(g.quality?.name === 'high' ? TEX.size : TEX.phoneSize);
+    this.atlas = buildHorseAtlas(sizeFor('horse')); // Part 16: by texture detail
     this.material = new THREE.MeshStandardMaterial({
       map: this.atlas.map, normalMap: this.atlas.normalMap, roughnessMap: this.atlas.ormMap, metalnessMap: this.atlas.ormMap,
       vertexColors: true, roughness: 1, metalness: 1, envMapIntensity: 0.6,
@@ -186,7 +187,7 @@ export default class HorseSystem extends System {
     for (const h of this.horses) {
       const o = h.object3d;
       env.x = o.position.x; env.y = o.position.y; env.z = o.position.z; env.yaw = o.rotation.y; env.scale = o.scale.x;
-      const dist = o.position.distanceTo(_cam), lod = h.forceLOD ?? h.rig.updateLOD(dist);
+      const dist = o.position.distanceTo(_cam), lod = h.forceLOD ?? h.rig.updateLOD(dist, lodBias()); // Part 16: High keeps detail further out
       if (h.forceLOD !== undefined) h.rig.setLOD(h.forceLOD);
       _sphere.center.set(env.x, env.y + 1.1, env.z); _sphere.radius = 2.5 * env.scale;
       const onScreen = lod < 3 && _frustum.intersectsSphere(_sphere);

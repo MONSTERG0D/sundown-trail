@@ -1,22 +1,29 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { DETAIL, paintTile, tileMaterialMaps, segScale } from '../../render/TextureDetail.js';
 
 /**
  * Props kit: canvas-painted tiling materials (weathered wood, barn paint, charred wood, adobe, stone, hay, iron, rope)
  * and a builder that collects transformed boxes, cylinders and tubes per material, then merges them into one mesh per
  * material per group. UVs are in metres / texture scale, so planks and bricks keep their size on any box.
+ * Part 16: textures are painted at the texture-detail tier's size (256 / 512 / 1024) with grain, normal and roughness
+ * maps on Medium and High, and one kit per seed and tier is shared (Props, towns and the ranch used to paint three).
  */
 const S = 256;
 function prng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
-function canvasTexture(draw, seed, metres) {
-  const c = document.createElement('canvas'); c.width = c.height = S;
-  const x = c.getContext('2d'); draw(x, prng(seed));
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  t.userData.metres = metres; // how many metres one repeat covers
+/** A painted tiling texture; its normal and roughness maps (Medium and High) ride along in userData. */
+function canvasTexture(draw, seed, metres, opts = {}) {
+  const tile = paintTile((x, R) => draw(x, R), prng(seed), metres, opts); // painters draw in 256-px space (S)
+  const t = tile.map; t.userData.metres = metres; // how many metres one repeat covers
+  t.userData.normalMap = tile.normalMap; t.userData.roughnessMap = tile.roughnessMap;
   return t;
 }
+/** Material options for a kit texture (map plus its relief maps). Added in Part 16. */
+export const mapsOf = (t) => tileMaterialMaps({ map: t, normalMap: t.userData.normalMap, roughnessMap: t.userData.roughnessMap });
+/** Frees a kit texture with its relief maps. */
+export const disposeTex = (t) => { t?.dispose?.(); t?.userData?.normalMap?.dispose(); t?.userData?.roughnessMap?.dispose(); };
+const _kits = new Map();
 
 const planks = (base, dark, light, boards) => (x, R) => {
   x.fillStyle = base; x.fillRect(0, 0, S, S);
@@ -32,11 +39,13 @@ const planks = (base, dark, light, boards) => (x, R) => {
 };
 
 export function createKit(seed = 1899) {
+  const key = `${seed}|${DETAIL.tier}`, shared = _kits.get(key);
+  if (shared) { shared.users++; return shared.handle(); }
   const tex = {
     wood: canvasTexture(planks('#6b4a2f', '#3a2716', '#8c6a48', 4), seed + 1, 1.2),
     grey: canvasTexture(planks('#7e7468', '#4a433b', '#a39a8e', 4), seed + 2, 1.2),
     barn: canvasTexture((x, R) => { planks('#9e4a2a', '#5a2a16', '#c27050', 5)(x, R); for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(120,100,80,${R() * 0.5})`; x.fillRect(R() * S, R() * S, 2 + R() * 10, 1 + R() * 3); } }, seed + 3, 1.5),
-    burnt: canvasTexture((x, R) => { planks('#2a2420', '#0f0d0c', '#4a3f38', 4)(x, R); for (let i = 0; i < 300; i++) { x.fillStyle = `rgba(${R() < 0.1 ? '120,60,30' : '15,12,10'},${0.3 + R() * 0.5})`; x.fillRect(R() * S, R() * S, 3 + R() * 12, 2 + R() * 6); } }, seed + 4, 1.2),
+    burnt: canvasTexture((x, R) => { planks('#2a2420', '#0f0d0c', '#4a3f38', 4)(x, R); for (let i = 0; i < 300; i++) { x.fillStyle = `rgba(${R() < 0.1 ? '120,60,30' : '15,12,10'},${0.3 + R() * 0.5})`; x.fillRect(R() * S, R() * S, 3 + R() * 12, 2 + R() * 6); } }, seed + 4, 1.2, { small: true }),
     adobe: canvasTexture((x, R) => {
       x.fillStyle = '#c4a27c'; x.fillRect(0, 0, S, S);
       for (let i = 0; i < 2500; i++) { x.fillStyle = `rgba(${R() < 0.5 ? '90,70,50' : '230,210,180'},${R() * 0.18})`; x.fillRect(R() * S, R() * S, 1 + R() * 4, 1 + R() * 4); }
@@ -48,8 +57,8 @@ export function createKit(seed = 1899) {
       let y = 0; while (y < S) { const h = 24 + R() * 22; let px = -R() * 30; while (px < S) { const w = 34 + R() * 40; const l = 80 + R() * 50; x.fillStyle = `rgb(${l},${l * 0.92},${l * 0.82})`; x.fillRect(px + 2, y + 2, w - 4, h - 4); px += w; } y += h; }
       for (let i = 0; i < 1500; i++) { x.fillStyle = `rgba(0,0,0,${R() * 0.15})`; x.fillRect(R() * S, R() * S, 2, 2); }
     }, seed + 6, 1.6),
-    hay: canvasTexture((x, R) => { x.fillStyle = '#b89a52'; x.fillRect(0, 0, S, S); for (let i = 0; i < 1600; i++) { x.strokeStyle = `hsl(${40 + R() * 15},${45 + R() * 20}%,${35 + R() * 35}%)`; x.lineWidth = 1 + R(); const px = R() * S, py = R() * S, a = (R() - 0.5) * 1.2; x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * 18, py + Math.sin(a) * 18); x.stroke(); } }, seed + 7, 1),
-    iron: canvasTexture((x, R) => { x.fillStyle = '#34302c'; x.fillRect(0, 0, S, S); for (let i = 0; i < 800; i++) { x.fillStyle = `rgba(${R() < 0.4 ? '120,60,30' : '20,18,16'},${R() * 0.4})`; x.fillRect(R() * S, R() * S, 2 + R() * 6, 2 + R() * 6); } }, seed + 8, 0.6),
+    hay: canvasTexture((x, R) => { x.fillStyle = '#b89a52'; x.fillRect(0, 0, S, S); for (let i = 0; i < 1600; i++) { x.strokeStyle = `hsl(${40 + R() * 15},${45 + R() * 20}%,${35 + R() * 35}%)`; x.lineWidth = 1 + R(); const px = R() * S, py = R() * S, a = (R() - 0.5) * 1.2; x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * 18, py + Math.sin(a) * 18); x.stroke(); } }, seed + 7, 1, { small: true, normalStrength: 0.7 }),
+    iron: canvasTexture((x, R) => { x.fillStyle = '#34302c'; x.fillRect(0, 0, S, S); for (let i = 0; i < 800; i++) { x.fillStyle = `rgba(${R() < 0.4 ? '120,60,30' : '20,18,16'},${R() * 0.4})`; x.fillRect(R() * S, R() * S, 2 + R() * 6, 2 + R() * 6); } }, seed + 8, 0.6, { small: true, normalStrength: 0.6 }),
     barkOak: canvasTexture((x, R) => {
       x.fillStyle = '#4b4134'; x.fillRect(0, 0, S, S);
       for (let i = 0; i < 40; i++) { const fx = R() * S; x.strokeStyle = 'rgba(25,20,15,0.8)'; x.lineWidth = 2 + R() * 5; x.beginPath(); x.moveTo(fx, 0); for (let y = 0; y <= S; y += 16) x.lineTo(fx + Math.sin(y * 0.05 + i) * 4, y); x.stroke(); }
@@ -60,15 +69,25 @@ export function createKit(seed = 1899) {
       for (let i = 0; i < 4000; i++) { const l = 30 + R() * 45; x.fillStyle = `hsla(20,30%,${l}%,0.3)`; x.fillRect(R() * S, R() * S, 1 + R() * 5, 1 + R() * 3); }
       for (let i = 0; i < 12; i++) { x.fillStyle = 'rgba(120,70,45,0.25)'; x.fillRect(0, R() * S, S, 3 + R() * 8); } // sandstone bedding
     }, seed + 11, 3),
-    rope: canvasTexture((x, R) => { x.fillStyle = '#9a8460'; x.fillRect(0, 0, S, S); x.strokeStyle = 'rgba(60,45,30,0.6)'; x.lineWidth = 6; for (let i = -S; i < S * 2; i += 22) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + S, S); x.stroke(); } }, seed + 9, 0.1),
+    rope: canvasTexture((x, R) => { x.fillStyle = '#9a8460'; x.fillRect(0, 0, S, S); x.strokeStyle = 'rgba(60,45,30,0.6)'; x.lineWidth = 6; for (let i = -S; i < S * 2; i += 22) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + S, S); x.stroke(); } }, seed + 9, 0.1, { small: true }),
   };
-  const mat = (t, opts = {}) => new THREE.MeshStandardMaterial({ map: t, roughness: 0.92, metalness: 0, envMapIntensity: 0.5, ...opts });
+  const mat = (t, opts = {}) => new THREE.MeshStandardMaterial({ ...mapsOf(t), roughness: 0.92, metalness: 0, envMapIntensity: 0.5, ...opts });
   const materials = {
     wood: mat(tex.wood), grey: mat(tex.grey), barn: mat(tex.barn), burnt: mat(tex.burnt, { roughness: 1 }), adobe: mat(tex.adobe), stone: mat(tex.stone),
     hay: mat(tex.hay, { roughness: 1 }), iron: mat(tex.iron, { roughness: 0.6, metalness: 0.5 }), rope: mat(tex.rope), barkOak: mat(tex.barkOak), rock: mat(tex.rock, { roughness: 1 }),
     signs: null, foliage: null, // set by Props (sign atlas, vegetation atlas)
   };
-  return { tex, materials, dispose() { for (const t of Object.values(tex)) t.dispose(); for (const m of Object.values(materials)) m?.dispose(); } };
+  // shared by everyone who asks for this seed and tier; each caller gets its own handle (copies of the maps, so a
+  // town kit can add materials) and the textures go when the last handle is disposed
+  const entry = {
+    users: 1,
+    handle() {
+      let gone = false;
+      return { tex: { ...tex }, materials: { ...materials }, dispose() { if (gone) return; gone = true; if (--entry.users > 0) return; _kits.delete(key); for (const t of Object.values(tex)) disposeTex(t); for (const m of Object.values(materials)) m?.dispose(); } };
+    },
+  };
+  _kits.set(key, entry);
+  return entry.handle();
 }
 
 /** Scale a box's UVs by its face sizes so textures keep their real-world size. */
@@ -96,7 +115,7 @@ export class PropBuilder {
   box(key, w, h, d, t = {}) { const m = this.kit.tex[key]?.userData.metres ?? 1; return this._add(key, boxUV(new THREE.BoxGeometry(w, h, d), w, h, d, m), t); }
   /** Vertical cylinder from y to y + h (before rotation). */
   cyl(key, r0, r1, h, t = {}, segs = 8) {
-    const g = new THREE.CylinderGeometry(r1, r0, h, segs, 1); g.translate(0, h / 2, 0);
+    const g = new THREE.CylinderGeometry(r1, r0, h, Math.round(segs * segScale()), 1); g.translate(0, h / 2, 0); // Part 16: rounder on High
     const m = this.kit.tex[key]?.userData.metres ?? 1, uv = g.getAttribute('uv');
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (Math.PI * 2 * Math.max(r0, r1)) / m, uv.getY(i) * h / m);
     return this._add(key, g, t);
@@ -104,7 +123,7 @@ export class PropBuilder {
   /** Tube through world points. */
   tube(key, points, radius, segs = 6, t = {}) {
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
-    const g = new THREE.TubeGeometry(curve, Math.max(4, points.length * 4), radius, segs, false);
+    const g = new THREE.TubeGeometry(curve, Math.max(4, points.length * 4), radius, Math.round(segs * segScale()), false);
     const m = this.kit.tex[key]?.userData.metres ?? 1, uv = g.getAttribute('uv'), len = curve.getLength();
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * len / m, uv.getY(i) * radius * 6.28 / m);
     return this._add(key, g, t);

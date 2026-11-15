@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sizeFor } from '../render/TextureDetail.js';
 import System from '../core/System.js';
 import { EVENTS } from '../core/Events.js';
 import { WEAPONS, HIT_ZONES } from '../data/weapons.js';
@@ -56,7 +57,7 @@ export default class CombatSystem extends System {
 
   async init() {
     const g = this.game, q = g.quality?.name;
-    this.atlas = buildWeaponAtlas(q === 'high' ? TEX.size : TEX.phoneSize);
+    this.atlas = buildWeaponAtlas(sizeFor('weapon')); // Part 16: by texture detail
     this.material = new THREE.MeshStandardMaterial({
       map: this.atlas.map, normalMap: this.atlas.normalMap, roughnessMap: this.atlas.ormMap, metalnessMap: this.atlas.ormMap,
       vertexColors: true, envMapIntensity: 0.9,

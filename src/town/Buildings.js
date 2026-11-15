@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { createKit } from '../world/props/Kit.js';
+import { createKit, mapsOf } from '../world/props/Kit.js';
+import { paintTile } from '../render/TextureDetail.js';
 import { signGeometry } from './Signs.js';
 
 /**
@@ -17,9 +18,10 @@ import { signGeometry } from './Signs.js';
 export const TUNING = { storey: 3.3, floor: 0.3, porchDepth: 2.6, boardwalk: 2.6, overhang: 0.35, roofPitch: 0.42, wallT: 0.16 };
 
 function prng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-function canvasTex(draw, seed, metres, size = 256) {
-  const c = document.createElement('canvas'); c.width = c.height = size; draw(c.getContext('2d'), prng(seed), size);
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.userData.metres = metres;
+/** Part 16: painted at the texture-detail tier's size, with relief maps on Medium and High (see TextureDetail). */
+function canvasTex(draw, seed, metres, size = 256, opts = {}) {
+  const tile = paintTile(draw, prng(seed), metres, { base: size, ...opts });
+  const t = tile.map; t.userData.metres = metres; t.userData.normalMap = tile.normalMap; t.userData.roughnessMap = tile.roughnessMap;
   return t;
 }
 /** Horizontal clapboard siding in a paint colour, weathered and peeling. */
@@ -38,12 +40,12 @@ const siding = (base, dark, light) => (x, R, S) => {
 /** The town kit: the props kit plus paints, roofing, glass, lamps, awning canvas, goods, cloth and the sign atlas. */
 export function createTownKit(seed, signTex, posterTex) {
   const kit = createKit(seed);
-  const add = (name, tex, opts = {}) => { kit.tex[name] = tex; kit.materials[name] = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, metalness: 0, envMapIntensity: 0.5, ...opts }); };
-  add('paintWhite', canvasTex(siding('#d8d0bf', '#7d7466', '#ffffff'), seed + 21, 1.6));
-  add('paintBlue', canvasTex(siding('#7f93a0', '#3e4a52', '#c7d4dc'), seed + 22, 1.6));
-  add('paintGreen', canvasTex(siding('#71806a', '#363e32', '#b4c2a8'), seed + 23, 1.6));
-  add('paintOchre', canvasTex(siding('#b8925a', '#5e4627', '#e2c690'), seed + 24, 1.6));
-  add('paintRed', canvasTex(siding('#8a3b2a', '#4a1c14', '#c0705c'), seed + 25, 1.6));
+  const add = (name, tex, opts = {}) => { kit.tex[name] = tex; kit.materials[name] = new THREE.MeshStandardMaterial({ ...mapsOf(tex), roughness: 0.9, metalness: 0, envMapIntensity: 0.5, ...opts }); };
+  add('paintWhite', canvasTex(siding('#d8d0bf', '#7d7466', '#ffffff'), seed + 21, 1.6, 256, { normalStrength: 0.6 }));
+  add('paintBlue', canvasTex(siding('#7f93a0', '#3e4a52', '#c7d4dc'), seed + 22, 1.6, 256, { normalStrength: 0.6 }));
+  add('paintGreen', canvasTex(siding('#71806a', '#363e32', '#b4c2a8'), seed + 23, 1.6, 256, { normalStrength: 0.6 }));
+  add('paintOchre', canvasTex(siding('#b8925a', '#5e4627', '#e2c690'), seed + 24, 1.6, 256, { normalStrength: 0.6 }));
+  add('paintRed', canvasTex(siding('#8a3b2a', '#4a1c14', '#c0705c'), seed + 25, 1.6, 256, { normalStrength: 0.6 }));
   add('shingle', canvasTex((x, R, S) => {
     x.fillStyle = '#5a4a3c'; x.fillRect(0, 0, S, S);
     const rows = 10, h = S / rows;
@@ -55,31 +57,31 @@ export function createTownKit(seed, signTex, posterTex) {
     for (let k = 0; k < 16; k++) { const gx = k * S / 16; x.fillStyle = 'rgba(255,255,255,0.12)'; x.fillRect(gx, 0, 4, S); x.fillStyle = 'rgba(0,0,0,0.2)'; x.fillRect(gx + 8, 0, 3, S); }
     for (let i = 0; i < 260; i++) { x.fillStyle = `rgba(${130 + R() * 40},${60 + R() * 20},30,${R() * 0.45})`; x.fillRect(R() * S, R() * S, 3 + R() * 20, 2 + R() * 12); } // rust
   }, seed + 27, 2), { roughness: 0.55, metalness: 0.55 });
-  add('trim', canvasTex((x, R, S) => { x.fillStyle = '#3e3026'; x.fillRect(0, 0, S, S); for (let i = 0; i < 300; i++) { x.fillStyle = `rgba(${R() < 0.5 ? '0,0,0' : '160,130,100'},${R() * 0.18})`; x.fillRect(R() * S, R() * S, 1 + R() * 3, 6 + R() * 30); } }, seed + 28, 0.8));
+  add('trim', canvasTex((x, R, S) => { x.fillStyle = '#3e3026'; x.fillRect(0, 0, S, S); for (let i = 0; i < 300; i++) { x.fillStyle = `rgba(${R() < 0.5 ? '0,0,0' : '160,130,100'},${R() * 0.18})`; x.fillRect(R() * S, R() * S, 1 + R() * 3, 6 + R() * 30); } }, seed + 28, 0.8, 256, { small: true }));
   add('awning', canvasTex((x, R, S) => {
     for (let k = 0; k < 8; k++) { x.fillStyle = k % 2 ? '#e6dcc4' : '#8a3b2a'; x.fillRect(k * S / 8, 0, S / 8, S); }
     for (let i = 0; i < 500; i++) { x.fillStyle = `rgba(60,40,20,${R() * 0.1})`; x.fillRect(R() * S, R() * S, 2 + R() * 10, 2 + R() * 5); }
-  }, seed + 29, 2.4), { side: THREE.DoubleSide, roughness: 1 });
+  }, seed + 29, 2.4, 256, { small: true }), { side: THREE.DoubleSide, roughness: 1 });
   add('goods', canvasTex((x, R, S) => { // shelves of tins, jars, sacks and boxes
     x.fillStyle = '#2a2018'; x.fillRect(0, 0, S, S);
     for (let r = 0; r < 4; r++) { let px = 2; while (px < S - 10) { const w = 10 + R() * 22, h = 20 + R() * 34, hue = [20, 35, 50, 90, 200, 0, 10][Math.floor(R() * 7)]; x.fillStyle = `hsl(${hue},${30 + R() * 40}%,${25 + R() * 40}%)`; x.fillRect(px, r * 64 + 62 - h, w, h); x.fillStyle = 'rgba(255,240,210,0.5)'; x.fillRect(px + 2, r * 64 + 62 - h * 0.6, w - 4, 5); px += w + 2; } x.fillStyle = '#5a4430'; x.fillRect(0, r * 64 + 60, S, 4); }
-  }, seed + 30, 1.8));
-  add('cloth', canvasTex((x, R, S) => { x.fillStyle = '#7a2e2a'; x.fillRect(0, 0, S, S); for (let i = 0; i < S; i += 4) { x.fillStyle = 'rgba(0,0,0,0.12)'; x.fillRect(i, 0, 1, S); x.fillRect(0, i, S, 1); } for (let k = 0; k < 6; k++) { x.fillStyle = 'rgba(220,190,120,0.5)'; x.fillRect(0, k * 44 + 10, S, 3); } }, seed + 31, 1.2));
-  add('felt', canvasTex((x, R, S) => { x.fillStyle = '#2f5a3a'; x.fillRect(0, 0, S, S); for (let i = 0; i < 2000; i++) { x.fillStyle = `rgba(0,0,0,${R() * 0.08})`; x.fillRect(R() * S, R() * S, 2, 2); } }, seed + 32, 1));
+  }, seed + 30, 1.8, 256, { small: true }));
+  add('cloth', canvasTex((x, R, S) => { x.fillStyle = '#7a2e2a'; x.fillRect(0, 0, S, S); for (let i = 0; i < S; i += 4) { x.fillStyle = 'rgba(0,0,0,0.12)'; x.fillRect(i, 0, 1, S); x.fillRect(0, i, S, 1); } for (let k = 0; k < 6; k++) { x.fillStyle = 'rgba(220,190,120,0.5)'; x.fillRect(0, k * 44 + 10, S, 3); } }, seed + 31, 1.2, 256, { small: true }));
+  add('felt', canvasTex((x, R, S) => { x.fillStyle = '#2f5a3a'; x.fillRect(0, 0, S, S); for (let i = 0; i < 2000; i++) { x.fillStyle = `rgba(0,0,0,${R() * 0.08})`; x.fillRect(R() * S, R() * S, 2, 2); } }, seed + 32, 1, 256, { small: true }));
   add('brick', canvasTex((x, R, S) => {
     x.fillStyle = '#6a4a3a'; x.fillRect(0, 0, S, S);
     for (let r = 0; r < 16; r++) for (let c = -1; c < 8; c++) { const l = 80 + R() * 40; x.fillStyle = `rgb(${l * 1.25},${l * 0.7},${l * 0.5})`; x.fillRect(c * 34 + (r % 2) * 17 + 1, r * 16 + 1, 32, 14); }
   }, seed + 33, 1.2));
   // Added for the outposts: snow, pine needles, cactus, terracotta, chilies, tent canvas, sawdust, teal door paint
-  add('snow', canvasTex((x, R, S) => { x.fillStyle = '#e9eef2'; x.fillRect(0, 0, S, S); for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(${R() < 0.5 ? '170,185,205' : '255,255,255'},${R() * 0.25})`; x.fillRect(R() * S, R() * S, 2 + R() * 8, 1 + R() * 4); } }, seed + 40, 2), { roughness: 0.75, envMapIntensity: 0.7 });
-  add('pine', canvasTex((x, R, S) => { x.fillStyle = '#23331f'; x.fillRect(0, 0, S, S); for (let i = 0; i < 2600; i++) { const g = 40 + R() * 50; x.strokeStyle = `rgba(${g * 0.6},${g},${g * 0.55},0.7)`; x.lineWidth = 1; const px = R() * S, py = R() * S; x.beginPath(); x.moveTo(px, py); x.lineTo(px + (R() - 0.5) * 6, py + 4 + R() * 6); x.stroke(); } }, seed + 41, 1.2), { roughness: 1 });
-  add('cactus', canvasTex((x, R, S) => { x.fillStyle = '#5a7a44'; x.fillRect(0, 0, S, S); for (let k = 0; k < 12; k++) { x.fillStyle = 'rgba(30,50,25,0.45)'; x.fillRect(k * S / 12, 0, 3, S); x.fillStyle = 'rgba(160,190,120,0.25)'; x.fillRect(k * S / 12 + 6, 0, 4, S); } for (let i = 0; i < 300; i++) { x.fillStyle = 'rgba(230,220,180,0.6)'; x.fillRect(R() * S, R() * S, 1, 2); } }, seed + 42, 0.8));
-  add('terracotta', canvasTex((x, R, S) => { x.fillStyle = '#a5583a'; x.fillRect(0, 0, S, S); for (let i = 0; i < 1200; i++) { x.fillStyle = `rgba(${R() < 0.5 ? '70,30,20' : '220,150,110'},${R() * 0.18})`; x.fillRect(R() * S, R() * S, 2 + R() * 5, 1 + R() * 3); } }, seed + 43, 0.6));
-  add('chili', canvasTex((x, R, S) => { x.fillStyle = '#9a1c12'; x.fillRect(0, 0, S, S); for (let i = 0; i < 300; i++) { x.fillStyle = `rgba(${R() < 0.5 ? '60,8,5' : '220,70,40'},${R() * 0.4})`; x.fillRect(R() * S, R() * S, 4, 10); } }, seed + 44, 0.3), { roughness: 0.5 });
-  add('tent', canvasTex((x, R, S) => { x.fillStyle = '#d6ccb2'; x.fillRect(0, 0, S, S); for (let i = 0; i < S; i += 6) { x.fillStyle = 'rgba(0,0,0,0.05)'; x.fillRect(i, 0, 2, S); } for (let i = 0; i < 160; i++) { x.fillStyle = `rgba(90,70,40,${R() * 0.15})`; x.fillRect(R() * S, R() * S, 4 + R() * 30, 3 + R() * 20); } }, seed + 45, 2), { side: THREE.DoubleSide, roughness: 1 });
-  add('sawdust', canvasTex((x, R, S) => { x.fillStyle = '#c7a066'; x.fillRect(0, 0, S, S); for (let i = 0; i < 3000; i++) { x.fillStyle = `rgba(${R() < 0.5 ? '120,85,45' : '240,210,160'},${R() * 0.4})`; x.fillRect(R() * S, R() * S, 1 + R() * 3, 1 + R() * 2); } }, seed + 46, 1), { roughness: 1 });
-  add('paintTeal', canvasTex(siding('#3f7f80', '#1f4040', '#8fc0bc'), seed + 47, 1.2));
-  add('logEnd', canvasTex((x, R, S) => { x.fillStyle = '#c49a64'; x.fillRect(0, 0, S, S); for (let r = 8; r < S; r += 6 + R() * 4) { x.strokeStyle = `rgba(110,70,35,${0.3 + R() * 0.3})`; x.lineWidth = 1.5; x.beginPath(); x.arc(S / 2, S / 2, r, 0, 7); x.stroke(); } }, seed + 48, 0.7));
+  add('snow', canvasTex((x, R, S) => { x.fillStyle = '#e9eef2'; x.fillRect(0, 0, S, S); for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(${R() < 0.5 ? '170,185,205' : '255,255,255'},${R() * 0.25})`; x.fillRect(R() * S, R() * S, 2 + R() * 8, 1 + R() * 4); } }, seed + 40, 2, 256, { small: true }), { roughness: 0.75, envMapIntensity: 0.7 });
+  add('pine', canvasTex((x, R, S) => { x.fillStyle = '#23331f'; x.fillRect(0, 0, S, S); for (let i = 0; i < 2600; i++) { const g = 40 + R() * 50; x.strokeStyle = `rgba(${g * 0.6},${g},${g * 0.55},0.7)`; x.lineWidth = 1; const px = R() * S, py = R() * S; x.beginPath(); x.moveTo(px, py); x.lineTo(px + (R() - 0.5) * 6, py + 4 + R() * 6); x.stroke(); } }, seed + 41, 1.2, 256, { small: true }), { roughness: 1 });
+  add('cactus', canvasTex((x, R, S) => { x.fillStyle = '#5a7a44'; x.fillRect(0, 0, S, S); for (let k = 0; k < 12; k++) { x.fillStyle = 'rgba(30,50,25,0.45)'; x.fillRect(k * S / 12, 0, 3, S); x.fillStyle = 'rgba(160,190,120,0.25)'; x.fillRect(k * S / 12 + 6, 0, 4, S); } for (let i = 0; i < 300; i++) { x.fillStyle = 'rgba(230,220,180,0.6)'; x.fillRect(R() * S, R() * S, 1, 2); } }, seed + 42, 0.8, 256, { small: true }));
+  add('terracotta', canvasTex((x, R, S) => { x.fillStyle = '#a5583a'; x.fillRect(0, 0, S, S); for (let i = 0; i < 1200; i++) { x.fillStyle = `rgba(${R() < 0.5 ? '70,30,20' : '220,150,110'},${R() * 0.18})`; x.fillRect(R() * S, R() * S, 2 + R() * 5, 1 + R() * 3); } }, seed + 43, 0.6, 256, { small: true }));
+  add('chili', canvasTex((x, R, S) => { x.fillStyle = '#9a1c12'; x.fillRect(0, 0, S, S); for (let i = 0; i < 300; i++) { x.fillStyle = `rgba(${R() < 0.5 ? '60,8,5' : '220,70,40'},${R() * 0.4})`; x.fillRect(R() * S, R() * S, 4, 10); } }, seed + 44, 0.3, 256, { small: true }), { roughness: 0.5 });
+  add('tent', canvasTex((x, R, S) => { x.fillStyle = '#d6ccb2'; x.fillRect(0, 0, S, S); for (let i = 0; i < S; i += 6) { x.fillStyle = 'rgba(0,0,0,0.05)'; x.fillRect(i, 0, 2, S); } for (let i = 0; i < 160; i++) { x.fillStyle = `rgba(90,70,40,${R() * 0.15})`; x.fillRect(R() * S, R() * S, 4 + R() * 30, 3 + R() * 20); } }, seed + 45, 2, 256, { small: true }), { side: THREE.DoubleSide, roughness: 1 });
+  add('sawdust', canvasTex((x, R, S) => { x.fillStyle = '#c7a066'; x.fillRect(0, 0, S, S); for (let i = 0; i < 3000; i++) { x.fillStyle = `rgba(${R() < 0.5 ? '120,85,45' : '240,210,160'},${R() * 0.4})`; x.fillRect(R() * S, R() * S, 1 + R() * 3, 1 + R() * 2); } }, seed + 46, 1, 256, { small: true }), { roughness: 1 });
+  add('paintTeal', canvasTex(siding('#3f7f80', '#1f4040', '#8fc0bc'), seed + 47, 1.2, 256, { normalStrength: 0.6 }));
+  add('logEnd', canvasTex((x, R, S) => { x.fillStyle = '#c49a64'; x.fillRect(0, 0, S, S); for (let r = 8; r < S; r += 6 + R() * 4) { x.strokeStyle = `rgba(110,70,35,${0.3 + R() * 0.3})`; x.lineWidth = 1.5; x.beginPath(); x.arc(S / 2, S / 2, r, 0, 7); x.stroke(); } }, seed + 48, 0.7, 256, { small: true }));
   kit.materials.glass = new THREE.MeshStandardMaterial({ color: 0x2a3036, roughness: 0.08, metalness: 0.6, envMapIntensity: 1.2, emissive: 0xffb060, emissiveIntensity: 0 });
   kit.materials.lamp = new THREE.MeshStandardMaterial({ color: 0xffe2a8, roughness: 0.3, emissive: 0xffb35a, emissiveIntensity: 0.15 });
   kit.materials.water = new THREE.MeshStandardMaterial({ color: 0x3a4a48, roughness: 0.05, metalness: 0.3 });
