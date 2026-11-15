@@ -1615,3 +1615,4 @@ The user found both outposts plain and wrong (a red Copperbell barn in the deser
   - I and M open and close their screens.
   - Copperbell is discovered on arrival. Beans cap at 10. The slot meta saves with "Copperbell". No page errors.
 - **Screenshots**: HUD at 1280×720, a 740×360 phone and 3840×2160 4K; the map, zoomed and at phone size; satchel, journal stats, pause and settings.
+- **User's machine** (Browser pane, index.html, High quality): the title has the new menu; a new game shows the minimap with a GPS route and the rings; the 2048 px map baked in the background in 3.8 s; map, satchel and journal pause and return to playing; no system errors.
