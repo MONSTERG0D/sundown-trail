@@ -901,5 +901,19 @@ await test('story: the seven missions unlock in order and the epilogue follows e
   for (const m of story) { const v = r(m); if (v.money) assert.ok(v.money >= 25 && v.money <= 600, `${m.id} pays within the Bible's $25–150 (payroll $600)`); }
 });
 
+console.log('photo mode (Part 16)');
+await test('photo mode: every filter has a PostFX grade, K is bound, the module is in the manifest', async () => {
+  const { FILTERS, TUNING: PT } = await import('../../src/ui/PhotoMode.js');
+  const { GRADES } = await import('../../src/render/PostFX.js');
+  const { DEFAULT_KEYBINDS } = await import('../../src/core/Settings.js');
+  const { ACTION_LABELS } = await import('../../src/core/Input.js');
+  assert.deepEqual(Object.keys(FILTERS), ['natural', 'warm', 'cold', 'noir', 'sepia', 'tintype']);
+  for (const [k, f] of Object.entries(FILTERS)) { assert.ok(GRADES[f.grade], `${k} uses a known grade`); for (const key of ['exposure', 'contrast', 'saturation', 'vignette', 'grain']) assert.ok(Number.isFinite(f[key]), `${k}.${key}`); }
+  for (const key of Object.keys(GRADES.auto)) assert.ok(key in GRADES.tintype, `tintype has ${key}`);
+  assert.deepEqual(DEFAULT_KEYBINDS.photo, ['KeyK']); assert.equal(ACTION_LABELS.photo, 'Photo mode');
+  assert.ok(MODULES.some((m) => m.id === 'photo' && m.file === 'ui/PhotoMode.js'));
+  assert.ok(PT.leash === 40 && PT.fovMin < PT.fovMax && PT.minAboveGround > 0);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

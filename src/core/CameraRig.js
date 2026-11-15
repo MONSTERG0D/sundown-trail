@@ -47,7 +47,7 @@ export class CameraRig {
     this.time += rawDt;
     if (g.state === 'title' || this.mode === 'cinematic') { this._orbit(rawDt); return; }
     // Added in Part 5: a system can take over the camera (the cinematic ride camera); bob adds a small ride sway
-    if (this.override) { if (g.state === 'playing' && !g.ui.isScreenOpen()) { this.yaw -= g.input.look.x; } this.override(cam, rawDt); this._applyFov(rawDt); this._snap = true; return; }
+    if (this.override) { if (g.state === 'playing' && !g.ui.isScreenOpen()) { this.yaw -= g.input.look.x; } const ov = this.override; ov(cam, rawDt); if (!ov.ownsFov) this._applyFov(rawDt); else this.fov = cam.fov; this._snap = true; return; } // Part 16: an override may own the field of view (cutscenes, duel, photo mode)
     const t = this.target;
     if (!t || !t.position) return;
     if (g.state === 'playing' && !g.ui.isScreenOpen()) {

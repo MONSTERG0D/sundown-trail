@@ -37,7 +37,7 @@ export class Duel {
     this.oppDraw = TUNING.drawBase - TUNING.drawSkill * skill + (Math.random() - 0.5) * TUNING.drawJitter;
     this.el.hidden = false; this.el.className = 'sd-duel sd-intro'; this.text.textContent = title;
     g.get('music')?.setMood?.('silence');
-    g.cameraRig.override = (cam, rawDt) => this._tick(cam, rawDt);
+    g.cameraRig.override = Object.assign((cam, rawDt) => this._tick(cam, rawDt), { ownsFov: true });
     return new Promise((res) => { this._res = res; });
   }
   /** Stops a duel without a result (a skipped step, a mission ending mid-duel). */

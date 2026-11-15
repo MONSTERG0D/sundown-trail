@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Part 16 test: photo mode</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap">
+  <link rel="stylesheet" href="../style.css">
+  <script type="importmap">
+  { "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  } }
+  </script>
+  <style>
+    .tp-help { position: fixed; left: calc(12px + var(--safe-left)); top: calc(12px + var(--safe-top)); z-index: 55; width: min(360px, 88vw); padding: 12px 14px; font-size: 13px; line-height: 1.35; max-height: calc(100vh - 24px); overflow: auto; }
+    .tp-help h2 { font-size: 18px; margin-bottom: 4px; } .tp-help h3 { font: 14px Rye, Georgia, serif; margin: 8px 0 2px; color: var(--rust); }
+    .tp-row { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0; }
+    .tp-row .sd-button { min-height: 36px; padding: 3px 8px; font-size: 12px; width: auto; flex: 1 1 auto; text-align: center; }
+    .tp-stats { white-space: pre-wrap; font: 11px/1.35 ui-monospace, Consolas, monospace; background: rgba(0, 0, 0, 0.06); padding: 6px; max-height: 240px; overflow: auto; }
+    .tp-wait { position: fixed; inset: 0; display: grid; place-items: center; z-index: 80; background: rgba(29, 22, 16, 0.6); color: #efe2c2; font: 20px Rye, Georgia, serif; }
+    body:has(.sd-photo) .tp-help { display: none; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="ui-root"></div>
+  <div id="touch-root"></div>
+  <aside class="sd-panel tp-help" id="help">
+    <h2 class="sd-title">Part 16 test: photo mode</h2>
+    <p>Press K (or Open below, or Photo mode in the pause menu). This panel hides while photo mode is open. The self-check opens and closes photo mode with every option changed and compares what was restored.</p>
+    <h3>Open</h3>
+    <div class="tp-row"><button class="sd-button" id="open">Open photo mode</button><button class="sd-button" id="check">Run self-check</button></div>
+    <h3>Set the scene</h3>
+    <div class="tp-row"><button class="sd-button" id="dawn">Dawn</button><button class="sd-button" id="noon">Noon</button><button class="sd-button" id="dusk">Dusk</button><button class="sd-button" id="night">Night</button><button class="sd-button" id="rain">Rain</button><button class="sd-button" id="town">Copperbell</button><button class="sd-button" id="mount">Mount / dismount</button><button class="sd-button" id="high">High preset</button></div>
+    <div class="tp-stats" id="stats">loading…</div>
+  </aside>
+  <div class="tp-wait" id="wait">Loading the county…</div>
+  <script type="module">
+    import { Game } from '../src/core/Game.js';
+    import { loadModules } from '../src/core/ModuleLoader.js';
+    import { MODULES } from '../src/core/modules.js';
+    import { TUNING as MIS } from '../src/missions/MissionSystem.js';
+    import { TUNING as PFX } from '../src/render/PostFX.js';
+    import { WORLD } from '../src/data/world.js';
+
+    const $ = (id) => document.getElementById(id);
+    const game = new Game({ canvas: $('game-canvas'), uiRoot: $('ui-root'), touchRoot: $('touch-root'), debug: true });
+    await game.initCore();
+    await loadModules(game, MODULES);
+    MIS.autostartFirst = false;
+    await game.initModules(MODULES);
+    game.start(); game.newGame();
+    $('wait').remove();
+    const P = game.get('photo'), sky = game.get('sky'), pl = game.player, log = [];
+    const ready = () => { game.ui.closeAll(); if (game.state !== 'playing') game.setState('playing'); };
+    $('open').onclick = () => { ready(); P.open(); };
+    for (const [id, h] of [['dawn', 6.3], ['noon', 12], ['dusk', 18.3], ['night', 22.5]]) $(id).onclick = () => sky.setTime(h);
+    $('rain').onclick = () => game.get('weather')?.set?.('rain');
+    $('town').onclick = () => { const c = WORLD.locations?.copperbell || WORLD.towns?.copperbell; if (c) pl.teleport(c.x + 6, c.z + 6); };
+    $('mount').onclick = () => (pl.state === 'mounted' ? game.get('horses').dismountPlayer?.(true) : pl.mount(game.get('horses').playerHorse));
+    $('high').onclick = () => { game.settings.set('quality', 'high'); game.applyQuality?.(); };
+    const state = () => JSON.stringify({ ts: game.timeScale, pfx: ['exposure', 'contrast', 'saturation', 'vignette', 'grain', 'motionBlur'].map((k) => +PFX[k].toFixed(4)), grade: game.get('postfx').gradeName, dof: game.get('postfx').dof.enabled,
+      fov: +game.camera.fov.toFixed(1), time: +sky.timeOfDay.toFixed(1), vis: pl.object3d.visible, god: pl.godMode, state: game.state, ov: !!game.cameraRig.override, cls: game.ui.root.classList.contains('sd-photo') });
+    $('check').onclick = async () => {
+      ready(); const before = state(); P.noSave = true;
+      if (!P.open()) { log.unshift('self-check: photo mode would not open'); return; }
+      P.setFilter('tintype'); P.look.exposure = 1.4; P.opt.hideEli = true; P.opt.freeze = false; P.opt.dof = true; P._applyAll(); P._setTime((sky.timeOfDay + 9) % 24); P.cam.fov = 20; P.cam.roll = 12;
+      await new Promise((r) => setTimeout(r, 400));
+      const shot = await P.capture({ border: true });
+      game.ui.closeScreen();
+      await new Promise((r) => setTimeout(r, 300));
+      const after = state(), ok = before === after;
+      log.unshift(`self-check ${ok ? 'PASS' : 'FAIL'} · photo ${shot.width}×${shot.height} ${(shot.blob.size / 1024).toFixed(0)} KB${ok ? '' : `\n  before ${before}\n  after  ${after}`}`);
+      P.noSave = false;
+    };
+    setInterval(() => {
+      $('stats').textContent = [`photo mode: ${P.active ? 'open' : 'closed'} · filter ${P.opt.filter} · freeze ${P.opt.freeze} · photos ${P.stats.photos}`,
+        `camera fov ${game.camera.fov.toFixed(1)} · state ${game.state} · quality ${game.quality.name} · DOF ${P.dofAvailable ? 'available' : 'High only'}`,
+        `time ${sky.timeOfDay.toFixed(2)} · timeScale ${game.timeScale}`, ...log.slice(0, 6)].join('\n');
+    }, 400);
+    window.__tick = (n = 1) => { for (let i = 0; i < n; i++) { game._lastRender -= 1000; game._last = performance.now() - 33; game._tick(performance.now()); } };
+  </script>
+</body>
+</html>

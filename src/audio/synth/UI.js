@@ -26,6 +26,14 @@ export const UI_SOUNDS = {
     return finish(loopify(d, 0.05), 0.75, { fadeIn: 0, fadeOut: 0 });
   },
   hit_marker: (r) => { const d = buf(0.07), c = white(d.length, r); biquad(c, 'bandpass', 2500, 2); shape(c, (t) => ad(t, 0.0003, 0.005)); mix(d, c, 1); return finish(d, 0.35); },
+  // Added in Part 16 (photo mode): a box camera's shutter — the lever's snap, the leaf's two clicks, a spring's ring
+  camera_shutter: (r) => {
+    const d = buf(0.42);
+    for (const [at, f, a, q] of [[0, 2600, 1, 1.4], [0.055, 1700, 0.75, 1.2], [0.11, 3200, 0.45, 2]]) { const c = white(samples(0.05), r); biquad(c, 'bandpass', f, q); shape(c, (t) => ad(t, 0.0002, 0.007)); mix(d, c, a, samples(at)); }
+    const ring = osc(samples(0.3), 2350, 'tri'); shape(ring, (t) => ad(t, 0.001, 0.07)); mix(d, ring, 0.05, samples(0.06));
+    const thud = osc(samples(0.08), (t) => 180 + 120 * Math.exp(-t / 0.01)); shape(thud, (t) => ad(t, 0.0005, 0.02)); mix(d, thud, 0.35, samples(0.05));
+    hp1(d, 120); return finish(d, 0.55);
+  },
   kill_cue: () => { const d = buf(0.6), b = fm(d.length, 196, 1.4, (t) => 2 * Math.exp(-t / 0.05)); shape(b, (t) => ad(t, 0.002, 0.18)); mix(d, b, 1); return finish(d, 0.45); },
 };
 /** Speech blips: a short voiced syllable on a random vowel, in three voice bands (variations pick vowels). */

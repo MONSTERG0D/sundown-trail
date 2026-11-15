@@ -1706,3 +1706,40 @@ The user found both outposts plain and wrong (a red Copperbell barn in the deser
   - Mount, noon, night, money, guns. The readout follows mission, step, checkpoint, stage, flags, available missions and encounters.
 - **Cutscene camera**: it never goes below the ground (keeps 1.4 m above the terrain); the dawn opening was framing from inside a hill near the map edge.
 - **User's machine** (Browser pane, index.html): a new game shows the Homecoming card, then the dawn cutscene (letterboxed, with Skip) over Eli riding the Fort Granger road; 40 missions and the story sets are loaded; no system errors.
+
+## Part 16a: photo mode (16 Nov 2026)
+
+The first piece of Part 16, done ahead of the rest on request (then the texture and model pass, tests, approval, and the app last).
+
+**Built:**
+- **ui/PhotoMode.js** ('photo', order 80): `open`, `close`, `active`, `setFilter`, `capture({ border, caption, size, save })`, `take`, `last`. K opens it (new `photo` action, rebindable) and so does a Photo mode button in the pause menu. Esc, B, K or Close leave it and put everything back: time scale, PostFX values and grade, depth of field, the time of day, Eli's visibility, the camera and its FOV.
+  - **Free camera**: starts where the game camera was. 40 m leash round Eli, 30 m ceiling, never under the ground (0.4 m), slides along walls instead of passing through them.
+    - Keyboard: WASD move, drag to look, Space / Ctrl up and down, Shift faster, wheel zoom, Q / E tilt.
+    - Gamepad: sticks, LB / RB, LT / RT zoom, A take, Y panel, D-pad filter, freeze and hide Eli.
+    - Touch: left side is a floating stick, right side looks, pinch zooms, ▲ ▼ to rise and sink, ◉ to take.
+  - **Filters**: Natural, Warm, Cold, Noir, Sepia and the new Tintype. Each sets its own exposure, contrast, saturation, vignette and grain, and sliders adjust all five on top. Grade changes are instant here, not blended.
+  - **Depth of field** (High preset): on/off, focus distance (log slider, 0.5–120 m), depth. Tap the scene to focus on what's under your finger: physics, terrain and visible people and animals are measured along the view axis.
+  - **World**: freeze time (on each visit), a time-of-day slider (restored when you leave), hide Eli (off each visit), a rule-of-thirds grid. Eli can't be hurt while photo mode is open. Motion blur is off.
+  - **Taking a photo** renders one clean frame (no HUD, no panel), at screen size or Large (2×, up to 4096 px wide). Optionally it's mounted on parchment: blotches, darkened edges, fibres, a shadowed print with an inked keyline, a deckled edge, and a Rye caption ("Ashwater County, 1899" or your own). Then a box-camera shutter, a warm flash, and a thumbnail that drops in the corner. Saves as a PNG download, or the share sheet on phones that can share files.
+  - A collapsible parchment panel (H / Y / ›); phone-landscape layout.
+  - If a mission cutscene takes the camera while photo mode is open, photo mode steps aside.
+- **Changes elsewhere** (all additions):
+  - CameraRig: an override can set `ownsFov` to keep the FOV it sets (the cutscene and duel cameras now use it too; before, the rig pulled their FOV back toward the base value each frame).
+  - PostFX: `GRADES.tintype`.
+  - Settings / Input: the `photo` keybind (K) and label.
+  - Menus: the pause-menu button.
+  - SFX: `camera_shutter`.
+  - style.css: the photo-mode section.
+
+**Tests:**
+- **Node**: every filter maps to a PostFX grade with all its values; Tintype has every grade key; K is bound and labelled; the module is in the manifest. `npm test` 58 pass. The Three.js test stub gained Matrix4.
+- **Headless**:
+  - K opens it (state cutscene, time scale 0, camera override set).
+  - W moves the camera about 5 m. The leash holds at 40 m, and the camera stays 0.4 m above the ground when pushed under it.
+  - Pressing pause leaves photo mode and every saved value comes back exactly. The pause-menu button opens it, and K closes it.
+  - Each filter screenshotted (Tintype is distinct from Noir). The parchment-mounted capture is checked, along with the phone-landscape panel and the collapsed panel.
+- **tests/test-photo.html**:
+  - Open photo mode; a self-check changes every option, captures a bordered photo, leaves and compares the restored state (PASS headless and on the user's machine).
+  - Dawn / noon / dusk / night, rain, Copperbell, mount, and the High preset.
+- **User's machine** (Browser pane, High): self-check PASS, 1355×1616 bordered photo. At dusk with depth of field, tapping Eli focused at 4.5 m: Eli sharp, the hillside soft. Sepia on parchment came out clean with no panel in the shot. Leaving returned the game to playing at time scale 1.
+- Fixed while testing: Hide Eli and Unfreeze carried over from one visit to the next; they now reset on each visit.

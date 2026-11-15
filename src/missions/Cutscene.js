@@ -34,7 +34,7 @@ export class Cutscene {
         c.key = (e) => { if (['Escape', 'Space', 'Enter', 'KeyE'].includes(e.code) && c.t + c.i > 0.25) { e.preventDefault(); e.stopPropagation(); this.stop('skipped'); } };
         window.addEventListener('keydown', c.key, true);
       }
-      g.cameraRig.override = (cam) => this._frame(cam);
+      g.cameraRig.override = Object.assign((cam) => this._frame(cam), { ownsFov: true });
       this._next();
     });
   }

@@ -85,6 +85,7 @@ export default class Menus extends System {
       ui.button('Resume', () => g.resume(), { primary: true }),
       ...(g.get('map') ? [ui.button('Map', () => openOver('map'))] : []),
       ...(g.get('hud') ? [ui.button('Journal', () => openOver('journal')), ui.button('Satchel', () => openOver('satchel'))] : []),
+      ...(g.get('photo') ? [ui.button('Photo mode', () => g.get('photo').open())] : []), // Part 16
       ui.button('Save game', () => ui.openScreen('saveload', { mode: 'save' })),
       ui.button('Load game', () => ui.openScreen('saveload', { mode: 'load' })),
       ui.button('Settings', () => ui.openScreen('settings')),

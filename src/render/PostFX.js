@@ -26,6 +26,8 @@ export const GRADES = {
   cold: { warmth: -0.32, saturation: 0.88, contrast: 1.04, lift: [0, 0.005, 0.015], gamma: [1, 1, 1.02], gain: [0.95, 1, 1.06], sepia: 0, exposure: 0.98 },
   noir: { warmth: 0, saturation: 0, contrast: 1.28, lift: [0, 0, 0], gamma: [0.95, 0.95, 0.95], gain: [1.02, 1.02, 1.02], sepia: 0, exposure: 1 },
   sepia: { warmth: 0.1, saturation: 0.25, contrast: 1.06, lift: [0.02, 0.012, 0], gamma: [1, 1, 1], gain: [1, 0.98, 0.92], sepia: 0.8, exposure: 1 },
+  // Added in Part 16 (photo mode): a cold silver tintype, crushed blacks and a faint blue-grey cast
+  tintype: { warmth: -0.08, saturation: 0, contrast: 1.34, lift: [0.025, 0.028, 0.034], gamma: [0.92, 0.94, 0.97], gain: [0.94, 0.97, 1.02], sepia: 0.08, exposure: 0.98 },
 };
 
 /** What each quality preset turns on. */
@@ -84,7 +86,7 @@ export default class PostFX extends System {
     const f = this._flash;
     f.color.set(color); f.seconds = Math.max(0.02, seconds); f.t = 0; f.peak = Math.max(f.amount, strength); f.amount = f.peak;
   }
-  /** 'auto' | 'warm' | 'cold' | 'noir' | 'sepia' — blends over TUNING.gradeBlend s. */
+  /** 'auto' | 'warm' | 'cold' | 'noir' | 'sepia' (| 'tintype', Part 16) — blends over TUNING.gradeBlend s. */
   setGrade(name) {
     if (!GRADES[name]) { console.warn(`[postfx] unknown grade "${name}"`); return; }
     this.gradeName = name; this._gradeTarget = GRADES[name];

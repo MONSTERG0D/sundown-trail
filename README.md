@@ -62,8 +62,11 @@ Useful extras:
 | Make or pack up camp | Hold B, or from the satchel | — (Part 14 adds the satchel button) | Left, then Make camp |
 | Satchel: eat, drink, give the horse food | I | — | Left |
 | Pause | Esc or P | Pause button | Start |
+| Photo mode (free camera, filters, take a photo) | K, or Photo mode in the pause menu | Photo mode in the pause menu | Photo mode in the pause menu |
 
 All keys can be rebound in Settings.
+
+**In photo mode:** WASD move, drag to look, Space / Ctrl rise and sink, Shift faster, wheel zoom, Q / E tilt, F take, H hide the panel, Esc or K leave. Gamepad: sticks, LB / RB sink and rise, LT / RT zoom, A take, Y panel, D-pad left / right filter, up freeze, down hide Eli, B leave. Touch: drag the left of the screen to move and the right to look, pinch to zoom, ▲ ▼ rise and sink, ◉ take. With depth of field on (High), tap the scene to focus. Photos download as PNGs (phones that can share files open the share sheet).
 
 ## Building the next parts
 
