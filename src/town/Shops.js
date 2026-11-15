@@ -33,6 +33,10 @@ export const SHOPS = {
     { breed: 'mustang', coat: 'palomino', name: 'Biscuit', price: 60 }, { breed: 'morgan', coat: 'chestnut', name: 'Sorrel Jim', price: 120 },
     { breed: 'quarter', coat: 'dappleGrey', name: 'Smoke', price: 180 }, { breed: 'draft', coat: 'black', name: 'Goliath', price: 150 },
     { breed: 'thoroughbred', coat: 'bay', name: 'Senator', price: 450 }], services: ['stable'] },
+  // Added in Part 13: Abel Hutchins breaks and sells better horses at the ranch corral (a companion; needs the barn)
+  ranch_abel: { name: "Abel's Horses", keeperName: 'Abel Hutchins', keeper: false, hours: [7, 19], sells: { Horse: HORSE_CARE }, buys: [], horses: [
+    { breed: 'morgan', coat: 'bay', name: 'Duchess', price: 110 }, { breed: 'quarter', coat: 'chestnut', name: 'Rusty', price: 160 },
+    { breed: 'mustang', coat: 'pinto', name: 'Patches', price: 90 }, { breed: 'thoroughbred', coat: 'black', name: 'Midnight', price: 380 }] },
   cb_hotel: { name: 'Ashwater Hotel', keeperName: 'Ida Pell', keeperRole: 'townswoman', hours: [0, 24], sells: {}, buys: [], services: ['bath', 'room'] },
   cb_saloon: { name: 'The Brass Rail Saloon', keeperName: 'Lou Tanner', keeperRole: 'bartender', hours: [10, 2], sells: { Food: ['canned_beans', 'coffee'] }, buys: [], drinks: ['whiskey', 'beer', 'coffee_cup'], rumors: true },
   cb_sheriff: { name: "Sheriff's Office", keeper: false, hours: [0, 24], sells: {}, buys: [], services: ['bounty'] },
@@ -147,7 +151,11 @@ export default class Shops extends System {
     const w = WEAPONS[itemId], base = ITEMS[itemId]?.basePrice ?? (w && !ITEMS[itemId] ? w.price : 0);
     return Math.round(base * (this.game.get('honor')?.priceMultiplier?.() ?? 1) * 100) / 100;
   }
-  sellPrice(itemId) { const d = ITEMS[itemId]; if (!d) return 0; return d.category === 'food' ? d.basePrice * TUNING.sellFood : d.basePrice; }
+  sellPrice(itemId) {
+    const d = ITEMS[itemId]; if (!d) return 0;
+    const meat = /^meat_.*_raw$/.test(itemId) ? (this.game.get('ranch')?.meatMultiplier?.() ?? 1) : 1; // Part 13: the smokehouse
+    return (d.category === 'food' ? d.basePrice * TUNING.sellFood : d.basePrice) * meat;
+  }
   isOpen(shopId, hour = this.game.sys('sky').timeOfDay ?? 12) {
     const [a, b] = SHOPS[shopId]?.hours || [0, 24];
     return a <= b ? hour >= a && hour < b : hour >= a || hour < b;
@@ -245,7 +253,7 @@ export default class Shops extends System {
     if (!h || !horses) return false;
     if (!g.sys('wallet').spend(Math.round(h.price * (g.get('honor')?.priceMultiplier?.() ?? 1) * 100) / 100, 'horse')) { g.ui.notify("You can't afford that horse."); return false; }
     const nh = horses.createHorse({ seed: `bought:${h.name}:${g.now | 0}`, name: h.name, coat: h.coat, breed: h.breed });
-    const town = g.get('towns'), corral = town?.spots(this.current.startsWith('sm') ? 'saltmesa' : 'copperbell')?.corral || g.player.position;
+    const town = g.get('towns'), corral = (this.current === 'ranch_abel' && g.get('ranch')?.spot?.('corral')) || town?.spots(this.current.startsWith('sm') ? 'saltmesa' : 'copperbell')?.corral || g.player.position;
     nh.position.set(corral.x + 1.5, g.sys('terrain').getHeightAt(corral.x + 1.5, corral.z), corral.z); nh.animator.teleported();
     horses.setPlayerHorse?.(nh);
     S.horses.splice(index, 1);

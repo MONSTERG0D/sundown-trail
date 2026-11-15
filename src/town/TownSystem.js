@@ -453,33 +453,59 @@ export default class TownSystem extends System {
   }
 
   // ---------------------------------------------------------------- doors
-  _buildDoors() {
-    const list = [];
-    for (const t of this.towns.values()) for (const b of t.buildings) for (const d of b.doors) {
+  _buildDoors(towns = [...this.towns.values()], locked = true) {
+    const list = [], made = [];
+    for (const t of towns) for (const b of t.buildings) for (const d of b.doors) {
+      if (d._built) continue;
+      d._built = true;
       const leaves = d.batwing ? [{ x: 0, w: d.w / 2, sign: 1 }, { x: d.w, w: d.w / 2, sign: -1 }] : [{ x: 0, w: d.w, sign: 1 }];
       const fy = d.floor ?? 0.3; // frame buildings stand on a 0.3 m floor, adobe on 0.15
       const door = { building: b, def: d, floor: fy, town: t, hinge: d.hinge, yaw: d.yaw, w: d.w, h: d.h, batwing: d.batwing, angle: 0, target: 0, openT: 0, leaves: [], collider: null };
       door.center = b.local.world(d.local.x, fy, d.local.z);
       door.outside = b.local.world(d.local.x, fy - 0.05, d.local.z + 2.2); door.inside = b.local.world(d.local.x, fy, d.local.z - 1.8);
       for (const lf of leaves) { door.leaves.push({ ...lf, index: list.length }); list.push(door); }
-      this.doors.push(door);
+      this.doors.push(door); made.push(door);
     }
-    this._lockedDoors();
-    if (!list.length) return;
+    if (locked) this._lockedDoors();
+    if (!list.length) return made;
     const geo = new THREE.BoxGeometry(1, 1, 0.05); geo.translate(0.5, 0.5, 0);
-    this.doorMesh = new THREE.InstancedMesh(geo, this.kit.materials.trim, list.length);
-    this.doorMesh.castShadow = true; this.doorMesh.receiveShadow = true; this.doorMesh.name = 'Doors';
-    this.doorMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.group.add(this.doorMesh);
-    for (const door of this.doors) {
+    const mesh = new THREE.InstancedMesh(geo, this.kit.materials.trim, list.length);
+    mesh.castShadow = true; mesh.receiveShadow = true; mesh.name = 'Doors';
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.group.add(mesh); (this.doorMeshes ||= []).push(mesh);
+    if (!this.doorMesh) this.doorMesh = mesh;
+    for (const door of made) {
+      door.mesh = mesh;
       if (!door.batwing) this._doorCollider(door, true);
       this._poseDoor(door);
       const g = this.game;
-      if (!door.batwing) this.interactions.push(g.interact.register({
+      if (!door.batwing) { door.handle = g.interact.register({
         position: door.center, radius: 1.9, priority: 0.2,
         label: () => (door.target ? 'Close the door' : 'Open the door'),
         onInteract: () => this.toggleDoor(door, !door.target),
-      }));
+      }); this.interactions.push(door.handle); }
+    }
+    return made;
+  }
+  /**
+   * Added in Part 13: registers an extra place (the Rourke Ranch) as a town record, so zoneAt, interior zones,
+   * lamps and doors work there. Buildings pushed into its `buildings` get doors through addDoors(id).
+   * @returns the town record { id, name, center, radius, buildings, colliders, lamps, spots }
+   */
+  registerPlace(id, name, center, radius) { return this.towns.get(id) || this._town(id, name, center, radius); }
+  /** Added in Part 13: (re)builds a place's NPC waypoint graph from its street spots, doors, homes and work spots. */
+  refreshGraph(id) { const t = this.towns.get(id); if (t) { this.game.get('npcs')?.unregisterGraph?.(id); this._registerGraph(t); } return t?.graph || null; }
+  /** Added in Part 13: builds doors for a place's new buildings. @returns the new doors */
+  addDoors(id) { const t = this.towns.get(id); return t ? this._buildDoors([t], false) : []; }
+  /** Added in Part 13: removes a building's doors (when a structure is torn down or rebuilt). */
+  removeDoors(building) {
+    for (const door of this.doors.filter((d) => d.building === building)) {
+      this._doorCollider(door, false);
+      if (door.handle) this.game.interact.unregister(door.handle);
+      for (const lf of door.leaves) { door.mesh.setMatrixAt(lf.index, new THREE.Matrix4().makeScale(0, 0, 0)); }
+      door.mesh.instanceMatrix.needsUpdate = true;
+      door.def._built = false;
+      this.doors.splice(this.doors.indexOf(door), 1);
     }
   }
   /**
@@ -513,7 +539,7 @@ export default class TownSystem extends System {
     this.game.audio.play(open ? 'door_open' : 'door_close', { position: door.center });
   }
   _poseDoor(door) {
-    const m = this.doorMesh;
+    const m = door.mesh || this.doorMesh;
     for (const lf of door.leaves) {
       const a = door.angle * TUNING.doorOpen * (door.batwing ? 0.75 : 1) * lf.sign * (door.swing || 1);
       _q.setFromAxisAngle(_up, door.yaw + (lf.sign < 0 ? Math.PI : 0) + a);
@@ -525,7 +551,7 @@ export default class TownSystem extends System {
     m.instanceMatrix.needsUpdate = true;
   }
   _doorsTick(dt) {
-    if (!this.doorMesh) return;
+    if (!this.doors.length) return;
     const g = this.game, npcs = g.get('npcs')?.list || [], pl = g.player.position;
     for (const door of this.doors) {
       // NPCs (and anyone through batwings) open them by walking up; they close again a few seconds later

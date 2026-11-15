@@ -71,6 +71,7 @@ export class Director {
     // places
     const night = sky.isNight?.() ?? false, zone = g.get('towns')?.zone;
     if (zone?.interior && zone.building === 'saloon') return ['saloon', 0.8, 'saloon', false];
+    if (zone?.town === 'ranch') return [night ? 'night' : 'ranch', night ? 0.35 : 0.6, 'ranch', false]; // Part 13: the ranch is a place, not a town
     if (zone) return [night ? 'night' : 'town', night ? 0.4 : 0.6, zone.name || 'town', false];
     const R = WORLD.locations.ranch;
     if (Math.hypot(p.x - R.x, p.z - R.z) < TUNING.ranchRadius) return ['ranch', 0.6, 'ranch', false];

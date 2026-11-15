@@ -91,7 +91,7 @@ export default class Survival extends System {
     const now = (sky.day || 1) * 24 + (sky.timeOfDay ?? 12);
     let hours = this._clock === null ? 0 : now - this._clock; this._clock = now;
     if (!(hours > 0) || hours > TUNING.maxStep) hours = 0;
-    const cold = g.sys('terrain').getBiomeAt?.(pl.position.x, pl.position.z) === 'snow' && !g.get('towns')?.zone?.interior ? TUNING.coldDrain : 1;
+    const cold = g.sys('terrain').getBiomeAt?.(pl.position.x, pl.position.z) === 'snow' && !g.get('towns')?.zone?.interior ? 1 + (TUNING.coldDrain - 1) * (g.get('ranch')?.coldFactor?.() ?? 1) : 1; // Part 13: the sheepskin coat halves it
     const sprinting = pl.state === 'onFoot' && Math.hypot(pl.velocity.x, pl.velocity.z) > 5.5;
     for (const c of CORES) {
       if (this.buffs[c] > 0) { this.buffs[c] -= dt; continue; }

@@ -46,7 +46,8 @@ export default class Camp extends System {
     const g = this.game, pl = g.player, p = pl.position, T = g.sys('terrain');
     if (pl.state === 'dead') return { ok: false, reason: '' };
     if (pl.state === 'mounted') return { ok: false, reason: 'Get down off your horse to make camp.' };
-    if (g.get('towns')?.zone) return { ok: false, reason: "You can't make camp in town." };
+    const zone = g.get('towns')?.zone;
+    if (zone && (zone.town !== 'ranch' || zone.interior)) return { ok: false, reason: zone.interior ? "You can't make camp indoors." : "You can't make camp in town." }; // the ranch yard is fine (Part 13)
     for (const L of Object.values(WORLD.locations)) if (['town', 'outpost', 'estate', 'hideout', 'camp'].includes(L.type) && Math.hypot(p.x - L.x, p.z - L.z) < L.radius + TUNING.townMargin) return { ok: false, reason: "You can't make camp here. Ride out a ways." };
     if (g.get('law')?.isWanted?.()) return { ok: false, reason: 'Not with the law on your trail.' };
     if (this._danger()) return { ok: false, reason: 'Not with danger this close.' };

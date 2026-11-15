@@ -36,7 +36,8 @@ export default class Props extends System {
       const grp = new THREE.Group(); grp.name = name;
       this.stats.tris += B.build(grp, name);
       this.stats.objects += B.objects; this.stats.meshes += grp.children.length;
-      for (const c of B.colliders) this.colliders.push(g.physics.addCollider(c));
+      const cols = B.colliders.map((c) => g.physics.addCollider(c)); this.colliders.push(...cols);
+      (this.areaColliders ||= {})[name] = cols; // Added in Part 13: per-area colliders (the ranch replaces its ruin)
       this.group.add(grp); this.areas[name] = grp;
     };
     area('roads', (B) => {

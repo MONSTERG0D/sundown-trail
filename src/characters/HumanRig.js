@@ -132,6 +132,12 @@ export class HumanRig {
     return this.lod;
   }
 
+  /** Added in Part 13: swaps in the body for a new look (same skeleton, so poses and attachments carry over). */
+  setLook(look, hero = false) {
+    const next = acquire(look, hero);
+    this.meshes.forEach((m, i) => { m.geometry = next.geos[i]; });
+    release(this._geo); this._geo = next; this.tris = next.tris; this.look = look;
+  }
   dispose() {
     this.object3d.removeFromParent();
     this.skeleton.dispose();

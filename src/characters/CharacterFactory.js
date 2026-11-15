@@ -27,6 +27,7 @@ const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
 export class Human {
   constructor(factory, opts = {}) {
     this.factory = factory;
+    this.opts = { ...opts }; delete this.opts.parent;
     this.look = resolveLook(opts);
     this.rig = new HumanRig(this.look, factory.material, { hero: opts.hero ?? this.look.role === 'eli' });
     this.object3d = this.rig.object3d;
@@ -60,6 +61,13 @@ export class Human {
   teleported() { this.animator.teleported(); }
   /** Added in Part 4: sets userData.entity on the body and hit boxes (entity contract). */
   setEntity(entity) { this.object3d.userData.entity = entity; for (const h of this.rig.hitboxes) h.userData.entity = entity; }
+  /** Added in Part 13: changes clothes — { hat: 'flat'|'cattleman'|'bowler'|'gambler'|'none', outfit: 'duster'|'sheepskin'|'vest'|'shirt'|… }. */
+  setLook(overrides = {}) {
+    this.opts = { ...this.opts, ...overrides };
+    this.look = resolveLook(this.opts);
+    this.rig.setLook(this.look, this.opts.hero ?? this.look.role === 'eli');
+    return this.look;
+  }
   /** Added in Part 4: footstep callback (side 'L'|'R', speed m/s) for sounds and prints. */
   set onStep(fn) { this.animator.onStep = fn; }
   /** Added in Part 5: gait info from the horse being ridden ({ w, phase, speed }) or null. */
