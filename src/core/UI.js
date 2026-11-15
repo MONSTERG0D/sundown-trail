@@ -39,6 +39,13 @@ export class UI {
     root.append(this.hud, this.letterTop, this.letterBottom, this.fadeEl, this.screenLayer, this.rotateEl);
     this.prompts = new Map(); this.stack = []; this.screens = new Map(); this.barsIdle = 0; this.waypoint = null;
     this._registerCoreScreens();
+    window.addEventListener('keydown', (e) => { // Part 14: arrow keys move between controls in screens (not inside a slider or a list box)
+      if (!this.stack.length || this.game.get('dialogue')?.active || this.stack[this.stack.length - 1].def.nav === false) return;
+      const t = e.target, dirs = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+      if (e.code === 'PageUp' || e.code === 'PageDown') { const top = this.stack[this.stack.length - 1]; if (top.def.onTab) { e.preventDefault(); top.def.onTab(e.code === 'PageUp' ? -1 : 1); } return; }
+      if (!dirs[e.code] || t?.tagName === 'SELECT' || (t?.tagName === 'INPUT' && t.type === 'range' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight'))) return;
+      if (this.moveFocus(dirs[e.code])) e.preventDefault();
+    });
     this.applyScale();
     game.events.on(EVENTS.SETTINGS_CHANGED, ({ key }) => { if (key === 'uiScale' || key === '*') this.applyScale(); });
   }
@@ -114,7 +121,12 @@ export class UI {
   }
 
   // ---------- screens ----------
-  /** def = { build(ui, data) → HTMLElement, onClose?(ui) } */
+  /**
+   * def = { build(ui, data) → HTMLElement, onClose?(ui) }
+   * Added in Part 14 (all optional): pause (the game pauses while it's open), toggle (an input action that also
+   * closes it, e.g. 'map'), onTab(±1) (LB/RB, Q/E or PageUp/PageDown change pages), back: false (B/Esc won't close),
+   * nav: false (the screen handles arrows, D-pad and A itself), update(rawDt) (called every frame while on top).
+   */
   registerScreen(name, def) { this.screens.set(name, def); }
   openScreen(name, data = {}) {
     const def = this.screens.get(name);
@@ -124,7 +136,9 @@ export class UI {
     const prev = this.stack[this.stack.length - 1];
     if (prev) prev.wrap.hidden = true;
     this.screenLayer.append(wrap);
-    this.stack.push({ name, wrap, def });
+    let paused = false;
+    if (def.pause && this.game.state === 'playing') { this.game.setState('paused'); paused = true; }
+    this.stack.push({ name, wrap, def, paused, opened: this.game.input?.frame ?? 0 });
     this.game.input.setTouchVisible(false);
     this.game.input.unlockPointer();
     this.game.events.emit(EVENTS.UI_SCREEN, { name, open: true });
@@ -135,7 +149,9 @@ export class UI {
   closeScreen() {
     const top = this.stack.pop();
     if (!top) return;
-    top.wrap.remove(); top.def.onClose?.(this);
+    top.wrap.classList.add('sd-closing'); top.wrap.style.pointerEvents = 'none'; setTimeout(() => top.wrap.remove(), 140); // Part 14: a short fade out
+    top.def.onClose?.(this);
+    if (top.paused && this.game.state === 'paused' && !this.stack.some((s) => s.paused || s.name === 'pause')) this.game.setState('playing');
     const prev = this.stack[this.stack.length - 1];
     if (prev) { prev.wrap.hidden = false; prev.wrap.querySelector('button:not([disabled])')?.focus({ preventScroll: true }); }
     this.game.events.emit(EVENTS.UI_SCREEN, { name: top.name, open: false });
@@ -147,12 +163,58 @@ export class UI {
   topScreen() { return this.stack.length ? this.stack[this.stack.length - 1].name : null; }
 
   update(rawDt) {
+    this._nav(rawDt);
     this.barsIdle += rawDt;
     let full = true;
     for (const k of ['health', 'stamina', 'focus']) if ((this.barEls[k].value ?? 100) < 99.5) full = false;
     this.hud.classList.toggle('sd-bars-idle', full && this.barsIdle > TUNING.barsIdleSeconds);
     this.hud.classList.toggle('sd-hidden', this.game.state !== 'playing' && this.game.state !== 'dead');
     if (this.waypoint) this._updateWaypoint();
+  }
+
+  // ---------- navigation (Part 14): arrows / D-pad / stick move focus, A or Enter activates, B or Esc goes back ----------
+  _nav(rawDt) {
+    const top = this.stack[this.stack.length - 1], inp = this.game.input;
+    if (!top || top.wrap.hidden) return;
+    top.def.update?.(rawDt, this);
+    if (top.opened === (this.game.input?.frame ?? 0)) return; // not on the input frame it opened (the key that opened it is still 'pressed')
+    if (top.def.toggle && inp.pressed(top.def.toggle) && !(inp.device === 'gamepad' && ['social', 'holster', 'satchel', 'camera'].includes(top.def.toggle))) { this.closeScreen(); return; }
+    if (top.def.onTab) {
+      if (inp.device === 'gamepad' ? inp.pressed('weaponWheel') : inp.pressed('social')) top.def.onTab(-1);
+      else if (inp.device === 'gamepad' ? inp.pressed('reload') : inp.pressed('interact')) top.def.onTab(1);
+    }
+    if (inp.device !== 'gamepad') return;
+    // gamepad: D-pad (mapped to social/holster/satchel/camera) or the left stick, with key repeat
+    let dir = inp.pressed('social') ? 'up' : inp.pressed('holster') ? 'down' : inp.pressed('satchel') ? 'left' : inp.pressed('camera') ? 'right' : null;
+    const sx = inp.padMove?.x || 0, sy = inp.padMove?.y || 0;
+    if (!dir && Math.hypot(sx, sy) > 0.6) { this._stickT = (this._stickT ?? 0) - rawDt; if (this._stickT <= 0) { this._stickT = this._stickHeld ? 0.14 : 0.35; this._stickHeld = true; dir = Math.abs(sx) > Math.abs(sy) ? (sx > 0 ? 'right' : 'left') : (sy > 0 ? 'up' : 'down'); } }
+    else if (Math.hypot(sx, sy) < 0.3) { this._stickT = 0; this._stickHeld = false; }
+    if (dir && top.def.nav !== false) this.moveFocus(dir);
+    if (inp.pressed('jump') && top.def.nav !== false) { const f = document.activeElement; if (f && top.wrap.contains(f)) f.click(); }
+    if (inp.pressed('crouch') && top.def.back !== false && top.name !== 'title') { if (top.name === 'pause') this.game.resume(); else this.closeScreen(); }
+  }
+  /** Moves keyboard focus to the nearest control in a direction ('up'|'down'|'left'|'right') within the top screen. */
+  moveFocus(dir) {
+    const top = this.stack[this.stack.length - 1]; if (!top) return false;
+    const all = [...top.wrap.querySelectorAll('button:not([disabled]), select, input, [tabindex="0"]')].filter((e) => e.offsetParent !== null);
+    if (!all.length) return false;
+    const cur = document.activeElement && top.wrap.contains(document.activeElement) ? document.activeElement : null;
+    if (!cur) { all[0].focus({ preventScroll: false }); return true; }
+    const a = cur.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+    let best = null, bs = Infinity;
+    for (const e of all) {
+      if (e === cur) continue;
+      const b = e.getBoundingClientRect(), dx = b.left + b.width / 2 - ax, dy = b.top + b.height / 2 - ay;
+      const along = dir === 'up' ? -dy : dir === 'down' ? dy : dir === 'left' ? -dx : dx, across = dir === 'up' || dir === 'down' ? Math.abs(dx) : Math.abs(dy);
+      if (along <= 4) continue;
+      const score = along + across * 2.2;
+      if (score < bs) { bs = score; best = e; }
+    }
+    if (!best) return false;
+    best.focus({ preventScroll: false }); best.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    this.game.audio?.play('ui_hover', { volume: 0.5 });
+    if (best.tagName === 'INPUT' && best.type === 'range') this._range = best;
+    return true;
   }
 
   // ---------- helpers ----------
@@ -171,7 +233,7 @@ export class UI {
     const behind = _wp.z > 1;
     let x = (_wp.x * 0.5 + 0.5) * window.innerWidth, y = (-_wp.y * 0.5 + 0.5) * window.innerHeight;
     if (behind) { x = window.innerWidth - x; y = window.innerHeight - 40; }
-    x = clamp(x, 30, window.innerWidth - 30); y = clamp(y, 40, window.innerHeight - 40);
+    x = clamp(x, 52, window.innerWidth - 52); y = clamp(y, 40, window.innerHeight - 40);
     this.waypointEl.style.transform = `translate(${x}px, ${y}px)`;
     this.waypointEl.textContent = `${w.label ? `${w.label} ` : ''}${Math.round(dist)} m`;
   }
