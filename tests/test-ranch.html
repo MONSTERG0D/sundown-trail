@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Part 13 test: the ranch</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap">
+  <link rel="stylesheet" href="../style.css">
+  <script type="importmap">
+  { "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  } }
+  </script>
+  <style>
+    .tr-help { position: fixed; left: calc(12px + var(--safe-left)); top: calc(12px + var(--safe-top)); z-index: 55; width: min(400px, 88vw); padding: 12px 14px; font-size: 13px; line-height: 1.35; max-height: calc(100vh - 24px); overflow: auto; }
+    .tr-help h2 { font-size: 19px; margin-bottom: 4px; }
+    .tr-help p { margin: 2px 0 6px; }
+    .tr-help h3 { font: 14px Rye, Georgia, serif; margin: 8px 0 0; color: var(--rust); }
+    .tr-row { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; align-items: center; }
+    .tr-row .sd-button { min-height: 40px; padding: 4px 8px; font-size: 12px; width: auto; flex: 1 1 auto; }
+    .tr-row label { display: flex; gap: 6px; align-items: center; min-height: 34px; }
+    .tr-stats { position: fixed; right: calc(12px + var(--safe-right)); bottom: calc(12px + var(--safe-bottom)); z-index: 55; padding: 8px 10px; font: 11px/1.35 ui-monospace, Consolas, monospace; white-space: pre; max-width: 56vw; overflow: hidden; }
+    .tr-wait { position: fixed; inset: 0; display: grid; place-items: center; z-index: 80; background: rgba(29, 22, 16, 0.6); color: #efe2c2; font: 20px Rye, Georgia, serif; }
+    .tr-show { position: fixed; left: calc(12px + var(--safe-left)); bottom: calc(12px + var(--safe-bottom)); z-index: 55; min-height: 48px; width: auto; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="ui-root"></div>
+  <div id="touch-root"></div>
+  <aside class="sd-panel tr-help" id="help">
+    <h2 class="sd-title">Part 13 test: Rourke Ranch</h2>
+    <p>The ranch from ruin to homestead. Open the ledger at Mae's table (E) or with the button, pay for work, then sleep or skip to morning to see it built (a short reveal plays when you're here). In the house: bed, wardrobe, map table, weapon locker. Chores: the chopping block, the well and trough, the hay and the corral. Evenings, the companions sit at the fire. F1: every TUNING value.</p>
+    <h3>Money and works</h3>
+    <div class="tr-row">
+      <button class="sd-button" type="button" id="cash">+$500</button>
+      <button class="sd-button" type="button" id="ledger">Open the ledger</button>
+      <button class="sd-button" type="button" id="morning">Next morning</button>
+      <button class="sd-button" type="button" id="all">Build everything</button>
+      <button class="sd-button" type="button" id="reset">Back to ruin</button>
+    </div>
+    <div class="tr-row" id="works"></div>
+    <h3>Companions</h3>
+    <div class="tr-row" id="people"></div>
+    <div class="tr-row">
+      <button class="sd-button" type="button" id="hum">Hum at the fire</button>
+      <button class="sd-button" type="button" id="kit">Rifle and shotgun</button>
+    </div>
+    <h3>Go to</h3>
+    <div class="tr-row" id="goto"></div>
+    <div class="tr-row">
+      <label>Time <input type="range" id="time" min="0" max="24" step="0.1" value="9" style="width:130px"> <output id="timeOut"></output></label>
+      <label><input type="checkbox" id="run"> Clock runs</label>
+      <button class="sd-button" type="button" id="hide">Hide</button>
+    </div>
+  </aside>
+  <button class="sd-button tr-show" type="button" id="show" hidden>Controls</button>
+  <pre class="sd-panel tr-stats" id="stats">loading…</pre>
+  <div class="tr-wait" id="wait">Riding home…</div>
+  <script type="module">
+    import * as THREE from 'three';
+    import { Game } from '../src/core/Game.js';
+    import { loadModules } from '../src/core/ModuleLoader.js';
+    import { MODULES } from '../src/core/modules.js';
+    import { STRUCTURES } from '../src/ranch/RanchBuilder.js';
+    import { COMPANIONS } from '../src/ranch/Companions.js';
+    import { TUNING as SPAWN } from '../src/ai/Spawner.js';
+
+    const $ = (id) => document.getElementById(id);
+    const game = new Game({ canvas: $('game-canvas'), uiRoot: $('ui-root'), touchRoot: $('touch-root'), debug: true });
+    await game.initCore();
+    const want = new Set(['terrain', 'sky', 'weather', 'vegetation', 'water', 'props', 'characters', 'player', 'horses', 'combat', 'focus', 'npcs', 'law', 'honor', 'dialogue', 'social', 'towns', 'shops', 'survival', 'camp', 'sfx', 'ambience', 'music', 'ranch', 'companions', 'vfx', 'postfx']);
+    const manifest = MODULES.filter((m) => want.has(m.id));
+    const t0 = performance.now();
+    const report = await loadModules(game, manifest);
+    SPAWN.enabled = false; // only the ranch's own people
+    await game.initModules(manifest);
+    const loadMs = performance.now() - t0;
+    const player = game.player, sky = game.sys('sky'), ranch = game.get('ranch'), comp = game.get('companions');
+    let SkyT = null;
+    try { SkyT = (await import('../src/world/Sky.js')).TUNING; SkyT.freezeTime = true; (await import('../src/world/Weather.js')).TUNING.auto = false; } catch {}
+    sky.setTime?.(9);
+    game.start(); game.setState('playing');
+    game.events.emit('game:start', { newGame: false });
+    const home = () => { const p = ranch.R.world(2, 16); player.teleport(p.x, p.z); player.yaw = ranch.R.yaw; game.cameraRig.yaw = player.yaw; game.cameraRig.pitch = -0.08; };
+    home();
+    const juniper = game.get('horses')?.playerHorse;
+    if (juniper) { const p = ranch.R.world(5, 17); juniper.position.set(p.x, 0, p.z); juniper.animator?.teleported?.(); }
+    $('wait').remove();
+
+    const btn = (parent, label, fn) => { const b = document.createElement('button'); b.className = 'sd-button'; b.type = 'button'; b.textContent = label; b.addEventListener('click', fn); $(parent).append(b); return b; };
+    const nextMorning = () => { sky.day = (sky.day || 1) + 1; sky.setTime(6.5); };
+    $('cash').addEventListener('click', () => game.sys('wallet').add(500, 'test'));
+    $('ledger').addEventListener('click', () => game.ui.openScreen('ledger'));
+    $('morning').addEventListener('click', nextMorning);
+    $('all').addEventListener('click', () => { game.sys('wallet').add(2400, 'test'); for (const s of STRUCTURES) ranch.upgrade(s); ranch._morning(true); });
+    $('reset').addEventListener('click', () => { ranch._reset(); comp._reset(); comp._spawnAll(); });
+    for (const s of STRUCTURES) btn('works', ranch.info(s).name.split(' ')[0], () => { if (!ranch.level(s)) { game.sys('wallet').add(ranch.info(s).cost, 'test'); if (ranch.upgrade(s)) ranch._morning(true); } });
+    for (const id of Object.keys(COMPANIONS)) if (id !== 'mae') btn('people', `Recruit ${COMPANIONS[id].name.split(' ')[0]}`, () => comp.recruit(id));
+    btn('people', 'Talk to Mae', () => comp.talk('mae'));
+    $('hum').addEventListener('click', () => comp.hum(comp.atFire()[0] || comp.npcs.get('mae')));
+    $('kit').addEventListener('click', () => { const A = game.get('combat')?.arsenal; A?.give('rifle'); A?.give('shotgun'); game.ui.notify('A rifle and a shotgun, for the locker.'); });
+    const go = (label, where) => btn('goto', label, () => { const p = typeof where === 'function' ? where() : ranch.spot(where); if (p) { player.teleport(p.x, p.z); } });
+    go('Yard', () => ranch.R.world(2, 16)); go('Fire', 'fire'); go('Block', 'block'); go('Well', 'well'); go('Hay', 'hay'); go('Corral', 'corralRail');
+    go('House', () => ranch.anchor('ledger')); go('Barn', 'barn');
+    $('time').addEventListener('input', (e) => sky.setTime?.(Number(e.target.value)));
+    $('run').addEventListener('change', (e) => { if (SkyT) SkyT.freezeTime = !e.target.checked; });
+    $('hide').addEventListener('click', () => { $('help').hidden = true; $('show').hidden = false; });
+    $('show').addEventListener('click', () => { $('help').hidden = false; $('show').hidden = true; });
+
+    let k = 0;
+    const loop = () => {
+      requestAnimationFrame(loop);
+      if ((k = (k + 1) % 6)) return;
+      const info = game.renderer.info.render, z = game.get('towns')?.zone, h = sky.timeOfDay ?? 0;
+      $('timeOut').textContent = `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
+      $('stats').textContent = [
+        `${game.fps.toFixed(0)} fps · cpu ${game.frameMs.toFixed(1)} ms · ${info.calls} calls · ${(info.triangles / 1000).toFixed(0)}k tris · ${game.quality.name}`,
+        `day ${sky.day} · $${game.sys('wallet').money.toFixed(2)} · honor ${game.get('honor')?.value?.toFixed(1)} · income $${ranch.dailyIncome().toFixed(2)}/day (paid so far $${ranch.stats.income.toFixed(2)})`,
+        `built: ${STRUCTURES.filter((s) => ranch.level(s)).join(', ') || 'nothing'} · tonight: ${ranch.pending.join(', ') || '-'}`,
+        `zone: ${z ? `${z.name}${z.building ? ' / ' + z.building : ''}${z.interior ? ' (inside)' : ''}` : 'open country'} · music ${game.get('music')?.director?.mood} · reverb ${game.audio.reverbPreset}`,
+        `people: ${[...comp.npcs.values()].map((n) => `${n.companion} ${n.brain.state}${n.posing ? '/' + n.posing : ''}${n.object3d.visible ? '' : ' (in)'}`).join(' · ')}`,
+        `chores today: ${['chop', 'water', 'feed'].map((c) => `${c} ${ranch.life.doneToday(c) ? '✓' : '-'}`).join(' ')} · fire ${comp.fire ? 'lit' : 'out'} · ${comp.log[0] || ''}`.slice(0, 160),
+        `load ${(loadMs / 1000).toFixed(1)} s · missing: ${report.missing.join(', ') || 'none'} · failed: ${report.failed.join(', ') || 'none'}`,
+      ].join('\n');
+    };
+    loop();
+    window.__tick = (n = 1) => { for (let i = 0; i < n; i++) { game._lastRender -= 1000; game._last = performance.now() - 33; game._tick(performance.now()); } };
+    const rigUpdate = game.cameraRig.lateUpdate.bind(game.cameraRig);
+    game.cameraRig.lateUpdate = (dt, raw) => {
+      const c = window.__cam; if (!c) return rigUpdate(dt, raw);
+      game.camera.position.set(...c.p); game.camera.lookAt(...c.t);
+      if (game.camera.fov !== c.fov) { game.camera.fov = c.fov; game.camera.updateProjectionMatrix(); }
+    };
+    window.__view = (p, t, fov = 40) => { window.__cam = p ? { p, t, fov } : null; window.__tick(2); };
+    window.__ranch = { ranch, comp, home, nextMorning, THREE };
+    game.ui.notify('Rourke Ranch. Mae keeps the ledger on her table.');
+  </script>
+</body>
+</html>

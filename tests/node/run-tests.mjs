@@ -786,5 +786,35 @@ await test('composer: bars fill their meter, phrases resolve home, ten minutes o
   assert.ok(quiet > 0.25 && quiet < 0.8, `explore rests between phrases (${(quiet * 100).toFixed(0)}% silent bars)`);
 });
 
+console.log('ranch (Part 13)');
+const { ECONOMY_MODEL, economyCheck, RANCH_INCOME, WINDMILL_MULTIPLIER } = await import('../../src/ranch/Economy.js');
+const { COMPANIONS } = await import('../../src/ranch/Companions.js');
+
+await test('ranch economy: $2,400 of works, income tops out under the Bible cap, about six hours to max', () => {
+  const total = Object.values(ECONOMY.ranchUpgrades).reduce((a, u) => a + u.cost, 0);
+  assert.equal(total, 2400);
+  const full = Object.values(RANCH_INCOME).reduce((a, b) => a + b, 0) * WINDMILL_MULTIPLIER;
+  assert.ok(full <= ECONOMY.ranchIncomeMax, `full income $${full} ≤ $${ECONOMY.ranchIncomeMax}`);
+  assert.deepEqual([...ECONOMY_MODEL.buyOrder].sort(), Object.keys(ECONOMY.ranchUpgrades).sort());
+  assert.equal(ECONOMY_MODEL.buyOrder[0], 'house', 'the house comes first');
+  const r = economyCheck();
+  assert.ok(r.hours >= 5 && r.hours <= 7.5, `max ranch after ${r.hours} h of normal play`);
+  const slow = economyCheck({ ...ECONOMY_MODEL, story: [] }), robber = economyCheck({ ...ECONOMY_MODEL, story: [[1, 25], [2, 85], [3.5, 600], [5, 85]] });
+  assert.ok(slow.hours > r.hours && robber.hours <= r.hours, 'more money, sooner');
+});
+
+await test('companion routines: every hour covered once, evenings at the fire on separate logs', () => {
+  const seats = new Set();
+  for (const [id, C] of Object.entries(COMPANIONS)) {
+    for (let h = 0; h < 24; h += 0.5) {
+      const n = C.routine.filter(([a, b]) => (a <= b ? h >= a && h < b : h >= a || h < b)).length;
+      assert.ok(n <= 1, `${id}: ${n} slots at ${h}:00`);
+    }
+    assert.ok(C.routine.some(([a, b, w]) => w === 'seat' && a <= 19 && b >= 22), `${id} sits at the fire 19–22`);
+    assert.ok(!seats.has(C.seat), `${id} has their own seat`); seats.add(C.seat);
+    for (const [, , w] of C.routine) assert.ok(!w.split('|').includes('door'), `${id} never waits in a doorway`);
+  }
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

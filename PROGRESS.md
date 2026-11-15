@@ -1436,3 +1436,65 @@ The user found both outposts plain and wrong (a red Copperbell barn in the deser
 - **Main game**: explore at the start, town in Copperbell, night out of town at 23:00, combat when wolves charge (intensity 0.62), back to explore once they're gone, and mission forced then auto.
 - `npm test` 50 pass (2 new).
 - I can't hear it. The user should judge it in test-music.html and in the game.
+
+## Part 13: the ranch, the economy and the companions (16 Nov 2026)
+
+**Built:**
+- **ranch/RanchBuilder.js**: the Rourke Ranch structure by structure, each with a ruin (or bare ground) stage and a built stage, drawn with the Part 9 western kit so it matches Copperbell. The layout is in the ranch's own frame on the hill at (−420, −160):
+  - house: a burnt-out shell with a standing chimney and Mae's canvas lean-to, cot and ledger crate → a white clapboard house with a porch, a real door, lit windows and an interior (bed, wardrobe, map table, weapon locker, stove, table and chairs, the ledger on a writing desk, two hanging lanterns)
+  - barn: a collapsed, charred shell → a red stable with haystacks
+  - corral: a burnt, broken fence → a rail corral with a gate
+  - garden: weeds → fenced vegetable rows and a red coop with hens
+  - smokehouse: scattered stones → a plank shed with a smoking chimney
+  - bunkhouse: a lumber stack → an ochre bunkhouse
+  - lookout: nothing → an 8 m timber tower with a ladder
+  - windmill: a broken stump → a turning windmill with a stock tank
+  - always there: the old well, the fire ring (with a collider) and four log benches, a woodpile and chopping block, a trough, a haystack, barrels and crates, and eight yard waypoints.
+- **ranch/Ranch.js** ('ranch'): `level(structure)`, `upgrade(structure)`, `dailyIncome()`, plus `info`, `blocked`, `spot`, `anchor`, `meatMultiplier`, `threatsOnMap` (for Part 14's map), `beds`, `donate`, `sleep`, `travel`, `wear`, `store`/`take`, `reveal`.
+  - Hides Part 3's ruin and removes its colliders (Props now keeps colliders per area), and registers the ranch with the towns system as a place, so it gets zones, an interior zone for the house (reverb, muffled ambience, no camping indoors), a real door, lamps that light at dusk and an NPC waypoint graph.
+  - **Upgrades**: everything after the house needs the house first. Paying puts the work on tonight's list; it's done when you sleep or when morning comes. If you're within 160 m, a 3 s letterboxed camera move circles the new structure with a puff of dust; otherwise a notice says it's finished. Rebuilding swaps the meshes, colliders, doors, lamps, interactions, chimney smoke and the waypoint graph.
+  - **Income** each morning at 06:00: corral $12, garden $6, smokehouse $5, all ×1.5 with the windmill ($34.50 at most, under the Bible's $35). Up to 3 missed mornings are paid at once. The garden also adds 2 apples and 2 carrots, and the smokehouse makes butchers pay 25% more for raw meat.
+  - **House**: the bed sleeps (until morning, until evening, or 2/4/8 hours), saves, and makes the ranch where you wake after dying; the wardrobe changes Eli's hat and coat from what you own (the sheepskin halves the snow's cold drain); the map table rides you to a town you've visited for $2 plus $4 per km (about $4 to Copperbell), with three hours passing per km; the weapon locker stores long guns (never the revolver, knife or lasso).
+- **ranch/Ledger.js**: the account book as a two-page parchment screen. The left page lists the works with cost, effect and state (built, tonight, house first, or Pay). The right page shows each morning's income line by line, money in hand, who lives here, the work done by day, and the church poor box ($5 for +1 honor, up to +10 a day).
+- **ranch/Companions.js** ('companions'): `recruit(id)`, `has(id)`, `list()`, plus `talk`, `hum`, `atFire`, `living`.
+  - Mae from the start; Hollis, June and Abel through `recruit()` (Part 15's missions call it). Only Mae fits in the ruin or the house; the bunkhouse makes room for the rest, who wait in town until it's built. Recruiting June gives the Copperbell telegraph office a new clerk.
+  - **Routines**: daily schedules that walk the ranch's waypoint graph (garden, well, woodpile, corral, barn, lookout, porch, the fire), cooking at the fire at dawn, sleeping indoors at night (the bunkhouse hands go inside). Anyone left standing in a doorway is sent back to the yard, and no routine spot is a door.
+  - **Perks**: Mae packs a parcel every morning (jerky, beans, coffee); Hollis trains Focus to level 2; June gives one job lead a day (carry a letter to a town, $15–40 on arrival, waypoint set); Abel sells his horses (needs the barn) and has a horse to break each day (needs the corral).
+  - **Talking**: E or the Q greet opens each companion's dialogue tree (Mae's first talk is Part 8's introduction).
+  - **Evenings** from 18:30: the fire ring lights (flames, embers, smoke, glow, flickering light, crackle). From 19:00 to 22:00 each companion sits on their own log. When Eli is within 14 m they trade lines (16 single lines and 4 two-person exchanges, original writing), and every minute or two somebody hums the old tune: the main motif on a new closed-mouth hum instrument, with the score ducked under it.
+- **ranch/RanchLife.js**: chores, once each a day.
+  - **Chop wood**: a timing bar at the chopping block (E, Space or click when the mark is in the notch); five logs, $1 per clean split, +1 honor for three or more.
+  - **Carry water**: well → trough, three buckets, $1.50 each, +1 honor.
+  - **Feed horses**: hay → corral rail, three forkfuls, $1 each, +1 honor, and your horse nearby is refreshed.
+  - **Break a horse** (Abel's job): the same bar, faster, six bucks; stay on and it pays $15–40, get thrown and it pays $4.
+  - Carrying shows a bucket or hay bundle, plays the carry pose and slows Eli to a walk (`player.load`); mounting, drawing a gun or wandering off drops it.
+- **ranch/Economy.js**: the income table and the economy check (below).
+- **Sounds and music**: axe chop, wood split, water pour, bucket, hay toss and hammering in Foley; a `hum` instrument; `playMotif(inst, { mood, transform, octave, vel })` now returns its length.
+- **Smaller changes**:
+  - TownSystem: `registerPlace`, `refreshGraph`, `addDoors`, `removeDoors`; doors can be built per call.
+  - Camp: you may camp in the ranch yard.
+  - HumanRig and CharacterFactory: `setLook` swaps hat and outfit on a live character.
+  - Shops: Abel's horse shop, with horses delivered to the ranch corral, and the smokehouse meat price.
+  - Survival: the sheepskin's cold factor.
+  - Player: `load` slows him like a hogtied body.
+  - Director: at the ranch by night the score is night.
+- **tests/test-ranch.html**: money, the ledger, next morning, build everything, back to ruin, one button per work, recruit buttons, talk to Mae, hum, a rifle and shotgun for the locker, teleports to every chore spot, a time slider, and a readout (day, money, income, works built and pending, zone, music mood, each companion's state, chores done today).
+
+**Economy check: about six and a half hours to max the ranch.** All eight works cost $2,400, and the house must come first. A real hour of play is 1.5 in-game days.
+- **Normal play per real hour** (Bible §6 ranges):
+  - one side job ($27)
+  - most of a bounty ($60)
+  - a hunting run, about six 2–3★ pelts plus meat ($90)
+  - some looting ($30)
+  - 1.5 of June's letter leads ($41)
+  - 1.5 of Abel's horses to break ($41)
+  - the chores ($19)
+  - spending on ammo, food, tonics, a gun and a horse (−$40)
+  - net $268 an hour
+- **Story**: missions 2–5 pay lump sums along the way: $25, $85, about $375 for mission 4 (the average of the $150 escort and the $600 payroll robbery), and $85.
+- **The ranch pays for itself**: once the house is up, the corral, garden, smokehouse and windmill go in early because they earn ($23 a day, then $34.50), every 40 minutes.
+- **Simulation** (`economyCheck()`), buying in order as soon as there's $30 left over:
+  - house at 1.1 h, corral 2.0, garden 2.3, smokehouse 3.0, windmill 3.5, barn 4.3, lookout 5.0, bunkhouse paid at 6.2 h and built the next morning at **6.7 h**
+  - the payroll robbery path is about 6 h; the honest escort path about 7.3 h; with no story missions about 8.7 h
+- The node test keeps it between 5 and 7.5 h. June's leads and Abel's job are what bring it from about 8.7 h to six-and-a-half; the Bible's costs and the $35 cap are unchanged.
+
