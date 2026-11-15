@@ -4,7 +4,9 @@ import { EVENTS } from './Events.js';
  * Web Audio engine: buses, 3D panning, reverb presets, ducking. Silent until sounds are registered (Part 11)
  * and music takes over setMusicMood (Part 12). Unknown sound names play nothing and log once.
  */
-export const TUNING = { refDistance: 4, maxDistance: 400, rolloff: 1.1, reverbSend: 0.18, duckRelease: 0.6 };
+export const TUNING = { refDistance: 4, maxDistance: 400, rolloff: 1.1, reverbSend: 0.18, duckRelease: 0.6,
+  /** Added in Part 11: voice cap, air absorption (cutoff falls with distance), steal fade. */
+  maxVoices: 24, airNear: 18000, airFar: 900, airDistance: 140, stealFade: 0.04 };
 const BUSES = ['music', 'sfx', 'ambience', 'ui'];
 const NULL_HANDLE = Object.freeze({ playing: false, stop() {}, setPosition() {}, setVolume() {} });
 
@@ -16,25 +18,30 @@ class SoundHandle {
     this.gain.gain.value = (opts.volume ?? 1) * def.volume;
     this.out = this.gain;
     if (opts.position && def.spatial) {
+      // Added in Part 11: air absorption, a low-pass that darkens distant sounds
+      this.air = ctx.createBiquadFilter(); this.air.type = 'lowpass'; this.air.Q.value = 0.5;
+      this.gain.connect(this.air);
       const p = ctx.createPanner();
       p.panningModel = engine.hq ? 'HRTF' : 'equalpower'; p.distanceModel = 'inverse';
       p.refDistance = TUNING.refDistance; p.maxDistance = TUNING.maxDistance; p.rolloffFactor = TUNING.rolloff;
-      this.panner = p; this.gain.connect(p); this.out = p; this.setPosition(opts.position);
+      this.panner = p; this.air.connect(p); this.out = p; this.setPosition(opts.position);
     }
     this.out.connect(engine.buses[def.bus] || engine.buses.sfx);
   }
   async start() {
-    let buffer = this.def.buffer;
-    if (!buffer) { try { buffer = await this.e._buffer(this.def); } catch (err) { console.error('[audio] sound generator failed', err); return; } }
-    if (this.stopped || !buffer) return;
+    const def = this.def, B = def.buffers?.filter(Boolean);
+    let buffer = B && B.length ? B[(this.opts.variant ?? Math.floor(Math.random() * B.length)) % B.length] : def.buffer;
+    if (!buffer) { try { buffer = await this.e._buffer(def); } catch (err) { console.error('[audio] sound generator failed', err); this.e._ended(this); return; } }
+    if (this.stopped || !buffer) { this.e._ended(this); return; }
     const src = this.e.ctx.createBufferSource();
-    src.buffer = buffer; src.loop = this.opts.loop ?? this.def.loop; src.playbackRate.value = this.opts.pitch ?? 1;
-    src.connect(this.gain); src.onended = () => { this.playing = false; this._disconnect(); };
-    src.start(); this.source = src; this.playing = true;
+    const jitter = def.pitchVar ? 1 + (Math.random() * 2 - 1) * def.pitchVar : 1;
+    src.buffer = buffer; src.loop = this.opts.loop ?? def.loop; src.playbackRate.value = (this.opts.pitch ?? 1) * jitter;
+    src.connect(this.gain); src.onended = () => { this.playing = false; this._disconnect(); this.e._ended(this); };
+    src.start(this.e.ctx.currentTime + Math.max(0, this.opts.delay || 0)); this.source = src; this.playing = true;
   }
   stop(fadeSeconds = 0) {
     this.stopped = true;
-    if (!this.source) { this._disconnect(); return; }
+    if (!this.source) { this._disconnect(); this.e._ended(this); return; }
     const t = this.e.ctx.currentTime;
     try {
       if (fadeSeconds > 0) { this.gain.gain.setTargetAtTime(0, t, fadeSeconds / 4); this.source.stop(t + fadeSeconds); }
@@ -45,15 +52,21 @@ class SoundHandle {
     if (!this.panner || !p) return;
     const pn = this.panner;
     if (pn.positionX) { pn.positionX.value = p.x; pn.positionY.value = p.y; pn.positionZ.value = p.z; } else pn.setPosition(p.x, p.y, p.z);
+    if (this.air) {
+      const L = this.e.game.camera.position, d = Math.hypot(p.x - L.x, p.y - L.y, p.z - L.z), k = Math.min(1, d / TUNING.airDistance);
+      this.air.frequency.value = TUNING.airNear * Math.pow(TUNING.airFar / TUNING.airNear, k);
+    }
   }
   setVolume(v) { this.gain.gain.value = v * this.def.volume; }
-  _disconnect() { try { this.out.disconnect(); if (this.out !== this.gain) this.gain.disconnect(); } catch { /* ignore */ } }
+  _disconnect() { try { this.out.disconnect(); if (this.out !== this.gain) this.gain.disconnect(); this.air?.disconnect(); } catch { /* ignore */ } }
 }
 
 export class AudioEngine {
   constructor(game) {
     this.game = game; this.ctx = null; this.buses = {}; this.sounds = new Map(); this.warned = new Set();
     this.mood = 'silence'; this.reverbPreset = 'outdoor'; this._irCache = new Map();
+    /** Added in Part 11: live voices (for the 24-voice cap) and counters. */
+    this.voices = new Set(); this.stats = { voices: 0, dropped: 0, stolen: 0, played: 0 };
     this.hq = !game.isTouch;
     const unlock = () => this.unlock();
     for (const type of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(type, unlock, { passive: true });
@@ -87,9 +100,29 @@ export class AudioEngine {
   /**
    * Register a synthesized sound. generator(ctx) returns an AudioBuffer (or a Promise of one); it runs once and is cached.
    * opts: { bus: 'sfx'|'music'|'ambience'|'ui', loop, volume, spatial }
+   * Added in Part 11: { variants: n (generator(ctx, i) per variation, one picked at random each play), pitchVar
+   * (random ± playback-rate spread), priority (0 footsteps … 3 beds; low ones give way at the voice cap) }.
    */
   register(name, generator, opts = {}) {
-    this.sounds.set(name, { name, generator, bus: opts.bus || 'sfx', loop: !!opts.loop, volume: opts.volume ?? 1, spatial: opts.spatial ?? true, buffer: null, pending: null });
+    this.sounds.set(name, { name, generator, bus: opts.bus || 'sfx', loop: !!opts.loop, volume: opts.volume ?? 1, spatial: opts.spatial ?? true, buffer: null, pending: null,
+      variants: opts.variants || 0, buffers: null, pitchVar: opts.pitchVar || 0, priority: opts.priority ?? 1 });
+  }
+  /**
+   * Added in Part 11: renders a sound's buffer now (no AudioContext needed). With `variant` only that variation is
+   * rendered, so a loader can spread the work thinly. @returns {boolean} whether anything was rendered
+   */
+  prerender(name, variant = null) {
+    const def = this.sounds.get(name);
+    if (!def) return false;
+    if (def.variants > 1) {
+      def.buffers ||= [];
+      let did = false;
+      for (let i = variant ?? 0; i < (variant === null ? def.variants : variant + 1); i++) if (!def.buffers[i]) { def.buffers[i] = def.generator(this.ctx, i); did = true; }
+      return did;
+    }
+    if (def.buffer) return false;
+    def.buffer = def.generator(this.ctx, 0);
+    return true;
   }
   has(name) { return this.sounds.has(name); }
   /** @returns handle { stop(fadeSeconds), setPosition(v3), setVolume(v) } */
@@ -100,7 +133,15 @@ export class AudioEngine {
       return NULL_HANDLE;
     }
     if (!this.ctx || this.ctx.state === 'closed') return NULL_HANDLE;
+    // Added in Part 11: the voice cap. A new sound steals the quietest-priority voice, or is dropped if it matters less.
+    if (this.voices.size >= TUNING.maxVoices) {
+      let worst = null;
+      for (const v of this.voices) if (!worst || v.def.priority < worst.def.priority || (v.def.priority === worst.def.priority && v.t0 < worst.t0)) worst = v;
+      if (worst && worst.def.priority <= def.priority) { worst.stop(TUNING.stealFade); this.voices.delete(worst); this.stats.stolen++; }
+      else { this.stats.dropped++; return NULL_HANDLE; }
+    }
     const h = new SoundHandle(this, def, opts);
+    h.t0 = this.ctx.currentTime; this.voices.add(h); this.stats.played++;
     h.start();
     return h;
   }
@@ -127,6 +168,7 @@ export class AudioEngine {
   /** Keeps the listener on the camera. Called every frame by Game. */
   update() {
     if (!this.ctx) return;
+    this.stats.voices = this.voices.size;
     const cam = this.game.camera, e = cam.matrixWorld.elements, L = this.ctx.listener, p = cam.position;
     if (L.positionX) {
       L.positionX.value = p.x; L.positionY.value = p.y; L.positionZ.value = p.z;
@@ -134,9 +176,11 @@ export class AudioEngine {
       L.upX.value = e[4]; L.upY.value = e[5]; L.upZ.value = e[6];
     } else { L.setPosition(p.x, p.y, p.z); L.setOrientation(-e[8], -e[9], -e[10], e[4], e[5], e[6]); }
   }
+  _ended(h) { this.voices.delete(h); }
   async _buffer(def) {
     if (def.buffer) return def.buffer;
-    if (!def.pending) def.pending = Promise.resolve(def.generator(this.ctx)).then((b) => { def.buffer = b; return b; });
+    if (def.variants > 1) { this.prerender(def.name, 0); return def.buffers[0]; }
+    if (!def.pending) def.pending = Promise.resolve(def.generator(this.ctx, 0)).then((b) => { def.buffer = b; return b; });
     return def.pending;
   }
   _impulse(preset) {
