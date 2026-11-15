@@ -112,6 +112,8 @@ export default class NPCSystem extends System {
   /** Added in Part 7: a town's waypoint graph (NavGraph) used for routes inside it. */
   registerGraph(graph) { this.graphs.set(graph.name, graph); return graph; }
   unregisterGraph(name) { this.graphs.delete(name); }
+  /** Added in Part 15: two factions that fight on sight (missions add 'ally' and 'outlaw'). */
+  addHostility(a, b) { this._pairs.add(`${a}|${b}`); this._pairs.add(`${b}|${a}`); }
 
   /** Does `npc` treat entity `e` as an enemy? */
   hostile(npc, e) {

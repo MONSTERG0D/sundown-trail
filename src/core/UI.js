@@ -168,7 +168,8 @@ export class UI {
     let full = true;
     for (const k of ['health', 'stamina', 'focus']) if ((this.barEls[k].value ?? 100) < 99.5) full = false;
     this.hud.classList.toggle('sd-bars-idle', full && this.barsIdle > TUNING.barsIdleSeconds);
-    this.hud.classList.toggle('sd-hidden', this.game.state !== 'playing' && this.game.state !== 'dead');
+    this.hud.classList.toggle('sd-hidden', !['playing', 'dead', 'cutscene'].includes(this.game.state));
+    this.hud.classList.toggle('sd-cutscene', this.game.state === 'cutscene'); // Part 15: only subtitles show in cutscenes
     if (this.waypoint) this._updateWaypoint();
   }
 
