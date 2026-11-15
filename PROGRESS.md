@@ -1498,3 +1498,22 @@ The user found both outposts plain and wrong (a red Copperbell barn in the deser
   - the payroll robbery path is about 6 h; the honest escort path about 7.3 h; with no story missions about 8.7 h
 - The node test keeps it between 5 and 7.5 h. June's leads and Abel's job are what bring it from about 8.7 h to six-and-a-half; the Bible's costs and the $35 cap are unchanged.
 
+**Tests:**
+- **Node**:
+  - The works cost $2,400 and full income ($34.50) stays under the $35 cap.
+  - The buy order starts with the house.
+  - The economy check lands at 6.7 h and moves the right way when the story pays more or less.
+  - Every companion's routine covers each hour at most once, includes 19–22 at the fire, has its own log, and never uses a door as a waiting spot.
+  - `npm test` 52 pass (2 new).
+- **Headless main game**:
+  - **Ranch**: the ranch is its own zone. Barn is blocked until the house is paid for; five works paid at once are all built by morning, which pays $23 and plays the reveal. The house has its door and the five anchors (bed, wardrobe, map table, locker, ledger), and standing at the bed puts you in the "ranch_house" interior zone. Everything built pays $34.50.
+  - **Companions**: Hollis, June and Abel move in after the bunkhouse, and all four walk the waypoint ring to their own log by 19:40 and sit. Chatter, exchanges and the hum play; the fire lights.
+  - **Chores and house**: chop wood paid $5 for five clean splits, three water trips filled the trough, breaking a colt paid $40, and feeding worked. The locker stored and returned a rifle. The sheepskin halves the cold. Hollis's training gave Focus level 2. June's lead set a waypoint and paid on arrival. Map-table travel to Copperbell cost $3.91 and arrived in its zone.
+  - Save and load round-trip exactly, with no page errors.
+- **Screenshots** (test page): the ruin; the house repaired; all eight works from two sides; the house interior; the four companions at the lit fire at dusk; the ledger.
+- **User's machine** (Browser pane, test-ranch.html): the same flow ran with no errors; all four reached the fire and talked; a tick costs about 5.8 ms.
+- **Fixes along the way**:
+  - The yard waypoint ring was reordered so routes don't zigzag through the haystack.
+  - The trough and hay moved clear of the corral and barn.
+  - The bench logs now lie along the ring with matching colliders.
+  - Chimney smoke restarts when a structure is rebuilt.
