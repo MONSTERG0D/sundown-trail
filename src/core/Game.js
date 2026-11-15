@@ -37,7 +37,7 @@ export class Game {
 
   /** Creates renderer, scene, camera and the core systems. */
   async initCore() {
-    this.quality = PRESETS[this._presetName()];
+    this.quality = this._qualityFor(this._presetName());
     const r = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: this.quality.antialias, powerPreference: 'high-performance', stencil: false });
     r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1;
     r.shadowMap.enabled = this.quality.shadows;
@@ -117,8 +117,15 @@ export class Game {
       return preset;
     } catch (err) { console.warn('[quality] benchmark failed', err); return null; }
   }
+  /** Added in Part 14: a preset with the player's per-option overrides from settings.gfx applied. */
+  _qualityFor(name) {
+    const q = { ...PRESETS[name] }, o = this.settings.get('gfx') || {};
+    for (const [k, v] of Object.entries(o)) if (v !== 'auto' && v !== null && v !== undefined && k in q) q[k] = v;
+    if (q.scaleMin > q.scaleMax) q.scaleMin = q.scaleMax;
+    return q;
+  }
   applyQuality() {
-    const name = this._presetName(), q = PRESETS[name];
+    const name = this._presetName(), q = this._qualityFor(name);
     this.quality = q;
     this.renderer.shadowMap.enabled = q.shadows;
     this.scene.traverse((o) => {

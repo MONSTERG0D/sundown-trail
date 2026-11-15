@@ -15,11 +15,12 @@ export const ACTION_LABELS = Object.freeze({
 });
 
 /** Standard gamepad mapping, index → action (GAME_BIBLE §9). */
-const PAD = ['jump', 'crouch', 'interact', 'whistle', 'weaponWheel', 'reload', 'aim', 'fire', 'map', 'pause', 'sprint', 'focus', 'social', 'holster', 'satchel', 'camera'];
-const PAD_LABELS = { jump: 'A', crouch: 'B', interact: 'X', whistle: 'Y', weaponWheel: 'LB', reload: 'RB', aim: 'LT', fire: 'RT', map: 'Back', pause: 'Start', sprint: 'L3', focus: 'R3', social: 'Up', holster: 'Down', satchel: 'Left', camera: 'Right' };
+export const DEFAULT_PAD = ['jump', 'crouch', 'interact', 'whistle', 'weaponWheel', 'reload', 'aim', 'fire', 'map', 'pause', 'sprint', 'focus', 'social', 'holster', 'satchel', 'camera'];
+const PAD = DEFAULT_PAD; // Part 14: settings.padbinds can remap these
+export const PAD_LABELS = { jump: 'A', crouch: 'B', interact: 'X', whistle: 'Y', weaponWheel: 'LB', reload: 'RB', aim: 'LT', fire: 'RT', map: 'Back', pause: 'Start', sprint: 'L3', focus: 'R3', social: 'Up', holster: 'Down', satchel: 'Left', camera: 'Right' };
 
 /** On-screen buttons. `when(game)` decides visibility so later parts' buttons appear once their systems exist. */
-const TOUCH_BUTTONS = [
+export const TOUCH_BUTTONS = [
   { action: 'fire', label: 'Fire', slot: 'r0', when: (g) => !!g.get('combat') },
   { action: 'jump', label: 'Jump', slot: 'r1', labelFn: (g) => (g.get('combat')?.melee?.blocking ? 'Dodge' : 'Jump') },
   { action: 'crouch', label: 'Crouch', slot: 'r2', tap: true, on: (g) => !!g.player?.crouched },
@@ -60,7 +61,7 @@ export class Input {
       this._readSettings();
     });
     this._bindKeyboardMouse();
-    this._buildTouch();
+    this._buildTouch(); this.applyTouchLayout();
   }
 
   /** Look delta for this frame (radians-ish), from mouse, touch drag or right stick. */
@@ -90,6 +91,7 @@ export class Input {
 
   /** Called by Game at the start of each rendered frame. */
   beginFrame(rawDt) {
+    this.frame = (this.frame || 0) + 1; // Added in Part 14
     this._pollPad(rawDt);
     const tmp = this.prev; this.prev = this.current; this.current = tmp; this.current.clear();
     for (const a of this.kbDown) this.current.add(a);
@@ -109,6 +111,11 @@ export class Input {
     if (tl > len && tl >= pl) { mx = this.touchMove.x; my = this.touchMove.y; if (tl > TUNING.sprintEdge) this.current.add('sprint'); }
     else if (pl > len) { mx = this.padMove.x; my = this.padMove.y; }
     this.move.x = mx; this.move.y = my;
+    if (this.aimToggle) { // Part 14: aim toggles instead of being held
+      const raw = this.current.has('aim'), edge = raw && !this._aimRaw; this._aimRaw = raw;
+      if (edge) this._aimOn = !this._aimOn;
+      if (this._aimOn) this.current.add('aim'); else this.current.delete('aim');
+    }
     this.pressedSet.clear(); this.releasedSet.clear();
     for (const a of this.current) if (!this.prev.has(a)) this.pressedSet.add(a);
     for (const a of this.prev) if (!this.current.has(a)) this.releasedSet.add(a);
@@ -143,6 +150,29 @@ export class Input {
     const s = this.game.settings;
     this.sens = s.get('sensitivity') ?? 1; this.touchSens = s.get('touchSensitivity') ?? 1;
     this.invertY = !!s.get('invertY'); this.haptics = s.get('haptics') !== false;
+    this.aimToggle = !!s.get('aimToggle'); if (!this.aimToggle) this._aimOn = false; // Added in Part 14
+    const pb = s.get('padbinds'); this._pad = Array.isArray(pb) && pb.length ? pb : null;
+    this.leftHanded = !!s.get('leftHanded');
+    this.applyTouchLayout?.();
+  }
+  /** Added in Part 14: label of the gamepad button bound to an action ('' if none). */
+  padLabel(action) { const i = (this._pad || PAD).indexOf(action); return i >= 0 ? (PAD_LABELS[DEFAULT_PAD[i]] || `Button ${i}`) : ''; }
+  /**
+   * Added in Part 14: places the on-screen buttons from settings.touchLayout { action: { x, y, s, a } } (x and y are
+   * the button centre as fractions of the screen, s a size multiplier, a the opacity). Missing entries keep the CSS slot.
+   */
+  applyTouchLayout() {
+    if (!this.touchButtons) return;
+    const L = this.game.settings.get('touchLayout') || {}, scale = this.game.settings.get('touchScale') ?? 1, alpha = this.game.settings.get('touchOpacity') ?? 1;
+    for (const [action, { el }] of this.touchButtons) {
+      const o = L[action];
+      el.style.left = o ? `${(o.x * 100).toFixed(2)}%` : ''; el.style.top = o ? `${(o.y * 100).toFixed(2)}%` : '';
+      el.style.right = o ? 'auto' : ''; el.style.bottom = o ? 'auto' : '';
+      el.style.translate = o ? '-50% -50%' : '';
+      el.style.scale = String((o?.s ?? 1) * scale);
+      el.style.opacity = String(Math.max(0.15, (o?.a ?? 1) * alpha));
+    }
+    if (this.stickBase) this.stickBase.classList.toggle('sd-left-handed', this.leftHanded);
   }
   _rebuildBindings() {
     this._codeToActions.clear();
@@ -233,7 +263,8 @@ export class Input {
     root.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse') { this._setDevice('keyboard'); return; }
       this._setDevice('touch');
-      if (e.clientX < window.innerWidth * TUNING.leftZone && !this._stick) {
+      const inZone = this.leftHanded ? e.clientX > window.innerWidth * (1 - TUNING.leftZone) : e.clientX < window.innerWidth * TUNING.leftZone; // Part 14: left-handed puts the stick on the right
+      if (inZone && !this._stick) {
         this._stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY };
         this.stickBase.style.left = `${e.clientX}px`; this.stickBase.style.top = `${e.clientY}px`;
         this.stickBase.classList.add('sd-active'); this.stickKnob.style.transform = 'translate(-50%, -50%)';
@@ -270,7 +301,7 @@ export class Input {
     root.hidden = true;
   }
   _pollPad(rawDt) {
-    this.padDown.clear(); this.padMove.x = 0; this.padMove.y = 0; this.padLook.x = 0; this.padLook.y = 0;
+    this.padDown.clear(); (this.padRaw ||= new Set()).clear(); this.padMove.x = 0; this.padMove.y = 0; this.padLook.x = 0; this.padLook.y = 0;
     const pads = navigator.getGamepads ? navigator.getGamepads() : null;
     if (!pads) return;
     let pad = null;
@@ -280,9 +311,10 @@ export class Input {
     const ax = (v = 0) => (Math.abs(v) < dz ? 0 : (v - Math.sign(v) * dz) / (1 - dz));
     const lx = ax(pad.axes[0]), ly = ax(pad.axes[1]), rx = ax(pad.axes[2]), ry = ax(pad.axes[3]);
     let active = lx !== 0 || ly !== 0 || rx !== 0 || ry !== 0;
-    for (let i = 0; i < pad.buttons.length && i < PAD.length; i++) {
+    const map = this._pad || PAD;
+    for (let i = 0; i < pad.buttons.length && i < map.length; i++) {
       const b = pad.buttons[i];
-      if (b && (b.pressed || b.value > 0.5)) { this.padDown.add(PAD[i]); active = true; }
+      if (b && (b.pressed || b.value > 0.5)) { if (map[i]) this.padDown.add(map[i]); this.padRaw.add(i); active = true; }
     }
     if (active) this._setDevice('gamepad');
     this.padMove.x = lx; this.padMove.y = -ly;

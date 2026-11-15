@@ -25,8 +25,8 @@ export class CameraRig {
     this.yaw = 0; this.pitch = -0.2; this.pivot = new THREE.Vector3(); this.distance = TUNING.followDistance;
     this.shoulderOffset = TUNING.shoulder;
     this.fov = TUNING.baseFov; this.speedFactor = 0; this.trauma = 0; this.shakeHold = 0; this.kick = 0; this.kickDecay = 0;
-    this.time = 0; this.orbitAngle = 0; this._snap = true; this._shakeScale = game.settings.get('cameraShake') ?? 1;
-    game.events.on(EVENTS.SETTINGS_CHANGED, () => { this._shakeScale = game.settings.get('cameraShake') ?? 1; });
+    this.time = 0; this.orbitAngle = 0; this._snap = true; this._shakeScale = (game.settings.get('cameraShake') ?? 1) * (game.settings.get('reduceMotion') ? 0.15 : 1);
+    game.events.on(EVENTS.SETTINGS_CHANGED, () => { this._shakeScale = (game.settings.get('cameraShake') ?? 1) * (game.settings.get('reduceMotion') ? 0.15 : 1); }); // Part 14: reduced motion
     // Added in Part 6: combat raises the pivot when aiming from the saddle and narrows the aim FOV for long guns
     this.lift = 0; this.zoomFov = null; this._lift = 0;
   }

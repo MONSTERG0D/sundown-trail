@@ -15,7 +15,8 @@ export class Save {
       if (typeof sys?.serialize !== 'function') continue;
       try { const data = sys.serialize(); if (data != null) systems[id] = data; } catch (err) { console.error(`[save] ${id}.serialize failed`, err); }
     }
-    const record = { version: SAVE_VERSION, savedAt: new Date().toISOString(), slot: String(slot), playtime: Math.round(g.playtime), location: this._location(), systems };
+    const sky = g.get('sky'), meta = { money: g.get('wallet')?.money ?? 0, day: sky?.day ?? 1, hour: sky?.timeOfDay ?? 12, honor: g.get('honor')?.value ?? 0 }; // Part 14: shown on the slot
+    const record = { version: SAVE_VERSION, savedAt: new Date().toISOString(), slot: String(slot), playtime: Math.round(g.playtime), location: this._location(), meta, systems };
     const ok = Storage.set(PREFIX + slot, JSON.stringify(record));
     if (ok) g.events.emit(EVENTS.GAME_SAVED, { slot: String(slot) });
     return ok;
@@ -52,7 +53,7 @@ export class Save {
   slots() {
     return SLOTS.map((slot) => {
       const r = this.read(slot);
-      return r ? { slot, savedAt: r.savedAt, playtime: r.playtime, location: r.location } : { slot, empty: true };
+      return r ? { slot, savedAt: r.savedAt, playtime: r.playtime, location: r.location, meta: r.meta || null } : { slot, empty: true };
     });
   }
   latest() {
@@ -66,7 +67,7 @@ export class Save {
     const g = this.game, p = g.player?.position;
     if (!p) return 'Unknown';
     const zone = g.sys('towns').zoneAt?.(p);
-    if (zone) return zone;
+    if (zone) return typeof zone === 'string' ? zone : zone.interior && zone.building ? `${zone.name}, indoors` : zone.name; // Part 14: zoneAt returns a record
     if (!g.get('terrain')) return 'Test ground';
     const region = g.sys('terrain').getRegionAt?.(p.x, p.z);
     return region ? WORLD.regions[region]?.name || region[0].toUpperCase() + region.slice(1) : `${Math.round(p.x)}, ${Math.round(p.z)}`;

@@ -1517,3 +1517,101 @@ The user found both outposts plain and wrong (a red Copperbell barn in the deser
   - The trough and hay moved clear of the corral and barn.
   - The bench logs now lie along the ring with matching colliders.
   - Chimney smoke restarts when a structure is rebuilt.
+
+## Part 14: HUD, map and menus (16 Nov 2026)
+
+**Built:**
+- **ui/MapArt.js**: the county as a hand-drawn map, baked once from the terrain data into a canvas at 1 m per pixel (High) or 2 m (Low and Medium). It bakes in about 10 ms slices in the background after loading (about 0.4–1.5 s in total). Layers:
+  - aged paper with fibres, foxing and burnt edges
+  - watercolour washes by biome
+  - a sepia hill shade
+  - contours every 20 m, with a stronger line every 100 m
+  - hachures down every steep slope
+  - a stipple of tree marks from the vegetation scatter (pines, oaks, cactus)
+  - river and lake in a blue-grey wash, with inked shores and a ripple line
+  - roads as double ink lines, trails dashed, bridges cross-hatched
+  - `drawIcon` draws place icons for town, ranch, outpost, estate, camp, hideout, lake, landmark and road's end.
+- **ui/Gps.js**: `RoadGraph` puts a node every 16 m along each road and joins roads within 14 m of each other.
+  - `route()` walks to the nearest road, runs A* along the network and walks to the goal, simplifying the result.
+  - It goes straight for trips under 140 m, for trips that start or end far from any road, and when the roads would be a long detour.
+- **ui/HUD.js** ('hud'): replaces the Part 0 bars, Part 6 ammo counter and Part 10 core pips (hidden under `.sd-v2`).
+  - Rings for health, stamina and Focus: a thick inner arc for the bar and a thin outer arc for the core, with low warnings. They glow during Focus.
+  - Horse health and stamina rings while you ride, with the bond level in the middle.
+  - A weapon panel with an ink silhouette per gun, rounds and reserve, and tap to reload.
+  - A purse and honor scale that slide in when they change.
+  - Part 7's wanted badge, restyled as a torn notice.
+  - Rings fade after 4 s calm (full bars, cores at least 50, not aiming, wanted or riding); the weapon panel fades once holstered.
+  - The GPS route is re-planned when the waypoint moves or Eli strays more than 35 m.
+  - `hud.mock` lets test pages override what it reads. It owns the satchel and journal.
+- **ui/Minimap.js**: circular, turning with the camera. It zooms out from 170 m to 280 m while riding and redraws 24 times a second. It shows:
+  - the GPS route and the wanted search circle
+  - places you've discovered (or that are within 260 m) and mission markers clamped to the rim
+  - people by faction, with shapes as well as colours: hostile ▲, law ■, companion ◆, civilian ●; predators hunting you as ▲
+  - your horse, the waypoint (on the rim when far), Eli's arrow and an N on the rim
+  - A colour-blind palette (Okabe–Ito) is a setting.
+- **ui/MapScreen.js** ('map', M):
+  - The full-screen parchment map, with region names in spaced display type, Ashwater River and Mirror Lake in italic, and an icon and name for every discovered place.
+  - Discovery happens when you come within a place's radius, with a notice and a paper sound.
+  - Overlays: markers, your horse, the waypoint, the GPS route, the wanted circle, Eli, and lawmen chasing you and companions.
+  - A compass rose, a scale bar in miles, a cartouche and a legend.
+  - Controls: drag, wheel or pinch to pan and zoom (also +/−, the arrows or WASD, the gamepad stick and triggers). Click, tap, A or Enter sets the waypoint (snapping to a place); clicking it again clears it.
+  - API: `isDiscovered`, `discover`, `addMarker(id, { x, z, label, kind, color })`, `removeMarker`, `open`.
+- **ui/Satchel.js** (I):
+  - Eight tabs: provisions, tonics, ammunition, horse, pelts and meat, valuables, clothing, documents.
+  - An item grid with counts against the carry limit, and a detail page (what it does, carried/limit, sell price, Eat / Drink / Give to your horse).
+  - The cores, and Make camp here.
+  - Carry limits:
+    - food 10, tonics 8, horse items 10, raw meat 12 and pelts 12 of each item
+    - revolver and repeater rounds 96, shells 40, arrows 36, rifle rounds 30
+    - one of each piece of clothing and each document
+  - `inventory.limit` caps every add (the new `item:rejected` event reports the rest), and shops refuse sales that won't fit.
+- **ui/Journal.js** (J):
+  - **Story**: Eli's own entries, starting with his homecoming and growing with ranch work and recruits.
+  - **Missions**: in hand, finished and failed, with step checklists (Part 15 fills it through `hud.journal.addEntry` / `updateEntry`); June's errand also shows here.
+  - **Ranch**: works done and to come, income, who lives there.
+  - **Stats**: miles walked and ridden, days, men killed (headshots), animals, pelts, money earned and spent, deaths, and an SVG honor graph over the five tier bands. Honor is sampled on every change and every 6 in-game hours.
+- **ui/Menus.js** ('menus'): the final 'title', 'pause', 'saveload' and 'settings' screens under Part 0's names, plus 'credits', 'confirm', 'touchlayout' and a death overlay.
+  - **Title**: Continue, New game (with a confirmation if saves exist), Load, Settings, Credits.
+  - **Pause**: place, day and time, money, honor tier, objective, ranch progress and waypoint; Resume, Map, Journal, Satchel, Save, Load, Settings, Quit (confirmed).
+  - **Save/load slots**: location, timestamp, playtime, day and money; overwrite and delete are confirmed.
+  - **Settings pages**:
+    - Graphics: the preset plus shadows, shadow detail, view distance, grass distance, effects and sharpest resolution as overrides.
+    - Controls: sensitivity, invert, hold-or-toggle aim and crouch, target snap, kill cam, every key.
+    - Gamepad: remap all 16 buttons.
+    - Audio: every bus.
+    - Accessibility: subtitles, subtitle size and backdrop, interface size, colour-blind markers, reduced motion, camera shake, aim assist, minimap, HUD fading.
+    - Touch: sensitivity, button size and opacity, left-handed, vibration, the layout editor and presets.
+  - **Touch layout editor**: drag any button, then set its size and opacity. Save, Reset or Cancel; presets Default, Left-handed (mirrored, with the stick on the right) and Compact.
+  - **Death**: "Dead" in red display type over the fade, what the undertaker took, and Load the last save.
+- **core/UI.js** (same API):
+  - Screens can pause the game, close with their own key (M, I, J), turn pages (LB/RB, Q/E, PageUp/PageDown), run their own `update`, and opt out of navigation.
+  - Arrow keys and the gamepad D-pad or stick move focus spatially, with repeat. A or Enter activates; B or Esc goes back.
+  - Closing fades out over 140 ms.
+- **Other core changes**:
+  - Input: aim hold-or-toggle, gamepad remapping (`padbinds`, `padLabel`), the touch layout (`applyTouchLayout`, left-handed stick zone), a frame counter, and an exported `TOUCH_BUTTONS`/`DEFAULT_PAD`.
+  - Settings: the new defaults.
+  - Game: `_qualityFor` applies graphics overrides.
+  - Save: slot meta (money, day, hour, honor), and the location fixed to the zone's name (zoneAt returns a record since Part 9).
+  - Inventory: `limit`/`space`.
+  - CameraRig: reduced motion.
+  - Foley: a map paper sound.
+- **style.css**: the Part 14 kit (HUD, books, map, menus, death, editor).
+  - The interface scales itself by screen: ×0.86 on short landscape phones, ×1.45 at 2200 px wide, ×1.9 at 3000 px.
+  - On touch screens the cluster moves to the top-left (the stick owns the bottom-left) and subtitles lift above the buttons.
+- **tests/test-ui.html**: mock sliders for every bar and core, riding, aiming and Focus, weapon and rounds, money and honor, wanted 0/1/3, objective, notice, prompt, subtitle and pulses, waypoints, discover-all, a mission marker, every screen including death, interface size, colour-blind and touch layout.
+
+**Tests:**
+- **Node**:
+  - The road graph is one connected network.
+  - Start → ranch follows the roads (every point within 40 m of one) and is under 1.6× the straight line; ranch → Saltmesa goes through Copperbell; short trips go straight.
+  - Carry limits clamp and report the rest.
+  - The new settings exist, and graphics overrides sit on top of the preset.
+  - `npm test` 55 pass (3 new).
+- **Headless main game**:
+  - The title has Continue, New game, Load, Settings and Credits.
+  - The map bakes; the GPS start → ranch route is on the roads (1.49 km, 301 nodes).
+  - Satchel, journal and map pause the game and return it to playing.
+  - Credits doesn't pause; pause, then six settings pages, save slots, the touch editor and resume all return to playing with an empty stack.
+  - I and M open and close their screens.
+  - Copperbell is discovered on arrival. Beans cap at 10. The slot meta saves with "Copperbell". No page errors.
+- **Screenshots**: HUD at 1280×720, a 740×360 phone and 3840×2160 4K; the map, zoomed and at phone size; satchel, journal stats, pause and settings.

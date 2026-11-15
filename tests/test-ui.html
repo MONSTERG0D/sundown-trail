@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Part 14 test: interface</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap">
+  <link rel="stylesheet" href="../style.css">
+  <script type="importmap">
+  { "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  } }
+  </script>
+  <style>
+    .tu-help { position: fixed; right: calc(12px + var(--safe-right)); top: 50%; transform: translateY(-50%); z-index: 55; width: min(370px, 86vw); padding: 12px 14px; font-size: 13px; line-height: 1.35; max-height: 80vh; overflow: auto; }
+    .tu-help h2 { font-size: 18px; margin-bottom: 4px; } .tu-help h3 { font: 14px Rye, Georgia, serif; margin: 8px 0 2px; color: var(--rust); }
+    .tu-row { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0; align-items: center; }
+    .tu-row .sd-button { min-height: 36px; padding: 3px 8px; font-size: 12px; width: auto; flex: 1 1 auto; text-align: center; }
+    .tu-row label { display: flex; gap: 6px; align-items: center; min-height: 30px; flex: 1 1 45%; }
+    .tu-row input[type=range] { flex: 1; min-width: 70px; }
+    .tu-row input[type=text] { flex: 1; font: inherit; padding: 4px; }
+    .tu-wait { position: fixed; inset: 0; display: grid; place-items: center; z-index: 80; background: rgba(29, 22, 16, 0.6); color: #efe2c2; font: 20px Rye, Georgia, serif; }
+    .tu-show { position: fixed; right: calc(12px + var(--safe-right)); bottom: calc(12px + var(--safe-bottom)); z-index: 56; width: auto; min-height: 44px; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="ui-root"></div>
+  <div id="touch-root"></div>
+  <aside class="sd-panel tu-help" id="help">
+    <h2 class="sd-title">Part 14 test: interface</h2>
+    <p>Mock game state for every widget. Sliders override what the HUD reads (untick "Mock" to see the real values). M map, I satchel, J journal, Esc pause. Try it at phone size and on a big screen (browser dev tools, device mode).</p>
+    <h3>Player</h3>
+    <div class="tu-row"><label><input type="checkbox" id="mock" checked> Mock</label><label><input type="checkbox" id="mounted"> Riding</label><label><input type="checkbox" id="aiming"> Aiming</label><label><input type="checkbox" id="focusOn"> Focus</label></div>
+    <div class="tu-row" id="sliders"></div>
+    <h3>Weapon, money, honor, law</h3>
+    <div class="tu-row"><select id="weapon" class="sd-select"><option value="">Holstered</option><option>revolver</option><option>repeater</option><option>shotgun</option><option>rifle</option><option>bow</option><option>knife</option><option>lasso</option></select>
+      <label>Rounds <input type="range" id="rounds" min="0" max="12" value="6"></label></div>
+    <div class="tu-row"><button class="sd-button" id="cashUp">+$12.50</button><button class="sd-button" id="cashDown">−$3</button><button class="sd-button" id="honUp">Honor +5</button><button class="sd-button" id="honDown">Honor −5</button></div>
+    <div class="tu-row"><button class="sd-button" id="w0">Not wanted</button><button class="sd-button" id="w1">Wanted ★</button><button class="sd-button" id="w3">Wanted ★★★</button></div>
+    <h3>Messages</h3>
+    <div class="tu-row"><input type="text" id="text" value="Ride to the Rourke Ranch"><button class="sd-button" id="objective">Objective</button><button class="sd-button" id="notify">Notice</button></div>
+    <div class="tu-row"><button class="sd-button" id="prompt">Prompt</button><button class="sd-button" id="subtitle">Subtitle</button><button class="sd-button" id="honorPulse">Honor pulse</button><button class="sd-button" id="moneyPop">Money popup</button></div>
+    <h3>Map and route</h3>
+    <div class="tu-row"><button class="sd-button" id="wpRanch">Waypoint: ranch</button><button class="sd-button" id="wpSalt">Waypoint: Saltmesa</button><button class="sd-button" id="wpClear">Clear</button><button class="sd-button" id="discover">Discover all</button><button class="sd-button" id="marker">Mission marker</button></div>
+    <h3>Screens</h3>
+    <div class="tu-row" id="screens"></div>
+    <h3>Look</h3>
+    <div class="tu-row"><button class="sd-button" id="s08">UI 80%</button><button class="sd-button" id="s10">UI 100%</button><button class="sd-button" id="s14">UI 140%</button><label><input type="checkbox" id="cb"> Colour-blind marks</label><label><input type="checkbox" id="touch"> Touch layout</label></div>
+    <div class="tu-row"><button class="sd-button" id="hide">Hide panel</button></div>
+  </aside>
+  <button class="sd-button tu-show" type="button" id="show" hidden>Test panel</button>
+  <div class="tu-wait" id="wait">Unfolding the map…</div>
+  <script type="module">
+    import { Game } from '../src/core/Game.js';
+    import { loadModules } from '../src/core/ModuleLoader.js';
+    import { MODULES } from '../src/core/modules.js';
+    import { WORLD } from '../src/data/world.js';
+    import { WEAPONS } from '../src/data/weapons.js';
+    import { TUNING as SPAWN } from '../src/ai/Spawner.js';
+
+    const $ = (id) => document.getElementById(id);
+    const game = new Game({ canvas: $('game-canvas'), uiRoot: $('ui-root'), touchRoot: $('touch-root'), debug: true });
+    await game.initCore();
+    const want = new Set(['terrain', 'sky', 'weather', 'vegetation', 'water', 'props', 'characters', 'player', 'horses', 'combat', 'focus', 'npcs', 'law', 'honor', 'dialogue', 'social', 'towns', 'shops', 'survival', 'camp', 'sfx', 'ambience', 'ranch', 'companions', 'hud', 'map', 'menus', 'vfx', 'postfx']);
+    const manifest = MODULES.filter((m) => want.has(m.id));
+    await loadModules(game, manifest);
+    SPAWN.enabled = false;
+    await game.initModules(manifest);
+    try { (await import('../src/world/Sky.js')).TUNING.freezeTime = true; } catch {}
+    game.start(); game.newGame();
+    $('wait').remove();
+    const hud = game.get('hud'), law = game.get('law'), map = game.get('map'), ui = game.ui, pl = game.player;
+
+    // ---------- mock state
+    const M = { health: 82, stamina: 64, focus: 45, coreHealth: 70, coreStamina: 40, coreFocus: 15, horseHealth: 90, horseStamina: 55 };
+    for (const [k, label] of [['health', 'Health'], ['stamina', 'Stamina'], ['focus', 'Focus'], ['coreHealth', 'Health core'], ['coreStamina', 'Stamina core'], ['coreFocus', 'Focus core'], ['horseHealth', 'Horse health'], ['horseStamina', 'Horse stamina']]) {
+      const l = document.createElement('label'), i = document.createElement('input'); i.type = 'range'; i.min = 0; i.max = 100; i.value = M[k]; i.addEventListener('input', () => { M[k] = Number(i.value); apply(); }); l.append(label, i); $('sliders').append(l);
+    }
+    const apply = () => {
+      if (!$('mock').checked) { hud.mock = {}; return; }
+      const w = $('weapon').value;
+      hud.mock = {
+        health: M.health, stamina: M.stamina, focus: M.focus, cores: { health: M.coreHealth, stamina: M.coreStamina, focus: M.coreFocus },
+        mounted: $('mounted').checked, horse: { health: M.horseHealth, stamina: M.horseStamina, bond: 3 }, aiming: $('aiming').checked, focusActive: $('focusOn').checked,
+        weapon: w ? { id: w, name: WEAPONS[w].name, rounds: WEAPONS[w].mag ? Number($('rounds').value) : null, reserve: WEAPONS[w].ammo ? 24 : null } : null,
+      };
+      if (w) hud._show.weapon = 99;
+    };
+    for (const id of ['mock', 'mounted', 'aiming', 'focusOn', 'weapon', 'rounds']) $(id).addEventListener('input', apply);
+    apply();
+    $('cashUp').onclick = () => { game.sys('wallet').add(12.5, 'test'); ui.moneyPopup(12.5); };
+    $('cashDown').onclick = () => { game.sys('wallet').spend(3, 'test'); ui.moneyPopup(-3); };
+    $('honUp').onclick = () => game.get('honor').change(5, 'test'); $('honDown').onclick = () => game.get('honor').change(-5, 'test');
+    const wanted = (lvl) => { law.level = lvl; if (lvl) { law.region = 'copperbell'; law.bounties.copperbell = Math.max(law.bounties.copperbell, lvl * 15); law.search.center.copy(pl.position); law.search.radius = 60 + lvl * 50; } else law.search.radius = 0; law._drawHud?.(); };
+    $('w0').onclick = () => wanted(0); $('w1').onclick = () => wanted(1); $('w3').onclick = () => wanted(3);
+    $('objective').onclick = () => ui.setObjective($('text').value); $('notify').onclick = () => ui.notify($('text').value);
+    $('prompt').onclick = () => { ui.prompt('test', 'Open the gate', game.input.keyLabel('interact')); setTimeout(() => ui.clearPrompt('test'), 3000); };
+    $('subtitle').onclick = () => ui.subtitle('Mae Dorsey', 'Sorry don\'t fix a roof. But it\'s a start. Come here, let me look at you.', 4);
+    $('honorPulse').onclick = () => ui.honorPulse(1); $('moneyPop').onclick = () => ui.moneyPopup(4.25);
+    $('wpRanch').onclick = () => ui.setWaypoint(WORLD.locations.ranch.x, WORLD.locations.ranch.z, 'Rourke Ranch');
+    $('wpSalt').onclick = () => ui.setWaypoint(WORLD.locations.saltmesaPost.x, WORLD.locations.saltmesaPost.z, 'Saltmesa');
+    $('wpClear').onclick = () => ui.clearWaypoint();
+    $('discover').onclick = () => { for (const id of Object.keys(WORLD.locations)) map.discover(id, true); };
+    $('marker').onclick = () => map.addMarker('test', { x: WORLD.locations.hangingOak.x, z: WORLD.locations.hangingOak.z, label: 'Paper and Lead' });
+    for (const [label, fn] of [['Map', () => ui.openScreen('map')], ['Satchel', () => ui.openScreen('satchel')], ['Journal', () => ui.openScreen('journal')], ['Pause', () => game.pause()], ['Settings', () => ui.openScreen('settings')], ['Save', () => ui.openScreen('saveload', { mode: 'save' })], ['Load', () => ui.openScreen('saveload', { mode: 'load' })], ['Credits', () => ui.openScreen('credits')], ['Touch editor', () => ui.openScreen('touchlayout')], ['Title', () => { ui.closeAll(); ui.openScreen('title'); }], ['Die', () => { pl.health = 0; pl._die?.(); }]]) {
+      const b = document.createElement('button'); b.className = 'sd-button'; b.type = 'button'; b.textContent = label; b.onclick = fn; $('screens').append(b);
+    }
+    game.sys('inventory').add('health_tonic', 2); game.sys('inventory').add('pelt_deer_3', 1); game.sys('inventory').add('gold_ring', 1); game.sys('inventory').add('coat_sheepskin', 1);
+    hud.journal.addEntry('m1', { title: 'Homecoming', kind: 'main', text: 'Ride home to the Rourke place and find out what became of it.', steps: [{ text: 'Ride the Fort Granger road', done: true }, { text: 'Reach the ranch' }, { text: 'Talk to Mae' }] });
+    hud.journal.addEntry('j1', { title: 'A letter for Saltmesa', kind: 'job', status: 'done', text: 'Delivered for June.' });
+    for (const [id, s] of [['s08', 0.8], ['s10', 1], ['s14', 1.4]]) $(id).onclick = () => game.settings.set('uiScale', s);
+    $('cb').onchange = (e) => game.settings.set('colorblind', e.target.checked);
+    $('touch').onchange = (e) => { document.documentElement.classList.toggle('sd-force-touch', e.target.checked); game.input._setDevice(e.target.checked ? 'touch' : 'keyboard'); game.isTouch = e.target.checked; game.input.setTouchVisible(true); };
+    $('hide').onclick = () => { $('help').hidden = true; $('show').hidden = false; }; $('show').onclick = () => { $('help').hidden = false; $('show').hidden = true; };
+    window.__tick = (n = 1) => { for (let i = 0; i < n; i++) { game._lastRender -= 1000; game._last = performance.now() - 33; game._tick(performance.now()); } };
+    window.__ui = { hud, law, map, M, apply, wanted };
+  </script>
+</body>
+</html>

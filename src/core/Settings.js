@@ -17,6 +17,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
   sensitivity: 1, touchSensitivity: 1, invertY: false, crouchToggle: true,
   aimAssist: true, cameraShake: 1, haptics: true, subtitles: true,
   targetLock: true, killCam: true, // Added in Part 6
+  // Added in Part 14: accessibility, HUD, touch layout, gamepad map and per-option graphics overrides ('auto' = the preset's value)
+  subtitleSize: 1, subtitleBackdrop: false, colorblind: false, reduceMotion: false, aimToggle: false, minimap: 'on', hudFade: true,
+  leftHanded: false, touchLayout: {}, touchScale: 1, touchOpacity: 1, padbinds: null,
+  gfx: { shadows: 'auto', shadowMapSize: 'auto', drawDistance: 'auto', grassRange: 'auto', maxParticles: 'auto', scaleMax: 'auto' },
   volumes: { master: 0.9, music: 0.7, sfx: 0.9, ambience: 0.8, ui: 0.7 },
   keybinds: DEFAULT_KEYBINDS,
 });

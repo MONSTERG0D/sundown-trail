@@ -816,5 +816,45 @@ await test('companion routines: every hour covered once, evenings at the fire on
   }
 });
 
+console.log('interface (Part 14)');
+const { RoadGraph, simplify, distToPolyline } = await import('../../src/ui/Gps.js');
+const { carryLimit, describe } = await import('../../src/ui/Satchel.js');
+const { DEFAULT_SETTINGS } = await import('../../src/core/Settings.js');
+const { PRESETS } = await import('../../src/core/Quality.js');
+const { Game } = await import('../../src/core/Game.js');
+
+await test('GPS: the road graph joins every road, routes follow them, short or off-road trips go straight', () => {
+  const G = new RoadGraph(WORLD.roads.map((r) => ({ id: r.id, trail: r.trail, points: r.points })));
+  assert.ok(G.size > 50, `${G.size} nodes`);
+  // every road reaches every other through junctions
+  const seen = new Set([0]), stack = [0]; while (stack.length) { const a = stack.pop(); for (const [b] of G.adj[a]) if (!seen.has(b)) { seen.add(b); stack.push(b); } }
+  assert.equal(seen.size, G.size, 'one connected network');
+  const S = WORLD.start, R = WORLD.locations.ranch, sm = WORLD.locations.saltmesaPost;
+  const r1 = G.route(S.x, S.z, R.x, R.z);
+  assert.ok(r1.onRoads, 'start → ranch uses the roads');
+  for (const [x, z] of r1.points.slice(1, -1)) { const near = WORLD.roads.some((rd) => distToPolyline(x, z, rd.points) < 40); assert.ok(near, `route point ${x.toFixed(0)},${z.toFixed(0)} is on a road`); }
+  assert.ok(r1.length < Math.hypot(S.x - R.x, S.z - R.z) * 1.6, 'no wild detours');
+  const r2 = G.route(R.x, R.z, sm.x, sm.z); assert.ok(r2.onRoads && r2.length > 900, 'ranch → Saltmesa through Copperbell');
+  assert.equal(G.route(0, 0, 50, 40).onRoads, false, 'a short trip goes straight');
+  assert.equal(simplify([[0, 0], [5, 0.1], [10, 0]], 1).length, 2, 'simplify drops collinear points');
+});
+
+await test('satchel: carry limits per kind, inventory clamps adds and reports what did not fit', () => {
+  assert.equal(carryLimit('canned_beans'), 10); assert.equal(carryLimit('ammo_revolver'), 96); assert.equal(carryLimit('pocket_watch'), 30); assert.equal(carryLimit('hat_bowler'), 1);
+  assert.ok(describe('health_tonic').includes('health'), 'tonics describe their effect');
+  const rejected = [], game = { events: { emit: (e, d) => { if (e === 'item:rejected') rejected.push(d); } } };
+  const inv = new (class { constructor() { this.items = new Map(); this.game = game; } })();
+  Object.setPrototypeOf(inv, Inventory.prototype); inv.limit = carryLimit;
+  inv.add('canned_beans', 7); inv.add('canned_beans', 7);
+  assert.equal(inv.count('canned_beans'), 10); assert.equal(rejected[0]?.qty, 4); assert.equal(inv.space('canned_beans'), 0);
+});
+
+await test('settings: Part 14 defaults exist and graphics overrides apply on top of a preset', () => {
+  for (const k of ['subtitleSize', 'colorblind', 'reduceMotion', 'aimToggle', 'touchLayout', 'padbinds', 'gfx', 'minimap']) assert.ok(k in DEFAULT_SETTINGS, k);
+  const fake = { settings: { get: (k) => (k === 'gfx' ? { shadows: false, drawDistance: 'auto', scaleMax: 0.5 } : null) } };
+  const q = Game.prototype._qualityFor.call(fake, 'high');
+  assert.equal(q.shadows, false); assert.equal(q.drawDistance, PRESETS.high.drawDistance); assert.equal(q.scaleMax, 0.5); assert.ok(q.scaleMin <= q.scaleMax);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
