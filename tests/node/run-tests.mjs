@@ -915,5 +915,30 @@ await test('photo mode: every filter has a PostFX grade, K is bound, the module 
   assert.ok(PT.leash === 40 && PT.fovMin < PT.fovMax && PT.minAboveGround > 0);
 });
 
+console.log('texture and model detail (Part 16)');
+await test('texture detail: auto follows the preset, phones stay Low, sizes grow with the tier and keep the Bible caps', async () => {
+  const { configureTextureDetail, DETAIL, TUNING: TD, sizeFor, lodBias, segScale } = await import('../../src/render/TextureDetail.js');
+  const game = (q, touch, want = 'auto') => ({ quality: { name: q }, isTouch: touch, settings: { get: (k) => (k === 'gfx.textures' ? want : undefined) }, renderer: { capabilities: { getMaxAnisotropy: () => 16 } } });
+  assert.equal(configureTextureDetail(game('high', false)), 'high'); assert.equal(DETAIL.mesh, 'high'); assert.ok(lodBias() > 1 && segScale() > 1);
+  assert.equal(configureTextureDetail(game('medium', false)), 'medium'); assert.equal(DETAIL.mesh, 'normal'); assert.equal(lodBias(), 1);
+  assert.equal(configureTextureDetail(game('low', false)), 'low');
+  assert.equal(configureTextureDetail(game('high', true)), 'low', 'phones and tablets stay on Low unless chosen');
+  assert.equal(DETAIL.mesh, 'normal', 'no High models on touch');
+  assert.equal(configureTextureDetail(game('low', false, 'high')), 'high', 'an explicit choice wins');
+  for (const k of ['tile', 'tileSmall', 'human', 'horse', 'weapon', 'vegetation', 'terrainDetail']) assert.ok(TD[k].low <= TD[k].medium && TD[k].medium <= TD[k].high, `${k} grows with the tier`);
+  assert.equal(TD.tile.low, 256, 'Low is what Parts 1-15 shipped'); assert.ok(TD.human.low <= 512 && TD.tile.low <= 512, 'phones: 512 px at most');
+  assert.ok(TD.tile.high <= 1024 && TD.human.high <= 2048, 'tiles cap at 1024, atlases at 2048 (High only)');
+  assert.equal(sizeFor('human', 'high'), 2048); assert.equal(sizeFor(TD.tile, 'medium'), 512);
+  configureTextureDetail(game('low', false));
+});
+await test('model detail: the High LODs are denser than LOD0 and use the same parts', async () => {
+  const { LODS, LOD_HERO, LOD_HIGH, LOD_HERO_HIGH } = await import('../../src/characters/rig/BodyParts.js');
+  const { HLODS, HLOD_HIGH } = await import('../../src/horse/rig/HorseBody.js');
+  for (const k of ['ring', 'torso', 'hat', 'skirtRows']) { assert.ok(LOD_HIGH[k] >= LODS[0][k], `people ${k}`); assert.ok(LOD_HERO_HIGH[k] >= LOD_HERO[k], `Eli ${k}`); }
+  assert.deepEqual(Object.keys(LOD_HIGH).sort(), Object.keys(LODS[0]).sort());
+  for (const k of ['ring', 'body', 'legRing', 'head', 'tail', 'sub']) assert.ok(HLOD_HIGH[k] >= HLODS[0][k], `horse ${k}`);
+  assert.deepEqual(Object.keys(HLOD_HIGH).sort(), Object.keys(HLODS[0]).sort());
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

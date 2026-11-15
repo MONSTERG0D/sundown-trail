@@ -1743,3 +1743,49 @@ The first piece of Part 16, done ahead of the rest on request (then the texture 
   - Dawn / noon / dusk / night, rain, Copperbell, mount, and the High preset.
 - **User's machine** (Browser pane, High): self-check PASS, 1355×1616 bordered photo. At dusk with depth of field, tapping Eli focused at 4.5 m: Eli sharp, the hillside soft. Sepia on parchment came out clean with no panel in the shot. Leaving returned the game to playing at time scale 1.
 - Fixed while testing: Hide Eli and Unfreeze carried over from one visit to the next; they now reset on each visit.
+
+## Part 16b: high-resolution textures and models (16 Nov 2026)
+
+**Built:**
+- **render/TextureDetail.js** (new): one switch for texture sharpness. Tier Low / Medium / High comes from Settings › Graphics › Texture detail (`gfx.textures`, Auto by default). Auto follows the quality preset, except on phones and tablets, which stay Low. Low is exactly what Parts 1–15 shipped. The tier is fixed when the game loads (Game.initCore and applyQuality call `configureTextureDetail`).
+  - `paintTile(draw, R, metres, opts)`: painters still draw in their 256-px space on a scaled canvas, so lines and shapes come out sharp at 512 / 1024 instead of stretched.
+    - On Medium and High it adds a full-resolution colour grain and a **normal map** taken from the paint itself (dark = deep: mortar, board gaps, cracks, bark furrows; computed before the grain so it doesn't read as sandpaper).
+    - It also adds a **roughness map** (crevices duller, raised and worn parts smoother).
+    - Sizes: Medium 512 px tiles (small materials 256), normals 256 (128), roughness 128. High: 1024 (512), 512 (256), 256. Anisotropic filtering 4 / 8 / 16.
+  - `sizeFor`, `anisotropy`, `lodBias`, `segScale`, and `DETAIL` (tier, the model side `mesh`, stats).
+- **Props kit and town kit** (Kit.js, Buildings.js): all 33 tiling materials go through `paintTile`. Siding has softer relief; hay, iron, rope, burnt boards and the small town materials use the small sizes. `mapsOf(tex)` gives a material its map plus relief maps.
+  - The kit is now **shared per seed and tier**: Props and the towns each painted the same twelve textures before. Each caller gets a handle, and the textures are freed with the last one.
+- **Atlases** by tier (Low / Medium / High):
+  - people 512 / 1024 / 2048
+  - horses 512 / 1024 / 2048
+  - guns 256 / 512 / 1024
+  - plants 1024 / 1024 / 2048
+  - Before: 1024 / 512 / 512 on the High preset and half that elsewhere.
+  - Past 1024 px, the people, horse and gun atlases paint in 1024-px space scaled up. The normal map stays at 1024 (nothing finer was painted), the roughness/metal map goes at half size, and a fine multiply grain adds full-resolution detail.
+  - The vegetation atlas paints its 1024-px layout scaled to 2048.
+- **Terrain**: the close-up detail normal map is 256 / 512 / 1024 with extra fine octaves.
+- **Models on the High preset (desktop)**:
+  - `LOD_HIGH` and `LOD_HERO_HIGH` for people. Nearest LOD: ring 13 → 16, torso 16 → 20, head 16×24 → 20×28, hat 22 → 26. Eli goes to 20 / 28 / 28×38 / 36.
+  - `HLOD_HIGH` for horses: ring 20 → 28, body 26 → 34, legs 12 → 16, head 18 → 24, 4 smoothing subdivisions.
+  - The LOD distances stretch ×1.35, and kit cylinders and tubes get 1.5× the sides.
+- **Settings**: a Texture detail row on the Graphics page ("takes effect on the next load").
+
+**Changed from the plan:**
+- The 2048-px terrain re-bake was dropped. The ground's 11 layers live in two texture arrays: at 1024 px they already take about 120 MB, and at 2048 px they would take about 490 MB, too much for a browser game. Instead, the close-up ground detail went to 1024 px.
+- The code-painted terrain fallback stays at 256 px (it only shows if `assets/terrain` is missing).
+- Texture memory on High came out above the planned +150 MB (see below).
+
+**Measured:**
+- Paint time for the 33 building and prop materials: Low 47 ms, Medium 0.46 s, High 1.0 s on the user's machine (2.0 s and 3.8 s in software rendering).
+- Their memory: 11 / 36.5 / 146 MB.
+- All textures reachable from the scene, headless: desktop Low 42 MB, Medium 96 MB, High 297 MB. With the atlas trims the user's machine measured 265 MB on High (the old High was about 70 MB, so +195 MB).
+- Medium costs about +54 MB.
+
+**Tests:**
+- **Node** (60 pass):
+  - Auto follows the preset; phones stay Low; an explicit choice wins.
+  - Every size table grows with the tier and keeps the Bible caps (phones ≤ 512, tiles ≤ 1024, atlases ≤ 2048).
+  - The High LODs are at least as dense as LOD0 and have the same keys.
+- **tests/test-textures.html**: every material on a lit block at each tier, with close-ups. Stone, brick, adobe, planks and shingles now show raised blocks, recessed mortar, board gaps and pits in grazing light. Low is unchanged.
+- **Headless full game at all three tiers**: loads with no errors. At High, Eli and Juniper close up render with the denser LODs and 2048 atlases with no artifacts. Eli's face at 1024 vs 2048 looks about the same at normal distances; 2048 only shows in full-screen close-ups.
+- **User's machine** (Browser pane, High): tier high, model detail high, 33 tiles in 1.1 s, 265 MB of scene textures, 0.6–0.9 M triangles in view.

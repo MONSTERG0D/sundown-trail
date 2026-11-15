@@ -18,6 +18,8 @@ export const HLODS = [
   { name: 'LOD1', ring: 11, body: 14, legRing: 7, head: 10, eye: [3, 5], tail: 7, tack: 1, step: 2, sub: 2 },
   { name: 'LOD2', ring: 6, body: 7, legRing: 4, head: 5, eye: null, tail: 4, tack: 0, step: 3, sub: 1 },
 ];
+/** Added in Part 16: the nearest LOD on the High preset. */
+export const HLOD_HIGH = { name: 'LOD0 high', ring: 28, body: 34, legRing: 16, head: 24, eye: [8, 12], tail: 16, tack: 2, step: 1, sub: 4 };
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const sm = (v, a, b) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };

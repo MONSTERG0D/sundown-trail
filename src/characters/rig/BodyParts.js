@@ -20,6 +20,9 @@ export const LODS = [
   { name: 'LOD2', ring: 4, torso: 6, head: [4, 6], eye: [3, 4], nose: 3, hat: 6, lids: false, brows: false, ears: false, hands: 0, face: false, limbStep: 3, skirtRows: 2 },
 ];
 export const LOD_HERO = { ...LODS[0], name: 'LOD0+', ring: 16, torso: 22, head: [22, 30], eye: [8, 12], nose: 8, hat: 28, skirtRows: 8 };
+/** Added in Part 16: the nearest LOD on the High preset (denser rings, rounder limbs, hats and heads up close). */
+export const LOD_HIGH = { ...LODS[0], name: 'LOD0 high', ring: 16, torso: 20, head: [20, 28], eye: [8, 12], nose: 7, hat: 26, skirtRows: 8 };
+export const LOD_HERO_HIGH = { ...LOD_HERO, name: 'LOD0+ high', ring: 20, torso: 28, head: [28, 38], eye: [10, 14], nose: 10, hat: 36, skirtRows: 10 };
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const lin = (v, a, b) => clamp01((v - a) / (b - a));

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BONES, B, OFFSET, PARENT, TUNING as BONE_TUNING } from './rig/Bones.js';
-import { buildHumanGeometry, LODS, LOD_HERO } from './rig/BodyParts.js';
+import { buildHumanGeometry, LODS, LOD_HERO, LOD_HIGH, LOD_HERO_HIGH } from './rig/BodyParts.js';
+import { DETAIL } from '../render/TextureDetail.js';
 
 /**
  * A procedural, skinned, mid-poly human: one THREE.Skeleton (32 bones) shared by three SkinnedMesh LODs,
@@ -16,10 +17,11 @@ const _cache = new Map();
 /** Shared geometries per look (+hero flag): { geos: BufferGeometry[3], refs, tris: number[] } */
 function acquire(look, hero) {
   const { height, ...shape } = look; void height;
-  const key = (hero ? 'hero|' : '') + JSON.stringify(shape);
+  const high = DETAIL.mesh === 'high'; // Part 16: denser nearest LOD on the High preset
+  const key = (hero ? 'hero|' : '') + (high ? 'high|' : '') + JSON.stringify(shape);
   let entry = _cache.get(key);
   if (!entry) {
-    const lods = [hero ? LOD_HERO : LODS[0], LODS[1], LODS[2]];
+    const lods = [hero ? (high ? LOD_HERO_HIGH : LOD_HERO) : (high ? LOD_HIGH : LODS[0]), LODS[1], LODS[2]];
     const geos = lods.map((L) => buildHumanGeometry(look, L));
     entry = { key, geos, refs: 0, tris: geos.map((g) => g.index.count / 3) };
     _cache.set(key, entry);

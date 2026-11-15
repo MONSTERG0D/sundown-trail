@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { HBONES, HB, HOFFSET, HPARENT } from './rig/HorseBones.js';
-import { buildHorseGeometry, HLODS } from './rig/HorseBody.js';
+import { buildHorseGeometry, HLODS, HLOD_HIGH } from './rig/HorseBody.js';
+import { DETAIL } from '../render/TextureDetail.js';
 
 /**
  * A procedural horse: one THREE.Skeleton shared by three SkinnedMesh LODs (geometry cached per coat/breed),
@@ -12,10 +13,10 @@ export const TUNING = { lodDistances: [16, 45, 110], cullDistance: 220, hysteres
 const _cache = new Map();
 function acquire(look) {
   const { scale, name, ...shape } = look; void scale; void name;
-  const key = JSON.stringify(shape);
+  const high = DETAIL.mesh === 'high', key = (high ? 'high|' : '') + JSON.stringify(shape); // Part 16
   let e = _cache.get(key);
   if (!e) {
-    const geos = HLODS.map((L) => buildHorseGeometry(look, L));
+    const geos = (high ? [HLOD_HIGH, HLODS[1], HLODS[2]] : HLODS).map((L) => buildHorseGeometry(look, L));
     e = { key, geos, refs: 0, tris: geos.map((g) => g.index.count / 3) };
     _cache.set(key, e);
   }
