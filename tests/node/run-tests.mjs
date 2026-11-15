@@ -652,5 +652,60 @@ await test('shops: hours, honor prices, stock, buying guns and ammo, selling pel
   for (const [id, sh] of Object.entries(SHOPS)) for (const list of Object.values(sh.sells)) for (const it of list) assert.ok(ITEMS[it] || WEAPONS[it], `${id} sells unknown ${it}`);
 });
 
+console.log('wildlife, hunting and survival (Part 10)');
+const { peltQuality, weaponTier, SPECIES: ANIMALS } = await import('../../src/wildlife/Animals.js');
+const { sense, TUNING: AI_T } = await import('../../src/wildlife/AnimalAI.js');
+const { default: Survival, TUNING: SURV } = await import('../../src/survival/Survival.js');
+
+await test('pelt quality: right weapon and a clean kill keep the natural stars', () => {
+  assert.equal(weaponTier('deer_buck', 'repeater'), 3); assert.equal(weaponTier('deer_buck', 'revolver'), 2); assert.equal(weaponTier('deer_buck', 'shotgun'), 1);
+  assert.equal(weaponTier('rabbit', 'bow'), 3); assert.equal(weaponTier('rabbit', 'rifle'), 1); assert.equal(weaponTier('bear', 'rifle'), 3); assert.equal(weaponTier('bear', 'revolver'), 1);
+  assert.equal(peltQuality({ natural: 3, species: 'deer_buck', weaponId: 'repeater', hits: 1 }), 3);
+  assert.equal(peltQuality({ natural: 2, species: 'deer_buck', weaponId: 'bow', hits: 1 }), 2, 'never better than the animal');
+  assert.equal(peltQuality({ natural: 3, species: 'deer_buck', weaponId: 'repeater', hits: 2 }), 2, 'extra hit costs a star');
+  assert.equal(peltQuality({ natural: 3, species: 'deer_buck', weaponId: 'repeater', hits: 1, bledOut: true }), 2);
+  assert.equal(peltQuality({ natural: 3, species: 'rabbit', weaponId: 'rifle', hits: 1 }), 1, 'a rifle ruins a rabbit');
+  assert.equal(peltQuality({ natural: 3, species: 'wolf', weaponId: 'repeater', hits: 4 }), 1, 'floors at one star');
+  assert.equal(peltQuality({ natural: 3, species: 'rabbit', predator: true }), 1);
+  for (const [id, S] of Object.entries(ANIMALS)) {
+    if (S.pelt) for (let q = 1; q <= 3; q++) assert.ok(ITEMS[`pelt_${S.pelt}_${q}`], `${id}: pelt item ${q}`);
+    if (S.meat) assert.ok(ITEMS[S.meat[0]], `${id}: meat item`);
+  }
+});
+
+await test('animal senses: scent only carries downwind, crouching and stillness hide you', () => {
+  const mk = (x, z, yaw = 0) => ({ position: new Vector3(x, 0, z), yaw, def: { senses: { sight: 55, smell: 45, hearing: 1, fov: 300 } } });
+  const ctx = (o = {}) => ({ player: new Vector3(0, 0, 0), alive: true, noise: 2, vis: 0.65, windX: 0, windZ: -1, ...o });
+  const deer = mk(0, -25, 0); // 25 m north, facing north (away)
+  assert.ok(sense(deer, ctx()) > 0.4, 'downwind deer smells you');
+  assert.equal(sense(deer, ctx({ windZ: 1 })), 0, 'upwind deer does not');
+  const facing = mk(0, -25, Math.PI); // turned toward the player
+  assert.ok(sense(facing, ctx({ windZ: 1, vis: 1 })) > sense(facing, ctx({ windZ: 1, vis: 0.5 * 0.65 })), 'crouched and still is harder to see');
+  assert.ok(sense(mk(0, -10), ctx({ windZ: 1, noise: 24 })) > 0.8, 'sprinting is heard');
+  assert.ok(AI_T.noise.crouch < AI_T.noise.walk && AI_T.noise.walk < AI_T.noise.sprint);
+});
+
+await test('survival cores: drain over two days, low cores halve regen, food, buffs and sleep', () => {
+  const g = fakeGame(); g.ui.notify = () => {}; g.audio = { play() {} };
+  const sky = { timeOfDay: 6, day: 1 }; g.systems.set('sky', sky);
+  const inv = new Inventory(g); g.systems.set('inventory', inv);
+  g.player = { health: 50, maxHealth: 100, stamina: 50, focus: 50, state: 'onFoot', velocity: new Vector3(), position: new Vector3(), regenScale: { health: 1, stamina: 1, focus: 1 } };
+  g.input = { pressed: () => false }; g.ui.isScreenOpen = () => false;
+  const S = new Survival(g); const lows = []; g.events.on(EVENTS.CORE_LOW, (e) => lows.push(e.core));
+  S.update(0.03);
+  for (let h = 0; h < 36; h++) for (let k = 0; k < 4; k++) { sky.timeOfDay += 0.25; if (sky.timeOfDay >= 24) { sky.timeOfDay -= 24; sky.day++; } S.update(0.03); }
+  assert.ok(Math.abs(S.cores.health - 25) < 1.5, `36 h leaves a quarter (${S.cores.health.toFixed(1)})`);
+  sky.timeOfDay += 0.5; S.update(0.03);
+  assert.ok(S.isLow('health') && g.player.regenScale.health === SURV.lowRegen, 'under 25 halves regen');
+  assert.deepEqual([...new Set(lows)].sort(), ['focus', 'health', 'stamina']); const n = lows.length;
+  S.update(0.03); assert.equal(lows.length, n, 'warns once');
+  inv.add('meat_big_cooked', 1);
+  assert.ok(S.eat('meat_big_cooked')); assert.ok(S.cores.health > 55 && S.buffs.health > 0, 'food refills and fortifies');
+  const fort = S.cores.health; sky.timeOfDay += 0.5; S.update(0.03); assert.equal(S.cores.health, fort, 'fortified core holds');
+  assert.ok(!S.eat('meat_big_cooked'), 'none left');
+  S.rest(8); assert.equal(g.player.health, 100); assert.ok(S.cores.stamina > 90);
+  const saved = S.serialize(); const S2 = new Survival(g); S2.deserialize(saved); assert.equal(S2.cores.health, S.cores.health);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

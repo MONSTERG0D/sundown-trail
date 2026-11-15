@@ -101,7 +101,7 @@ export default class Focus extends System {
     if (this.executing) { this._executeTick(rawDt); return; }
     if (!this.active) {
       if (playing && input.pressed('focus') && combat.isAiming) this.activate();
-      else if (playing && (this._regenWait -= rawDt) <= 0) this.meter = this.meter + TUNING.regen * rawDt;
+      else if (playing && (this._regenWait -= rawDt) <= 0) this.meter = this.meter + TUNING.regen * (g.player.regenScale?.focus ?? 1) * rawDt; // Part 10: the focus core scales regen
       return;
     }
     // active: drain, mark, end

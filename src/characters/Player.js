@@ -32,6 +32,8 @@ export default class Player extends System {
     this.health = 100; this.maxHealth = 100; this.stamina = 100; this.focus = 100;
     this.crouched = false; this.grounded = true; this.height = TUNING.height; this.aiming = false; this.busy = false;
     this.human = null; this.aimPoint = new THREE.Vector3(); this.carrying = null;
+    /** Added in Part 10: survival cores scale how fast each bar refills (a core under 25 halves it). */
+    this.regenScale = { health: 1, stamina: 1, focus: 1 };
     this._wasGrounded = true; this._staminaWait = 0; this._fallTop = 0; this._dead = false; this._air = 0; this._jumped = false;
     this._crouchToggle = game.settings.get('crouchToggle') !== false;
     game.events.on(EVENTS.SETTINGS_CHANGED, () => { this._crouchToggle = game.settings.get('crouchToggle') !== false; });
@@ -82,7 +84,7 @@ export default class Player extends System {
     if (this.carrying) speed = Math.min(speed, TUNING.carrySpeed); // Added in Part 6: a hogtied body on the shoulder
     if (moving && this.grounded) speed *= this._slopeFactor(_wish);
     if (sprinting && this.grounded) { this.stamina = Math.max(0, this.stamina - TUNING.staminaDrain * dt); this._staminaWait = TUNING.staminaDelay; }
-    else if ((this._staminaWait -= dt) <= 0) this.stamina = Math.min(100, this.stamina + TUNING.staminaRegen * dt);
+    else if ((this._staminaWait -= dt) <= 0) this.stamina = Math.min(100, this.stamina + TUNING.staminaRegen * (this.regenScale.stamina ?? 1) * dt);
     // acceleration curve: quick to get going, smooth toward top speed, firmer braking
     const hs0 = Math.hypot(this.velocity.x, this.velocity.z), control = this.grounded ? 1 : TUNING.airControl;
     const boost = hs0 < 1 ? TUNING.startBoost : 1;

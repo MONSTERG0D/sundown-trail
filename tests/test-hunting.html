@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Part 10 test: hunting</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap">
+  <link rel="stylesheet" href="../style.css">
+  <script type="importmap">
+  { "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  } }
+  </script>
+  <style>
+    .th-help { position: fixed; left: calc(12px + var(--safe-left)); top: calc(12px + var(--safe-top)); z-index: 55; width: min(380px, 86vw); padding: 12px 14px; font-size: 13px; line-height: 1.35; max-height: calc(100vh - 24px); overflow: auto; }
+    .th-help h2 { font-size: 19px; margin-bottom: 4px; }
+    .th-help p { margin: 2px 0 6px; }
+    .th-row { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; align-items: center; }
+    .th-row .sd-button { min-height: 40px; padding: 4px 8px; font-size: 12px; width: auto; flex: 1 1 auto; }
+    .th-row label { display: flex; gap: 6px; align-items: center; min-height: 34px; }
+    .th-stats { position: fixed; right: calc(12px + var(--safe-right)); bottom: calc(12px + var(--safe-bottom)); z-index: 55; padding: 8px 10px; font: 11px/1.35 ui-monospace, Consolas, monospace; white-space: pre; max-width: 50vw; overflow: hidden; }
+    .th-wind { position: fixed; right: calc(12px + var(--safe-right)); top: calc(12px + var(--safe-top)); z-index: 55; padding: 6px; text-align: center; font: 11px Georgia, serif; }
+    .th-wait { position: fixed; inset: 0; display: grid; place-items: center; z-index: 80; background: rgba(29, 22, 16, 0.6); color: #efe2c2; font: 20px Rye, Georgia, serif; }
+    .th-show { position: fixed; left: calc(12px + var(--safe-left)); bottom: calc(12px + var(--safe-bottom)); z-index: 55; min-height: 48px; width: auto; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="ui-root"></div>
+  <div id="touch-root"></div>
+  <aside class="sd-panel th-help" id="help">
+    <h2 class="sd-title">Part 10 test: the hunt</h2>
+    <p>A clearing in the pines. Spawn animals ahead of you, then stalk them: crouch (Ctrl), keep the wind in your face (the arrow top right points where it blows), aim and press V for Focus to see the vitals. E skins a carcass; big pelts ride on Juniper (three at most). Hold B to make camp, then cook and sleep there. I opens the satchel. F1: every TUNING value.</p>
+    <div class="th-row" id="spawn"></div>
+    <div class="th-row">
+      <label><input type="checkbox" id="group" checked> Whole group</label>
+      <label><input type="checkbox" id="auto"> Natural spawning</label>
+      <button class="sd-button" type="button" id="clear">Clear animals</button>
+    </div>
+    <div class="th-row">
+      <button class="sd-button" type="button" id="kit">Hunting kit</button>
+      <button class="sd-button" type="button" id="camp">Make camp</button>
+      <button class="sd-button" type="button" id="mount">Mount / dismount</button>
+      <button class="sd-button" type="button" id="hungry">Empty cores</button>
+    </div>
+    <div class="th-row">
+      <label>Time <input type="range" id="time" min="0" max="24" step="0.1" value="7" style="width:120px"> <output id="timeOut"></output></label>
+      <label>Wind <input type="range" id="wind" min="0" max="360" step="5" value="90" style="width:90px"></label>
+    </div>
+    <div class="th-row">
+      <label><input type="checkbox" id="overlay" checked> Pelt-quality overlay</label>
+      <label><input type="checkbox" id="hit"> Hit boxes</label>
+      <button class="sd-button" type="button" id="hide">Hide</button>
+    </div>
+  </aside>
+  <button class="sd-button th-show" type="button" id="show" hidden>Controls</button>
+  <div class="sd-panel th-wind"><canvas id="windc" width="72" height="72"></canvas><div>wind</div></div>
+  <pre class="sd-panel th-stats" id="stats">loading…</pre>
+  <div class="th-wait" id="wait">Into the pines…</div>
+  <script type="module">
+    import * as THREE from 'three';
+    import { Game } from '../src/core/Game.js';
+    import { loadModules } from '../src/core/ModuleLoader.js';
+    import { MODULES } from '../src/core/modules.js';
+    import { TUNING as WILD } from '../src/wildlife/Wildlife.js';
+    import { SPECIES } from '../src/wildlife/Animals.js';
+    import { showAnimalHitboxes } from '../src/wildlife/AnimalRig.js';
+
+    const $ = (id) => document.getElementById(id);
+    const game = new Game({ canvas: $('game-canvas'), uiRoot: $('ui-root'), touchRoot: $('touch-root'), debug: true });
+    await game.initCore();
+    const want = new Set(['sky', 'weather', 'characters', 'player', 'horses', 'combat', 'focus', 'wildlife', 'hunting', 'survival', 'camp', 'vfx', 'postfx']);
+    const manifest = MODULES.filter((m) => want.has(m.id));
+    const t0 = performance.now();
+    const report = await loadModules(game, manifest);
+    WILD.startPopulation = false;
+    await game.initModules(manifest);
+    const loadMs = performance.now() - t0;
+    const player = game.player, sky = game.sys('sky'), wild = game.get('wildlife'), weather = game.sys('weather');
+    wild.enabled = true; WILD.caps.low = WILD.caps.medium = WILD.caps.high = 0; // no natural spawning until ticked
+    try { (await import('../src/world/Sky.js')).TUNING.freezeTime = true; const W = await import('../src/world/Weather.js'); W.TUNING.auto = false; W.TUNING.windTurn = 0; } catch {}
+    sky.setTime?.(7);
+    game.start(); game.setState('playing');
+    const O = new THREE.Vector3(300, 0, -300); // open country, away from Copperbell (no camping in town)
+    player.teleport(O.x, O.z); player.yaw = 0; game.cameraRig.yaw = 0; game.cameraRig.pitch = -0.05;
+    const juniper = game.get('horses')?.playerHorse;
+    if (juniper) { juniper.position.set(O.x + 3, 0, O.z + 3); juniper.animator?.teleported?.(); }
+    $('wait').remove();
+
+    // ---------- a clearing ringed by pines, tufts of tall grass to stalk through
+    const tex = (base, spots, rep) => { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); x.fillStyle = base; x.fillRect(0, 0, 256, 256); for (let i = 0; i < 1800; i++) { x.fillStyle = spots(); x.fillRect(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 5, 2 + Math.random() * 5); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), new THREE.MeshStandardMaterial({ map: tex('#7a7444', () => `rgba(${70 + Math.random() * 50},${70 + Math.random() * 40},${30 + Math.random() * 20},0.3)`, 120), roughness: 1 }));
+    ground.rotation.x = -Math.PI / 2; ground.position.set(O.x, -0.02, O.z); ground.receiveShadow = true; game.scene.add(ground);
+    const rng = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
+    const trunkG = new THREE.CylinderGeometry(0.16, 0.26, 4, 7); trunkG.translate(0, 2, 0);
+    const coneG = new THREE.ConeGeometry(1.6, 3.2, 8); coneG.translate(0, 1.6, 0);
+    const trunkM = new THREE.MeshStandardMaterial({ color: 0x4a3626, roughness: 1 }), pineM = new THREE.MeshStandardMaterial({ color: 0x2f4a35, roughness: 1 });
+    const N = 220, trunks = new THREE.InstancedMesh(trunkG, trunkM, N), cones = new THREE.InstancedMesh(coneG, pineM, N * 3), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s3 = new THREE.Vector3(), p3 = new THREE.Vector3();
+    for (let i = 0; i < N; i++) {
+      const a = rng() * Math.PI * 2, r = 55 + rng() * 140, x = O.x + Math.cos(a) * r, z = O.z + Math.sin(a) * r, sc = 0.8 + rng() * 0.8;
+      m4.compose(p3.set(x, 0, z), q.identity(), s3.set(sc, sc * (1 + rng() * 0.6), sc)); trunks.setMatrixAt(i, m4);
+      for (let k = 0; k < 3; k++) { const ks = sc * (1.25 - k * 0.3); m4.compose(p3.set(x, (2 + k * 2) * sc, z), q.identity(), s3.set(ks, ks, ks)); cones.setMatrixAt(i * 3 + k, m4); }
+    }
+    trunks.castShadow = cones.castShadow = true; game.scene.add(trunks, cones);
+    const tuftG = new THREE.ConeGeometry(0.22, 0.9, 5); tuftG.translate(0, 0.45, 0);
+    const tufts = new THREE.InstancedMesh(tuftG, new THREE.MeshStandardMaterial({ color: 0xa89a58, roughness: 1 }), 900);
+    for (let i = 0; i < 900; i++) { const cx = (rng() - 0.5) * 120, cz = -20 - rng() * 60, sc = 0.6 + rng() * 0.8; m4.compose(p3.set(O.x + cx + (rng() - 0.5) * 4, 0, O.z + cz), q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rng() * 6), s3.set(sc, sc * (0.8 + rng() * 0.6), sc)); tufts.setMatrixAt(i, m4); }
+    game.scene.add(tufts);
+
+    // ---------- controls
+    const ahead = (d = 30) => { const y = game.cameraRig.yaw; return new THREE.Vector3(player.position.x - Math.sin(y) * d, 0, player.position.z - Math.cos(y) * d); };
+    const sp = (label, id, d) => { const b = document.createElement('button'); b.className = 'sd-button'; b.type = 'button'; b.textContent = label; b.addEventListener('click', () => { const p = ahead(d); if (SPECIES[id]?.bird === 'sky') p.y = 40; wild.spawn(id, p, { group: $('group').checked && SPECIES[id].group[1] > 1 }); }); $('spawn').append(b); };
+    for (const [l, id, d] of [['Buck', 'deer_buck', 35], ['Does', 'deer_doe', 35], ['Elk', 'elk', 45], ['Rabbit', 'rabbit', 18], ['Coyote', 'coyote', 35], ['Wolves', 'wolf', 45], ['Bear', 'bear', 40], ['Turkeys', 'turkey', 25], ['Hawk', 'hawk', 30], ['Crows', 'crow', 20]]) sp(l, id, d);
+    $('clear').addEventListener('click', () => wild.clear());
+    $('auto').addEventListener('change', (e) => { const on = e.target.checked; WILD.caps.low = on ? 4 : 0; WILD.caps.medium = on ? 8 : 0; WILD.caps.high = on ? 16 : 0; });
+    $('kit').addEventListener('click', () => { const c = game.get('combat'), inv = game.sys('inventory'); for (const w of ['bow', 'repeater', 'rifle', 'shotgun']) c?.arsenal?.give(w); inv.add('ammo_arrow', 24); inv.add('ammo_repeater', 48); inv.add('ammo_rifle', 24); inv.add('ammo_shotgun', 16); game.ui.notify('Bow, repeater, rolling-block and shotgun, with ammunition.'); });
+    $('camp').addEventListener('click', () => { const c = game.get('camp'); const ok = c?.canCamp?.(); if (ok?.ok === false) game.ui.notify(ok.reason); else c?.make?.(); });
+    $('mount').addEventListener('click', () => (player.state === 'mounted' ? player.dismount() : player.mount(game.get('horses').playerHorse)));
+    $('hungry').addEventListener('click', () => { const s = game.get('survival'); if (s?.cores) { s.cores.health = 10; s.cores.stamina = 10; s.cores.focus = 10; } });
+    $('time').addEventListener('input', (e) => sky.setTime?.(Number(e.target.value)));
+    const setWind = () => { weather._windAngle = (Number($('wind').value) * Math.PI) / 180; };
+    $('wind').addEventListener('input', setWind); setWind();
+    $('overlay').addEventListener('change', (e) => game.get('hunting')?.setOverlay?.(e.target.checked));
+    game.get('hunting')?.setOverlay?.(true);
+    $('hit').addEventListener('change', (e) => showAnimalHitboxes(e.target.checked));
+    $('hide').addEventListener('click', () => { $('help').hidden = true; $('show').hidden = false; });
+    $('show').addEventListener('click', () => { $('help').hidden = false; $('show').hidden = true; });
+
+    // ---------- wind arrow (relative to the camera: up = the way you're looking) and readout
+    const wc = $('windc').getContext('2d');
+    let k = 0;
+    const loop = () => {
+      requestAnimationFrame(loop);
+      const w = weather.wind, rel = Math.atan2(w.x, w.z) - Math.atan2(-Math.sin(game.cameraRig.yaw), -Math.cos(game.cameraRig.yaw));
+      wc.clearRect(0, 0, 72, 72); wc.save(); wc.translate(36, 36); wc.rotate(-rel + Math.PI);
+      wc.strokeStyle = '#2b1d12'; wc.fillStyle = '#8a3b1e'; wc.lineWidth = 4; wc.beginPath(); wc.moveTo(0, 24); wc.lineTo(0, -16); wc.stroke();
+      wc.beginPath(); wc.moveTo(0, -28); wc.lineTo(-10, -12); wc.lineTo(10, -12); wc.closePath(); wc.fill(); wc.restore();
+      if ((k = (k + 1) % 6)) return;
+      const info = game.renderer.info.render, h = sky.timeOfDay ?? 0, inv = game.sys('inventory'), sv = game.get('survival'), hunt = game.get('hunting');
+      $('timeOut').textContent = `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
+      const states = {}; for (const a of wild.list) { const key = `${a.species}:${a.alive ? a.state : a.skinned ? 'skinned' : 'carcass'}`; states[key] = (states[key] || 0) + 1; }
+      const pelts = inv.list().filter((x) => x.def?.category === 'pelt').map((x) => `${x.def.name}×${x.qty}`).join(', ');
+      $('stats').textContent = [
+        `${game.fps.toFixed(0)} fps · cpu ${game.frameMs.toFixed(1)} ms · ${info.calls} calls · ${(info.triangles / 1000).toFixed(0)}k tris · ${game.quality.name}`,
+        `animals ${wild.stats.live} live / ${wild.list.length} · ${Object.entries(states).map(([s, n]) => `${s}${n > 1 ? '×' + n : ''}`).join(' ')}`,
+        `player hp ${player.health.toFixed(0)} st ${player.stamina.toFixed(0)} · cores ${sv?.cores ? `${sv.cores.health.toFixed(0)}/${sv.cores.stamina.toFixed(0)}/${sv.cores.focus.toFixed(0)}` : '-'} · $${game.sys('wallet').money.toFixed(2)}`,
+        `pelts: ${pelts || '-'} · on Juniper: ${hunt?.peltsOnHorse?.().length ?? '-'}`,
+        `meat: ${['meat_big_raw', 'meat_small_raw', 'meat_wild_raw', 'meat_bird_raw', 'meat_big_cooked'].map((id) => inv.count(id)).join('/')} · camp ${game.get('camp')?.camp ? 'up' : '-'}`,
+        `load ${(loadMs / 1000).toFixed(1)} s · missing: ${report.missing.join(', ') || 'none'} · failed: ${report.failed.join(', ') || 'none'}`,
+      ].join('\n');
+    };
+    loop();
+    window.__tick = (n = 1) => { for (let i = 0; i < n; i++) { game._lastRender -= 1000; game._last = performance.now() - 33; game._tick(performance.now()); } };
+    const rigUpdate = game.cameraRig.lateUpdate.bind(game.cameraRig);
+    game.cameraRig.lateUpdate = (dt, raw) => {
+      const c = window.__cam; if (!c) return rigUpdate(dt, raw);
+      game.camera.position.set(...c.p); game.camera.lookAt(...c.t);
+      if (game.camera.fov !== c.fov) { game.camera.fov = c.fov; game.camera.updateProjectionMatrix(); }
+    };
+    window.__view = (p, t, fov = 40) => { window.__cam = p ? { p, t, fov } : null; window.__tick(2); };
+    window.__hunt = { ahead, wild, SPECIES, O };
+    game.ui.notify('The pines are quiet. Spawn something to hunt.');
+  </script>
+</body>
+</html>

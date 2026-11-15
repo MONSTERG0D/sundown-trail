@@ -1236,3 +1236,75 @@ The user found both outposts plain and wrong (a red Copperbell barn in the deser
 - 15 locked doors respond.
 - Interior screenshots checked.
 - `npm test` 43 pass; check 139 files.
+
+## Part 10: wildlife, hunting, survival and camp (15 Nov 2026)
+
+**Built:**
+- **wildlife/AnimalBody.js + AnimalRig.js**: procedural mid-poly animals on one generator. The skeleton comes from a species shape (height, length, girth, neck, head, ears, tail, legs, hump).
+  - **Bodies**: lofted barrel, neck, head with eyes and ears, four jointed legs with hooves or paws, tails (flag, bushy or puff), antlers for buck and elk, a bear's hump.
+  - **Birds**: body, head, beak, wings, fan tail and legs; a wattle on the turkey.
+  - **Fur**: vertex-coloured (back, flank, belly, face mask, rump patch, tail tip) over the horse fur atlas for hair detail and normals.
+  - **LODs and budgets**: three skinned LODs cached per species. Big game is about 3.1–3.4k / 1.2–1.4k / 520 triangles (budget 5k / 2k / 600). Rabbits are 1.2k / 520 / ~200, birds ~970 / 380 / 300.
+  - **Hit boxes**: head, vital (heart and lungs, the front third of the barrel), torso, limb.
+  - **Extras**: a Focus vital glow, and eye-shine for predators at night.
+  - **Gaits**: procedural four-beat walk, diagonal trot, rotary gallop and a rabbit's bounding hop, blended by speed. Also grazing, alert, ear flicks, a flagged tail, a bear rearing, falling dead onto the flank, and wings that flap, glide or fold.
+- **wildlife/Animals.js**:
+  - **Species**: buck, doe, elk, rabbit, coyote, wolf, black bear, turkey, hawk and crow. Each has speeds, senses, temperament, biomes and hours, yields and good weapons.
+  - **Pelt quality**: each animal is born ★/★★/★★★ (20/45/35%). The kill keeps at most what the weapon allows. Each extra hit costs a star, and so does bleeding out. A predator's kill is ★.
+- **wildlife/AnimalAI.js**:
+  - **Senses**: sight in a cone, cut by crouching, stillness and night. Hearing uses the player's noise radius (crouch 2.5 m … sprint 24 m, gallop 45 m). Smell only carries downwind.
+  - **Prey**: graze, look up, wander, freeze alert, then bolt in zig-zags. The whole group goes together. Wounded animals bleed, leave a trail, tire and can bleed out.
+  - **Wolves**: packs stalk low, circle at 11 m and dart in to bite in turns. At night they track you from 90 m; by day they are wary. They scatter when half the pack is down.
+  - **Coyotes**: skulk and only press at night in pairs, or when you're hurt.
+  - **Bears**: rear and roar, charge, stop short and huff, then commit (65%) or back off. Shoot one and it commits.
+  - **Birds**: hawks soar in circles, crow flocks peck and lift off together, turkeys run and flap.
+  - **Chases**: coyotes run down rabbits and turkeys, wolves run down deer, away from the player's eyes.
+- **wildlife/Wildlife.js** ('wildlife'):
+  - spawns in a 70–140 m ring by biome and hour, within caps of 4/8/16 (Low/Medium/High), keeping off roads, towns, water and steep ground
+  - despawns past 200 m
+  - gunshots scatter prey (a bow is nearly silent) and provoke packs at night and bears nearby
+  - bites and swipes go through combat.applyDamage, to Eli or to his horse when he's mounted
+  - wolves howl at night
+  - API: `spawn(species, position, { group, count })` (also accepts 'deer', 'buck', 'doe') and `nearby(position, radius)`
+- **wildlife/Hunting.js** ('hunting'):
+  - Focus lights the vitals of every animal within 150 m.
+  - Aiming at an animal names it and shows its natural stars.
+  - Fleeing or wounded animals leave hoof and paw prints and dark drops (decals, 2.5–3 min).
+  - Carcasses get an E prompt with the quality ("Skin the buck (★★★)"). `skin(animal)` plays a short fade and puts the pelt and meat in the satchel.
+  - Big pelts (deer, elk, wolf, bear) show strapped behind the saddle, up to three, and you can't take a fourth until you sell. `peltsOnHorse()` also fills `horse.pelts`.
+  - A pelt-quality and AI-state overlay for tests.
+- **survival/Survival.js** ('survival'):
+  - **Cores**: empty over 48 game hours. Sprinting burns stamina ×3; cold in the snow burns health ×1.6. A core under 25 halves its bar's regen and warns once (`core:low`); an empty health core stops health regen.
+  - **Health regen**: 0.9/s, starting 6 s after the last hit.
+  - **API**: `eat(itemId)` / `use(itemId)` (horse food goes to the horse).
+  - **Sleep and buffs**: sleep (hotel or camp, via `camp:slept`) refills cores by the hour. Cooked venison, game meat and roast bird fortify a core for 6–8 minutes.
+  - **HUD**: a small core diamond beside each bar (gold when fortified).
+  - **Satchel** (I): eat, drink, feed the horse, make or pack up camp. Part 14 replaces it.
+- **survival/Camp.js** ('camp'):
+  - Hold B (or use the satchel) in the open; not in a town or outpost, not while wanted, not with enemies or stalking predators within 70 m, not on water or a slope.
+  - **The camp**: an A-frame canvas tent, a striped bedroll, a stone fire ring with logs and a spit, and a log to sit on, with colliders. The fire has flames, embers, smoke, a glow and a flickering light.
+  - **At the camp**: sit by the fire, cook and eat, sleep 2–12 h or until morning or evening. Sleeping skips time, refills cores, brings the horse nearby, autosaves and makes the camp the respawn point.
+  - The camp is saved, packs up on hold B or when you ride 400 m away, and has `canCamp()` / `make()` / `breakCamp()` / `sleep(hours)`.
+- **survival/Cooking.js**: raw → cooked for small game, venison, game meat and birds. Eli crouches at the spit and the meat browns.
+- **Changes to existing files** (no renames):
+  - **data/items.js**: new `meat_wild_raw/cooked` and `meat_bird_raw/cooked`; cooked venison gets a fortify buff.
+  - **Player**: `regenScale`.
+  - **Focus**: regen scaled by the focus core.
+  - **style.css**: core diamonds.
+- **tests/test-hunting.html**: a pine clearing with spawn buttons for every animal, a wind arrow and slider, the overlay, a hunting kit, make camp, empty cores, and time.
+
+**Tests (headless):**
+- **Buck**: a repeater shot in the vitals killed it with ★★★. The prompt read "Skin the buck (★★★)", and skinning gave pelt_deer_3 and 2 venison, with 1 pelt strapped on Juniper.
+- **Wounded buck**: shot in the gut with the revolver, it fled, bled and left 48 prints and a blood trail.
+- **Wolves at night**: four stalked from 45 m, circled at 11–15 m, then charged and bit (45 HP in about 20 s).
+- **Bear**: grazed, then reared at 22 m.
+- **Scent**: a crouched player 25 m away was scented when the deer was downwind (130%) and not upwind (0%).
+- **Chase**: a coyote ran down a rabbit and fed.
+- **Camp**: made 300 m out of town; cooking 2 venison worked; a low core halved regen; eating fortified health; sleeping 8 h went from 07:00 to 15:00 with cores at 100, the horse 6 m away, an autosave and the respawn point set; packing up worked.
+- **Main game**: four new systems load with no errors. Valleys fill with deer and coyotes, highlands with deer, the desert with crows.
+- `npm test` 46 pass (3 new: pelt quality, senses and scent, cores).
+
+**Notes for later parts:**
+- **Part 11** sound names used: wolf_howl, wolf_growl, wolf_bite, bear_roar, bear_swipe, crow_caw, `<species>_death`, skinning, sizzle, campfire, camp_make, eat, drink.
+- **Part 14**: a touch button for camp in the satchel; core rings on the HUD (the diamonds are a stand-in).
+- **Polish backlog**: animal LOD2 for birds is low-poly (~300 triangles), not a billboard; animal gaits could get foot IK on slopes, like the horse's.

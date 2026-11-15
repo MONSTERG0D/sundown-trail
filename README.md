@@ -2,7 +2,7 @@
 
 An original open-world western for Android, iOS and desktop browsers, inspired by the feel of Red Dead Redemption 2 and built part by part with Claude. Everything (models, animation, effects, sound, music) is generated in code.
 
-**Status:** Part 9, Copperbell. Ride in along the Fort Granger road at dusk and the lanterns come on. Copperbell has a saloon, hotel with baths, general store, gunsmith, sheriff's office with jail and bounty board, post office, bank, butcher, livery, blacksmith, church and Crane's courthouse. The saloon, store, gunsmith, sheriff's office and hotel have rooms you can walk into. Shopkeepers keep hours. You can buy guns and ammo, sell pelts, buy a horse, bathe, sleep, drink and hear rumors, and pay your bounty. Saltmesa Trading Post and Greywind Lumber Camp are built too. Talk, trouble, honor and the law from Parts 7–8 are all still there.
+**Status:** Part 10, wildlife, hunting, survival and camp. Deer, elk, rabbits, coyotes, wolf packs, black bears, turkeys, hawks and crows live in the wild by biome and hour. Stalk downwind, read prints and blood, check vitals in Focus, skin for ★–★★★ pelts that ride on Juniper, and sell them at a butcher. Health, stamina and focus cores need food and sleep. Hold B to make camp, cook and sleep. Copperbell, the outposts, the law and everything from Parts 1–9 are still there.
 
 ## Run it
 
@@ -27,6 +27,7 @@ Useful extras:
 - `http://localhost:8000/tests/test-ai.html` is the people lab: a Cinder camp with six bandits to assault and a street with townsfolk, the sheriff and a deputy. There are spawn buttons for every role (including a mounted rider), bounty hunters on demand, vision cones and brain-state labels, difficulty sliders and a live law readout (wanted level, witnesses, search circle).
 - `http://localhost:8000/tests/test-social.html` is the street: Mae, Earl the drunk, a preacher, a lost traveler, a card sharp, a thug, the sheriff and townsfolk to greet, antagonize, defuse and rob. There is an honor slider, buttons to draw a gun or get wanted, and a dialogue playground where you can paste your own tree as JSON.
 - `http://localhost:8000/tests/test-town.html` walks Copperbell standalone: teleport to any building or outpost, scrub the time to dusk, add money or pelts, give yourself a bounty, and watch the townsfolk's routines (the saloon fills in the evening). The readout shows draw calls, the zone you're in and the shop log.
+- `http://localhost:8000/tests/test-hunting.html` is the hunting ground: a clearing in the pines with spawn buttons for every animal (single or a whole group), a wind arrow and wind slider, a pelt-quality and AI-state overlay, a hunting kit (bow, repeater, rolling-block, shotgun), make camp, empty the cores to test eating, and a time slider for wolves at night.
 - `http://localhost:8000/tests/test-vfx.html` is the effects gallery: it spawns every effect in front of the camera, toggles looping ones, and shows decals, trails, light flashes and screen shake. It also has a burst multiplier, quality switching and a live particle, draw-call and shader-program readout. The program count should not rise as you fire effects.
 - Add `?nocache` to any URL to regenerate the world instead of loading the cached copy.
 
@@ -52,6 +53,9 @@ Useful extras:
 | Weapon wheel | Hold Tab | Guns | Hold LB |
 | Brawl: guard, punch (hold for heavy), dodge | Right mouse, left mouse, Space while guarding | Aim, Fire, Dodge | LT, RT, A |
 | Lasso: hogtie, pick up, lay on horse | Aim + fire to throw, hold E to hogtie, E to carry | Aim, Fire, Use | LT, RT, X |
+| Skin a carcass; sit at the fire, cook, sleep | E | Context button | X |
+| Make or pack up camp | Hold B, or from the satchel | — (Part 14 adds the satchel button) | Left, then Make camp |
+| Satchel: eat, drink, give the horse food | I | — | Left |
 | Pause | Esc or P | Pause button | Start |
 
 All keys can be rebound in Settings.
@@ -97,6 +101,8 @@ src/horse/rig/, anim/     horse skeleton, body and tack, coats and breeds, atlas
 src/combat/               guns, aiming, ballistics, effects, Focus, weapon wheel, fists and knife, lasso, combat HUD
 src/town/                 towns: building kit, Copperbell and the outposts, interiors, doors, lamps, signs and posters, shops and services
 src/social/               honor, the social menu (greet, antagonize, defuse, rob), phrase banks, voices, dialogue trees (dialogues/)
+src/wildlife/             animals: Wildlife (spawning, gunshots, predator bites), Animals (species table, pelt quality), AnimalRig/AnimalBody (skinned bodies, gaits), AnimalAI (senses, prey, predators, birds), Hunting (tracks, vitals, skinning, pelts on the horse)
+src/survival/             Survival (cores, food, buffs, satchel), Camp (tent, fire, sleep), Cooking
 src/ai/                   NPCs (NPCSystem, NPC, Brain, Perception, Navigation, Tactics, Spawner) and the law (LawSystem: crimes, witnesses, bounties, wanted)
 showcase/                 1080p stills for the website (made with tests/showcase-tools.js)
 tests/                    test pages per part, plus Node unit tests in tests/node
