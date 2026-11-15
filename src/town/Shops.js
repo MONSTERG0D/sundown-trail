@@ -123,6 +123,7 @@ export default class Shops extends System {
     if (gun && g.get('combat')?.owned?.includes(itemId)) { g.ui.notify('You already own one.'); return false; }
     const left = this.stockOf(shopId, itemId);
     if (left < qty) { g.ui.notify('Sold out. More tomorrow.'); return false; }
+    if (!gun && g.sys('inventory').space?.(itemId) < (ITEMS[itemId]?.pack || 1) * qty) { g.ui.notify("Your satchel can't hold any more of those."); return false; } // Part 14: carry limits
     const cost = this.price(itemId, shopId) * qty;
     if (!wallet.spend(Math.round(cost * 100) / 100, 'purchase')) { g.ui.notify("You can't afford that."); return false; }
     this.stock[shopId][itemId] = left - qty;
