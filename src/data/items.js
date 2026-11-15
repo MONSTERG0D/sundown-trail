@@ -19,7 +19,12 @@ const items = {
   meat_small_raw: { name: 'Raw small game', category: 'material', basePrice: 0.5 },
   meat_big_raw: { name: 'Raw venison', category: 'material', basePrice: 1.25 },
   meat_small_cooked: { name: 'Cooked small game', category: 'food', basePrice: 1, effects: { cores: { health: 20, stamina: 15 } } },
-  meat_big_cooked: { name: 'Cooked venison', category: 'food', basePrice: 2, effects: { cores: { health: 35, stamina: 25 } } },
+  meat_big_cooked: { name: 'Cooked venison', category: 'food', basePrice: 2, effects: { cores: { health: 35, stamina: 25 }, buff: { core: 'health', seconds: 480 } } },
+  // Added in Part 10: game meat from predators and birds; cooked meat can fortify a core (it stops draining for a while)
+  meat_wild_raw: { name: 'Raw game meat', category: 'material', basePrice: 0.9 },
+  meat_wild_cooked: { name: 'Cooked game meat', category: 'food', basePrice: 1.5, effects: { cores: { health: 25, stamina: 30 }, buff: { core: 'stamina', seconds: 480 } } },
+  meat_bird_raw: { name: 'Raw bird', category: 'material', basePrice: 0.6 },
+  meat_bird_cooked: { name: 'Roast bird', category: 'food', basePrice: 1.2, effects: { cores: { health: 25, stamina: 15, focus: 10 }, buff: { core: 'focus', seconds: 360 } } },
   pocket_watch: { name: 'Pocket watch', category: 'valuable', basePrice: 18 },
   gold_ring: { name: 'Gold ring', category: 'valuable', basePrice: 35 },
   silver_locket: { name: 'Silver locket', category: 'valuable', basePrice: 22 },
