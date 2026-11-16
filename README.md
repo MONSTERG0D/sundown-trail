@@ -1,6 +1,6 @@
 # Sundown Trail
 
-An original open-world western for Android, iOS and desktop browsers, inspired by the feel of Red Dead Redemption 2 and built part by part with Claude. Everything (models, animation, effects, sound, music) is generated in code.
+An original open-world western for Android, iOS and desktop browsers, inspired by the feel of Red Dead Redemption 2, built part by part. Everything (models, animation, effects, sound, music) is generated in code.
 
 **Status:** Part 15, the story. A new game opens at dawn on the Fort Granger road and Homecoming teaches you the ropes; from there seven missions take Eli from the ruined ranch to a noon duel in the Saltmesa canyons and a final reckoning with Judge Crane, honest or outlaw, with an epilogue that remembers your choices. Around it: recruitment missions for Hollis, June and Abel, delivery and escort jobs, dead-or-alive bounties from the sheriff's board, three strangers' stories, and twelve kinds of road encounter. Missions have checkpoints, cutscenes you can skip, and title cards; the HUD, map, journal and everything from Parts 1–14 are still there.
 

@@ -20,7 +20,7 @@ export const TUNING = {
   motionBlur: 0,        // offline frames: keep the image crisp
   title: 'Sundown Trail',
   tagline: 'An open-world western, built entirely in code',
-  endLine: 'Three.js · procedural world, characters and horses · built with Claude',
+  endLine: 'Three.js · procedural world, characters and horses',
 };
 
 const lerp = (a, b, t) => a + (b - a) * Math.min(1, Math.max(0, t));
