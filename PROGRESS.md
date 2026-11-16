@@ -1789,3 +1789,23 @@ The first piece of Part 16, done ahead of the rest on request (then the texture 
 - **tests/test-textures.html**: every material on a lit block at each tier, with close-ups. Stone, brick, adobe, planks and shingles now show raised blocks, recessed mortar, board gaps and pits in grazing light. Low is unchanged.
 - **Headless full game at all three tiers**: loads with no errors. At High, Eli and Juniper close up render with the denser LODs and 2048 atlases with no artifacts. Eli's face at 1024 vs 2048 looks about the same at normal distances; 2048 only shows in full-screen close-ups.
 - **User's machine** (Browser pane, High): tier high, model detail high, 33 tiles in 1.1 s, 265 MB of scene textures, 0.6–0.9 M triangles in view.
+
+## Part 16c: full test round (16 Nov 2026)
+
+Every part re-tested after photo mode and the texture and model pass. Nothing broke; no code changes were needed.
+- **Node**: `npm test` 60 pass; all 193 files pass the syntax check.
+- **All 19 test pages** load headless (core, terrain, sky, world, characters, horse, combat, AI, social, town, hunting, audio, music, ranch, UI, missions, photo, textures, VFX) with no errors and "missing: none", in 16–28 s each.
+- **Full game, desktop**:
+  - New game opens Homecoming (card, then the dawn cutscene).
+  - Riding with spur taps reaches 12.5 m/s.
+  - Shooting: the revolver fires 2 shots, then reloads.
+  - Copperbell general store sells ammo for $1.50.
+  - Hunting: a spawned deer killed and skinned for a pelt.
+  - Camp made and packed.
+  - Death respawns Eli at full health.
+  - Low / Medium / High switch live at 177k / 325k / 775k triangles.
+  - Save to slot 3, reload the page, load: money and place come back exactly.
+  - No console errors.
+- **Missions**: all 28 missions (8 story, 3 recruitment, 6 jobs, 6 stranger, 5 bounties) run from start to DONE, and all 12 road encounters start.
+- **Phone** (Android Chrome, 844×390, touch): auto picks Low quality, Low textures and normal models. The touch layout shows Fire, Jump, Crouch, Aim, Reload, Spur, Guns, Map, Bag, Cam, Horse and Pause. No errors.
+- **The user's machine** (Browser pane, High): photo-mode self-check PASS, textures page, and the game at High with 265 MB of textures.
