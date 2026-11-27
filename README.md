@@ -38,6 +38,16 @@ Useful extras:
 - `http://localhost:8000/tests/test-vfx.html` is the effects gallery: it spawns every effect in front of the camera, toggles looping ones, and shows decals, trails, light flashes and screen shake. It also has a burst multiplier, quality switching and a live particle, draw-call and shader-program readout. The program count should not rise as you fire effects.
 - Add `?nocache` to any URL to regenerate the world instead of loading the cached copy.
 
+## Android app (Google Play)
+
+The `android/` folder is an Android Studio project (plain Java) that wraps the game in a full-screen, fully offline WebView app: `com.theaamirsheikh.sundowntrail`, Android 8.0+ (minSdk 26), targeting API 36. It asks for no permissions, not even internet.
+
+- Every build copies `index.html`, `style.css`, `src/`, `assets/` and `vendor/` into the app, so you never copy game files by hand. `vendor/` holds three.js r160 and the Rye font for offline use; the website keeps using the CDN.
+- The phone's back gesture opens and closes the pause menu (`window.sundownBack`); leaving the app saves and pauses (`window.sundownPause`).
+- To build: open `E:\sundown-trail\android` in Android Studio, let it sync, press Run with a phone plugged in. For the Play Store, build a signed `.aab` (keep the `.jks` key outside this folder and never commit it).
+- **android/ANDROID_RELEASE.md** is the full step-by-step guide: signing, the Play developer account, the 14-day closed test with 12 testers, and updates.
+- `store/` has the listing text, icon, feature graphic and screenshots; `privacy.html` is the privacy policy (theaamirsheikh.com/sundown-trail/privacy.html).
+
 ## Controls
 
 | Action | Keyboard and mouse | Touch | Gamepad |
@@ -120,6 +130,10 @@ src/audio/Music.js        the score: the band rendered into a sampler, bar-by-ba
 src/audio/music/          Instruments (sampler), Moods (keys, tempos, parts), Composer (progressions, voice leading, the motif and its transformations), Sequencer (humanized timing), Director (mood from play)
 src/audio/synth/          the synthesis kit (noise, filters, FM, plucks, formants, loops) and the sounds: weapons, foley, creatures, nature, interface
 src/ai/                   NPCs (NPCSystem, NPC, Brain, Perception, Navigation, Tactics, Spawner) and the law (LawSystem: crimes, witnesses, bounties, wanted)
+android/                  the Android Studio project for Google Play (ANDROID_RELEASE.md is the guide)
+vendor/                   three.js and the Rye font, bundled for the offline Android app
+store/                    Play Store listing text, icon, feature graphic and screenshots
+privacy.html              the privacy policy page
 showcase/                 1080p stills for the website (made with tests/showcase-tools.js)
 tests/                    test pages per part, plus Node unit tests in tests/node
 ```

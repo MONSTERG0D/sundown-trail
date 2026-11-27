@@ -146,6 +146,29 @@ export class Game {
     this._last = now; this._lastRender = now; this._prevFrame = now; this._dynT = 0; this._fpsFrames = 0; this._fpsT = 0; this._autosaveT = 0;
     const loop = (t) => { this._raf = requestAnimationFrame(loop); this._tick(t); };
     this._raf = requestAnimationFrame(loop);
+    this._appHooks();
+  }
+  /**
+   * Added in Part 17: hooks the Android app calls. sundownBack() is the phone's back gesture (true = handled: opens or
+   * closes the pause menu or the top screen; false on the bare title screen, so the app goes to the background).
+   * sundownPause() saves and pauses when the app leaves the screen; sundownResume() brings the sound back.
+   */
+  _appHooks() {
+    if (typeof window === 'undefined') return;
+    window.sundownBack = () => {
+      const top = this.ui.topScreen();
+      if (this.state === 'title' && (!top || top === 'title')) return false;
+      if (this.state === 'playing' && !top) { this.pause(); return true; }
+      if (this.state === 'paused' && top === 'pause') { this.resume(); return true; }
+      if (top && top !== 'title') { this.ui.closeScreen(); return true; }
+      return true; // cutscenes and death: nothing to back out of, but stay in the game
+    };
+    window.sundownPause = () => {
+      try { if (this.state === 'playing' || this.state === 'paused') this.save.autosave(true); } catch (err) { console.warn('[app] save on pause failed', err); }
+      if (this.state === 'playing') this.pause();
+      this.audio.suspend();
+    };
+    window.sundownResume = () => { this.audio.resume(); };
   }
   _tick(now) {
     const interval = 1000 / this.fpsCap, since = now - this._lastRender;

@@ -1809,3 +1809,39 @@ Every part re-tested after photo mode and the texture and model pass. Nothing br
 - **Missions**: all 28 missions (8 story, 3 recruitment, 6 jobs, 6 stranger, 5 bounties) run from start to DONE, and all 12 road encounters start.
 - **Phone** (Android Chrome, 844×390, touch): auto picks Low quality, Low textures and normal models. The touch layout shows Fire, Jump, Crouch, Aim, Reload, Spur, Guns, Map, Bag, Cam, Horse and Pause. No errors.
 - **The user's machine** (Browser pane, High): photo-mode self-check PASS, textures page, and the game at High with 265 MB of textures.
+
+## Part 17: Android app for Google Play (28 Nov 2026)
+
+**Built:**
+- **android/**: an Android Studio project, plain Java, no frameworks.
+  - App: `com.theaamirsheikh.sundowntrail`, version 1.0.0 (code 1). minSdk 26, target and compile SDK 36 (Play's requirement since 31 Aug 2026).
+  - Tooling: AGP 8.13.2, Gradle 8.13 (wrapper included), androidx.webkit 1.12.1.
+  - **MainActivity** runs the game in a full-screen WebView. WebViewAssetLoader serves the bundled files at `https://appassets.androidplatform.net/assets/game/`, so ES modules, WebGL, Web Audio and localStorage saves work as in a browser.
+  - No permissions at all, including no internet.
+  - Immersive full screen, landscape, screen kept on.
+  - The back gesture (predictive back on Android 13+, onBackPressed below that) calls `window.sundownBack`. Leaving the app calls `window.sundownPause` (save and pause); returning calls `window.sundownResume`.
+  - Outside links open in the browser.
+  - The `copyGame` task copies `index.html`, `style.css`, `src/`, `assets/` and `vendor/` into the app on every build, and points index.html at the bundled three.js and font.
+  - Adaptive icon (sunset, mesas, a cowboy hat) at all densities, with a monochrome layer for themed icons, plus legacy square and round icons.
+- **vendor/**: three.js r160 (`three.module.js` plus `addons/utils/BufferGeometryUtils.js`) and the Rye font (OFL). The website keeps using the CDN; the app uses these.
+- **Game.js** `_appHooks()` (Added in Part 17):
+  - `sundownBack()`: the pause menu, then closing screens; returns false on the bare title screen so the app goes to the background.
+  - `sundownPause()`: autosave and pause.
+  - `sundownResume()`: sound back on.
+- **privacy.html**: the game's privacy policy (nothing collected; saves stay on the device). It goes live at theaamirsheikh.com/sundown-trail/privacy.html.
+- **store/**: `listing.md` (name, short and full description, category, tags, App content answers, data safety "no data collected", a content-rating guide), `icon-512.png`, `feature-1024x500.png`, and six 1920×1080 screenshots.
+- **android/ANDROID_RELEASE.md**: the step-by-step guide.
+  - Install Android Studio; test on a phone.
+  - Make the upload key and build the signed `.aab`.
+  - Create the Play developer account (US$25 plus ID check) and the app.
+  - Run the closed test (12 testers for 14 days, required for personal accounts created after 13 Nov 2023), apply for production, publish.
+  - How to ship updates.
+
+**Tests:**
+- Offline build, headless as an Android Chrome phone (915×412, touch):
+  - Loads in 7 s; **zero requests leave the app**; the Rye font loads.
+  - `sundownBack()` returns false on the title screen, opens the pause menu in game, and closes it again.
+  - `sundownPause()` saves and pauses.
+  - Low quality picked automatically; no errors.
+- The rider renders on Juniper at High.
+- Not compiled here: Google's Android downloads (dl.google.com, Maven) are blocked in the cloud workspace, so the first compile happens in Android Studio on the PC (step 2 of the guide).
