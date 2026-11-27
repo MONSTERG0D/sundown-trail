@@ -940,5 +940,49 @@ await test('model detail: the High LODs are denser than LOD0 and use the same pa
   assert.deepEqual(Object.keys(HLOD_HIGH).sort(), Object.keys(HLODS[0]).sort());
 });
 
+console.log('content pass (Part 17b)');
+await test('content: new items are valid, valuables stay in the Bible range, every loot id exists', async () => {
+  const { LOOT, rollLoot, lootTableFor } = await import('../../src/data/loot.js');
+  for (const [id, d] of Object.entries(ITEMS)) { assert.ok(d.name && d.category, `${id} has a name and category`); if (d.category === 'valuable') assert.ok(d.basePrice >= 5 && d.basePrice <= 80, `${id} price`); }
+  for (const [f, t] of Object.entries(LOOT)) {
+    assert.ok(t.money[0] <= t.money[1] && t.chance > 0 && t.chance <= 1 && t.rolls >= 1, `${f} table shape`);
+    for (const [id, w, [a, b]] of t.pool) { assert.ok(ITEMS[id], `${f} drops unknown ${id}`); assert.ok(w > 0 && a >= 1 && b >= a, `${f}:${id} weights`); }
+  }
+  let k = 0; const seq = [0.5, 0.1, 0.0, 0.0, 0.1, 0.999, 0.999]; const rnd = () => seq[k++ % seq.length];
+  const r = rollLoot(LOOT.outlaw, rnd);
+  assert.ok(r.money >= LOOT.outlaw.money[0] && r.money <= LOOT.outlaw.money[1]);
+  assert.equal(r.items[0][0], 'ammo_revolver', 'a low roll picks the first pool entry');
+  assert.deepEqual(rollLoot(LOOT.civilian, () => 0.99).items, [], 'a high chance roll finds nothing');
+  assert.equal(lootTableFor({ faction: 'ally' }), LOOT.civilian); assert.equal(lootTableFor({ faction: 'law', def: { bountyHunter: true } }), LOOT.outlaw);
+});
+await test('content: bodies get a Search prompt, searching pays out once and costs honor only for innocents', async () => {
+  const { attachLoot, detachLoot, searchBody } = await import('../../src/ai/Looting.js');
+  const regs = new Set(), events = [], notes = [];
+  const inv = new Map(); let money = 0;
+  const g = { interact: { register: (d) => { regs.add(d); return d; }, unregister: (h) => regs.delete(h) }, player: { state: 'idle' },
+    events: { emit: (e, p) => events.push([e, p]) }, ui: { notify: (t) => notes.push(t) },
+    sys: (n) => (n === 'wallet' ? { add: (m) => { money += m; } } : n === 'inventory' ? { add: (id, q) => inv.set(id, (inv.get(id) || 0) + q) } : null) };
+  const sys = { game: g };
+  const civ = { faction: 'civilian', def: {}, dead: true, position: { x: 0, y: 0, z: 0 } };
+  const h = attachLoot(sys, civ); assert.ok(h && regs.size === 1 && h.label === 'Search body');
+  assert.ok(h.condition(g)); g.player.state = 'mounted'; assert.ok(!h.condition(g), 'not from the saddle'); g.player.state = 'idle';
+  const out = searchBody(g, civ); assert.ok(out && regs.size === 0 && notes.length === 1);
+  assert.ok(money >= 0.1, 'some money'); assert.ok(events.some(([, p]) => p?.action === 'lootCivilian'), 'honor hit for an innocent');
+  assert.equal(searchBody(g, civ), null, 'only once');
+  events.length = 0; const gang = { faction: 'cinder', def: {}, dead: true, position: { x: 0, y: 0, z: 0 } };
+  attachLoot(sys, gang); searchBody(g, gang); assert.ok(!events.length, 'no honor hit for an outlaw');
+  const extra = { faction: 'outlaw', def: { noLoot: true } }; assert.equal(attachLoot(sys, extra), null, 'noLoot opts out');
+  const gone = { faction: 'law', def: {}, position: {} }; attachLoot(sys, gone); detachLoot(sys, gone); assert.equal(regs.size, 0, 'despawn removes the prompt');
+});
+await test('content: shops stock the new goods, three new bounties have hideouts', async () => {
+  const { WANTED } = await import('../../src/town/Signs.js');
+  const gen = Object.values(SHOPS.cb_general.sells).flat(), doc = Object.values(SHOPS.cb_doctor.sells).flat();
+  for (const id of ['cornbread', 'canned_peaches', 'snake_oil', 'sugar_cubes']) assert.ok(gen.includes(id), `general store sells ${id}`);
+  assert.ok(doc.includes('potent_health_tonic'));
+  assert.ok(RUMORS.length >= 18);
+  for (const id of ['crowe', 'pruitt', 'marsh']) { const w = WANTED.find((x) => x.id === id); assert.ok(w?.hideout?.length === 2, `${id} hideout`); assert.ok(Math.abs(w.hideout[0]) < 1000 && Math.abs(w.hideout[1]) < 1000); assert.ok(w.alive >= 35 && w.alive <= 120 && w.dead >= 20 && w.dead <= 60); }
+  assert.equal(new Set(WANTED.map((w) => w.id)).size, WANTED.length, 'unique ids');
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

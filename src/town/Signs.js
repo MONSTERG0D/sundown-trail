@@ -78,6 +78,10 @@ export const WANTED = [
   { id: 'whitmore', name: 'Cal Whitmore', crime: 'Horse theft, arson', alive: 55, dead: 25, seed: 41 },
   { id: 'hatcher', name: 'Amon Hatcher', crime: 'Bank robbery', alive: 90, dead: 45, seed: 53 },
   { id: 'voss', name: 'Lyle Voss', crime: 'Murder of a deputy', alive: 110, dead: 55, seed: 61 },
+  // Added in Part 17b: three more posters (each becomes a bounty job; `hideout` is where his camp is)
+  { id: 'crowe', name: 'Silas Crowe', crime: 'Selling poisoned whiskey', alive: 65, dead: 30, seed: 73, hideout: [560, -540] },
+  { id: 'pruitt', name: 'Nell Pruitt', crime: 'Church robbery', alive: 80, dead: 40, seed: 79, female: true, hideout: [840, 330] },
+  { id: 'marsh', name: "'Deacon' Amos Marsh", crime: 'Gunrunning', alive: 100, dead: 50, seed: 89, hideout: [-80, 800] },
 ];
 
 /** Draws an ink-sketch face into a rect of a 2D context. */

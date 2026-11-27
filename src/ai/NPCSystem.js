@@ -7,6 +7,7 @@ import { TUNING as PERCEPTION_TUNING, indicatorMaterials } from './Perception.js
 import { TUNING as NAV_TUNING } from './Navigation.js';
 import { TUNING as TACTICS_TUNING } from './Tactics.js';
 import { Spawner, TUNING as SPAWN_TUNING } from './Spawner.js';
+import { attachLoot, detachLoot } from './Looting.js';
 
 /**
  * The 'npcs' system (Part 7, GAME_BIBLE §11): spawn(def) → NPC · despawn(npc) · nearby(position, radius, filter).
@@ -87,6 +88,7 @@ export default class NPCSystem extends System {
     const i = this.list.indexOf(npc);
     if (i < 0) return;
     this.list.splice(i, 1); this.byId.delete(npc.id);
+    detachLoot(this, npc);
     for (const s of this.fights.values()) s.delete(npc);
     for (const o of this.list) o.grudges.delete(npc.entity);
     npc.dispose();
@@ -186,6 +188,7 @@ export default class NPCSystem extends System {
 
   _onDeath(n, killer) {
     this.leaveFight(n);
+    attachLoot(this, n);
     const mate = this.list.find((o) => o !== n && !o.dead && o.faction === n.faction && o.armed && o.position.distanceTo(n.position) < 40);
     if (mate && n.faction !== 'civilian') mate.say('down');
     if (killer) this.alertGroup(n, killer);

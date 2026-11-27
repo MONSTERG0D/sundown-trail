@@ -27,7 +27,7 @@ export class Bounties {
   take(id) { if (this.done.has(id) || this.sys.active) return false; return this.sys.start(`bounty_${id}`); }
 
   _def(w) {
-    const hx = HIDEOUTS[w.id] || [0, 300], sheriff = (ctx) => ctx.stage.place('sheriff');
+    const hx = w.hideout || HIDEOUTS[w.id] || [0, 300], sheriff = (ctx) => ctx.stage.place('sheriff');
     const clamp = (v, [a, b]) => Math.max(a, Math.min(b, v));
     return {
       id: `bounty_${w.id}`, title: w.name, kicker: 'Bounty', kind: 'bounty', requires: () => !this.done.has(w.id),

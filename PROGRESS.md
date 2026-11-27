@@ -1845,3 +1845,21 @@ Every part re-tested after photo mode and the texture and model pass. Nothing br
   - Low quality picked automatically; no errors.
 - The rider renders on Juniper at High.
 - Not compiled here: Google's Android downloads (dl.google.com, Maven) are blocked in the cloud workspace, so the first compile happens in Android Studio on the PC (step 2 of the guide).
+
+## Part 17b: content pass (28 Nov 2026)
+
+More things to buy, find and hunt down. All of it is data, plus one small feature (searching bodies) that the Bible's honor table already expected.
+- **Items** (data/items.js): 25 new.
+  - Food: cornbread, canned peaches, sardines, oatmeal, salt pork, chocolate bar.
+  - Tonics: snake oil (a bit of everything), chewing tobacco (Focus), potent health tonic (full heal, doctor only).
+  - Horse care: sugar cubes (bond), horse ointment (health), horse stimulant (full stamina).
+  - Valuables ($5–40, inside the Bible's $5–80): tin harmonica, marked deck of cards, brass compass, ivory comb, gold tooth, silver cufflinks, silver hip flask, cameo brooch, turquoise bracelet, pearl earrings, gold pocket watch.
+- **Shops**: Kettle & Sons has the full pantry plus snake oil and tobacco; Saltmesa a smaller pantry; Dr. Abernathy sells the potent tonic; both liveries and Abel sell the new horse care (Saltmesa Corral: sugar cubes); the saloon, cantina and camp cook each got one or two new dishes.
+- **Searching bodies** (ai/Looting.js, data/loot.js): every dead NPC gets a "Search body" prompt (on foot only, and not while the lasso is busy). It rolls its faction's table (civilian, law, outlaw, Cinder, Blackstone; bounty hunters use outlaw) into the wallet and satchel and shows what was found. Searching an innocent costs −0.5 honor (`lootCivilian`). The prompt goes when searched or when the corpse despawns. Mission NPCs can opt out with `def.noLoot`.
+- **Rumors**: 8 new, three of them pointing at the new bounties.
+- **Bounties**: three new posters, each a full bounty job with its own hideout (`hideout` on the WANTED entry, read by Bounties.js):
+  - Silas Crowe, poisoned whiskey, $65 alive / $30 dead, camp in the Greywind foothills (560, −540).
+  - Nell Pruitt, church robbery, $80 / $40, Blackstone Hills (840, 330).
+  - "Deacon" Amos Marsh, gunrunning, $100 / $50, south of the river near Saltmesa (−80, 800).
+
+**Tests:** Node 63 pass (3 new: item and loot table validity, the search prompt and honor rule, shop stock and the new bounties); all 195 files pass the syntax check. Not yet tested in a browser.

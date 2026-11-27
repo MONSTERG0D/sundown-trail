@@ -19,14 +19,19 @@ export const TUNING = { restockHour: 6, gunStock: 1, stock: 6, ammoStock: 12, dr
 
 const ALL_AMMO = ['ammo_revolver', 'ammo_repeater', 'ammo_shotgun', 'ammo_rifle', 'ammo_arrow'];
 const FOOD = ['canned_beans', 'jerky', 'coffee', 'apple'];
+// Added in Part 17b: the general store carries a wider pantry; Saltmesa a smaller one
+const PANTRY = [...FOOD, 'cornbread', 'canned_peaches', 'sardines', 'oatmeal', 'salt_pork', 'chocolate_bar'];
+const SM_PANTRY = [...FOOD, 'sardines', 'oatmeal', 'salt_pork'];
 const TONICS = ['health_tonic', 'stamina_tonic', 'focus_tonic'];
-const HORSE_CARE = ['hay', 'carrots', 'horse_brush', 'horse_reviver'];
+const STORE_TONICS = [...TONICS, 'snake_oil', 'chewing_tobacco'];
+const DOCTOR_TONICS = [...TONICS, 'potent_health_tonic'];
+const HORSE_CARE = ['hay', 'carrots', 'horse_brush', 'horse_reviver', 'sugar_cubes', 'horse_ointment', 'horse_stimulant'];
 const CLOTHES = ['hat_flat_brim', 'hat_cattleman', 'hat_bowler', 'hat_gambler', 'coat_duster', 'coat_sheepskin', 'vest'];
 const DRINKS = [{ id: 'whiskey', name: 'Whiskey', price: 0.25, drunk: 1, text: 'Burns all the way down.' }, { id: 'beer', name: 'Beer', price: 0.15, drunk: 0.5, text: 'Warm, flat, welcome.' }, { id: 'mezcal', name: 'Mezcal', price: 0.3, drunk: 1.3, text: 'Smoke and fire.' }, { id: 'coffee_cup', name: 'Coffee', price: 0.1, drunk: -1, text: 'Black as tar. Clears the head.' }];
 
 /** Every shop and counter. hours [open, close) on a 24 h clock; close may pass midnight. */
 export const SHOPS = {
-  cb_general: { name: 'Kettle & Sons General Store', keeperName: 'Hiram Kettle', keeperRole: 'townsman', hours: [7, 20], sells: { Food: FOOD, Tonics: TONICS, Ammunition: ['ammo_revolver', 'ammo_repeater', 'ammo_shotgun', 'ammo_arrow'], Horse: HORSE_CARE, Clothing: CLOTHES }, buys: ['valuable'] },
+  cb_general: { name: 'Kettle & Sons General Store', keeperName: 'Hiram Kettle', keeperRole: 'townsman', hours: [7, 20], sells: { Food: PANTRY, Tonics: STORE_TONICS, Ammunition: ['ammo_revolver', 'ammo_repeater', 'ammo_shotgun', 'ammo_arrow'], Horse: HORSE_CARE, Clothing: CLOTHES }, buys: ['valuable'] },
   cb_gunsmith: { name: 'Bramwell Gunsmith', keeperName: 'Otto Bramwell', keeperRole: 'worker', hours: [8, 19], sells: { Guns: ['repeater', 'shotgun', 'rifle', 'bow'], Ammunition: ALL_AMMO }, buys: [] },
   cb_butcher: { name: 'Ferro Meats', keeperName: 'Gus Ferro', keeperRole: 'worker', hours: [6, 18], sells: { Food: ['meat_small_cooked', 'meat_big_cooked'] }, buys: ['pelt', 'material'] },
   cb_stable: { name: 'Copperbell Livery', keeperName: 'Wes Darrow', keeperRole: 'rancher', hours: [6, 21], sells: { Horse: HORSE_CARE }, buys: [], horses: [
@@ -38,15 +43,15 @@ export const SHOPS = {
     { breed: 'morgan', coat: 'bay', name: 'Duchess', price: 110 }, { breed: 'quarter', coat: 'chestnut', name: 'Rusty', price: 160 },
     { breed: 'mustang', coat: 'pinto', name: 'Patches', price: 90 }, { breed: 'thoroughbred', coat: 'black', name: 'Midnight', price: 380 }] },
   cb_hotel: { name: 'Ashwater Hotel', keeperName: 'Ida Pell', keeperRole: 'townswoman', hours: [0, 24], sells: {}, buys: [], services: ['bath', 'room'] },
-  cb_saloon: { name: 'The Brass Rail Saloon', keeperName: 'Lou Tanner', keeperRole: 'bartender', hours: [10, 2], sells: { Food: ['canned_beans', 'coffee'] }, buys: [], drinks: ['whiskey', 'beer', 'coffee_cup'], rumors: true },
+  cb_saloon: { name: 'The Brass Rail Saloon', keeperName: 'Lou Tanner', keeperRole: 'bartender', hours: [10, 2], sells: { Food: ['canned_beans', 'coffee', 'cornbread'] }, buys: [], drinks: ['whiskey', 'beer', 'coffee_cup'], rumors: true },
   cb_sheriff: { name: "Sheriff's Office", keeper: false, hours: [0, 24], sells: {}, buys: [], services: ['bounty'] },
   cb_post: { name: 'Post Office & Telegraph', keeperName: 'June Whitfield', keeperRole: 'townswoman', hours: [7, 19], sells: {}, buys: [], services: ['bounty'], rumors: true },
-  cb_doctor: { name: 'Dr. Abernathy, Physician', keeperName: 'Dr. Silas Abernathy', keeperRole: 'gentleman', hours: [8, 18], sells: { Tonics: TONICS }, buys: [], services: ['doctor'] },
-  sm_store: { name: 'Saltmesa Trading Post', keeperName: 'Rosa Ibarra', keeperRole: 'ranchwoman', hours: [7, 20], sells: { Food: FOOD, Tonics: TONICS, Ammunition: ALL_AMMO, Horse: HORSE_CARE }, buys: ['valuable', 'pelt'] },
+  cb_doctor: { name: 'Dr. Abernathy, Physician', keeperName: 'Dr. Silas Abernathy', keeperRole: 'gentleman', hours: [8, 18], sells: { Tonics: DOCTOR_TONICS }, buys: [], services: ['doctor'] },
+  sm_store: { name: 'Saltmesa Trading Post', keeperName: 'Rosa Ibarra', keeperRole: 'ranchwoman', hours: [7, 20], sells: { Food: SM_PANTRY, Tonics: STORE_TONICS, Ammunition: ALL_AMMO, Horse: HORSE_CARE }, buys: ['valuable', 'pelt'] },
   sm_butcher: { name: 'Saltmesa Butcher', keeperName: 'Tomas Reyes', keeperRole: 'worker', hours: [6, 18], sells: { Food: ['meat_small_cooked'] }, buys: ['pelt', 'material'] },
-  sm_stable: { name: 'Saltmesa Corral', keeperName: 'Old Hen', keeperRole: 'farmer', hours: [6, 20], sells: { Horse: ['hay', 'carrots'] }, buys: [], horses: [{ breed: 'mustang', coat: 'pinto', name: 'Patches', price: 70 }, { breed: 'mustang', coat: 'palomino', name: 'Sunny', price: 95 }], services: ['stable'] },
-  sm_cantina: { name: 'Cantina', keeperName: 'Mateo', keeperRole: 'bartender', hours: [11, 2], sells: { Food: ['jerky', 'coffee'] }, buys: [], drinks: ['mezcal', 'beer', 'coffee_cup'], rumors: true },
-  gw_cook: { name: 'Camp Cook', keeperName: 'Cookie', keeperRole: 'worker', hours: [5, 21], sells: { Food: ['canned_beans', 'coffee', 'meat_small_cooked'] }, buys: ['material'] },
+  sm_stable: { name: 'Saltmesa Corral', keeperName: 'Old Hen', keeperRole: 'farmer', hours: [6, 20], sells: { Horse: ['hay', 'carrots', 'sugar_cubes'] }, buys: [], horses: [{ breed: 'mustang', coat: 'pinto', name: 'Patches', price: 70 }, { breed: 'mustang', coat: 'palomino', name: 'Sunny', price: 95 }], services: ['stable'] },
+  sm_cantina: { name: 'Cantina', keeperName: 'Mateo', keeperRole: 'bartender', hours: [11, 2], sells: { Food: ['jerky', 'coffee', 'canned_peaches'] }, buys: [], drinks: ['mezcal', 'beer', 'coffee_cup'], rumors: true },
+  gw_cook: { name: 'Camp Cook', keeperName: 'Cookie', keeperRole: 'worker', hours: [5, 21], sells: { Food: ['canned_beans', 'coffee', 'meat_small_cooked', 'oatmeal', 'cornbread'] }, buys: ['material'] },
 };
 
 /** Rumors that point to places and side content (Part 15 hooks them to jobs and encounters). */
@@ -61,6 +66,15 @@ export const RUMORS = [
   "Telegraph says a circuit marshal's riding through come autumn. Okafor. Straight as a rifle barrel.",
   'Stage from Fort Granger got held up twice this month. Same road, same bend.',
   "Wolves been taking calves out west of the river. Ranchers'd pay for pelts.",
+  // Added in Part 17b
+  "Dead men don't need their watches. That's what the undertaker says, anyhow. Check their pockets before he does.",
+  "Doc Abernathy's mixing a stronger tonic these days. Costs twice as much. Works twice as good, he swears.",
+  "Fella named Silas Crowe's been selling rotgut to the loggers up Greywind. Half of 'em went blind. There's paper on him now.",
+  "The Pruitt sisters robbed a church in Fort Granger. A church! Folks say they're camped in the Blackstone hills.",
+  "Saltmesa folk say Deacon Marsh preaches by day and runs guns to the Cinder Boys by night.",
+  "Sugar cubes, mister. Any horse'll follow you to the ends of the earth for a sugar cube.",
+  "Hiram Kettle got a crate of peaches in from the coast. First I've tasted since the war.",
+  "A snake-oil man passed through last week. Sold out his whole wagon. I'd keep my dollar, if I were you.",
 ];
 
 const timeStr = (h) => `${String(Math.floor(h) % 24).padStart(2, '0')}:00`;
