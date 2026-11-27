@@ -52,7 +52,7 @@ export class Ride {
     pl.state = 'onFoot'; pl.vehicle = null; pl.position.copy(p); pl.yaw = _e.y; pl.velocity.set(0, 0, 0);
     pl._wasGrounded = true; pl._fallTop = p.y; pl.setControl(this._control ?? true);
     g.cameraRig.setMode('follow'); g.cameraRig.snap();
-    g.ui.clearPrompt('vehicle');
+    g.ui.clearPrompt('vehicle'); g.input.setContextLabel?.(null);
     const cb = this.opts.onLeave; this.seat = null; this.opts = null; this._promptShown = null;
     cb?.();
     return true;
@@ -74,6 +74,7 @@ export class Ride {
     if (label !== this._promptShown) {
       this._promptShown = label;
       if (label) g.ui.prompt('vehicle', label, g.input.keyLabel('interact')); else g.ui.clearPrompt('vehicle');
+      g.input.setContextLabel?.(label); // the touch layout's context button
     }
     if (can && g.input.pressed('interact')) this.leave();
   }

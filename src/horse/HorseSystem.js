@@ -151,7 +151,7 @@ export default class HorseSystem extends System {
   update(dt) {
     const g = this.game, pl = g.player, h = this.playerHorse;
     // whistle
-    if (h && g.state === 'playing' && g.input.pressed('whistle') && pl.state !== 'mounted') this.whistle();
+    if (h && g.state === 'playing' && g.input.pressed('whistle') && pl.state !== 'mounted' && pl.state !== 'vehicle') this.whistle(); // Part 18: H is the engine's whistle while driving
     for (const horse of this.horses) horse.controller.update(dt);
     this._sequence(dt);
     // rider follows the horse

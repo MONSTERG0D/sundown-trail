@@ -1863,3 +1863,114 @@ More things to buy, find and hunt down. All of it is data, plus one small featur
   - "Deacon" Amos Marsh, gunrunning, $100 / $50, south of the river near Saltmesa (−80, 800).
 
 **Tests:** Node 63 pass (3 new: item and loot table validity, the search prompt and honor rule, shop stock and the new bounties); all 195 files pass the syntax check. Not yet tested in a browser.
+
+## Part 18: steam and a busier world (28 Nov 2026)
+
+No performance limits this time: everything scales with the quality preset (Low for phones, High for 8 GB devices and PCs).
+
+**18a: the railroad** (world/Railroad.js; WORLD.railways, WORLD.stations; terrain carving)
+- The Ashwater & Southern, standard gauge, carved into the terrain like the roads but with a 2 % grade, its own bed width and shoulders. The bed is painted as ballast, and rail cells report `rail` instead of `onRoad` from `getRoadInfo`.
+- Lines:
+  - The main line runs from beyond the south edge to Ironhorn Junction and Copperbell Depot.
+  - Balloon loops past Copperbell Depot and out on the Saltmesa salt flat let trains turn without a turntable.
+  - The Saltmesa branch leaves the main line just south of the junction, crosses the river on a 32 m timber trestle and stops at Saltmesa Halt.
+  - Where lines meet, the later one takes the earlier one's height, so switches meet flush.
+- Track: a gravel ballast shoulder, one instanced mesh of ties (3,628), steel rails swept along every line, mileposts, and buffer stops where a line really ends.
+- Three stations, each with:
+  - a stone-faced plank platform
+  - a board-and-batten depot with a telegrapher's bay, a canopy over the platform and name boards
+  - benches, baggage carts and milk cans, platform lamps
+  - a water tower with a swinging spout, a semaphore signal and freight crates
+- The map and minimap draw the railroad as a line with cross ties.
+
+**18b: steam trains** (transport/Trains.js, RollingStock.js, Track.js, Ride.js; audio/synth/Machines.js)
+- Rolling stock, built in code:
+  - a 4-4-0 "American": diamond stack, brass domes and bell, headlamp, cowcatcher, wooden cab, rods that move with the drivers
+  - its tender, an open-platform coach with seats inside, a baggage and mail car
+  - boxcars, flatcars carrying logs and rails, Copper Gulch ore cars, a caboose with a cupola
+- Every car rides its two trucks along the line, so cars bend round curves and pitch on grades. Wheels are drawn instanced, one mesh per wheel size per train.
+- Two services:
+  - **Saltmesa Mixed** (No. 60 "Grey Wolf", baggage car and two coaches): runs a 2.5 km circuit (Saltmesa Halt, Ironhorn northbound, Copperbell Depot, Ironhorn southbound).
+  - **Fort Granger Freight** (No. 25 "Echo", ten cars): comes in from beyond the south edge, takes water at Ironhorn, turns on the Copperbell loop and leaves.
+- The main line north of the junction is one signal block. A train holds 45 m short of the junction until the block is free.
+- Trains accelerate and brake to platform stops, slow for curves (√(a·R)), and chuff and puff smoke four times per driver turn. The cylinder cocks hiss when starting. They ring the bell in stations and whistle on departure and at Eli on the track. Rail joints clack, the rolling roar and the idling air pump are positional loops, and the headlamp glows at night.
+- Riding:
+  - At a stop, E at a coach door buys a $1 ticket and seats Eli.
+  - The camera rides along. Get off at any stop.
+  - The 'vehicle' player state and Ride.js handle every vehicle the same way.
+- Standing on the track in front of a moving train is deadly. Cars near Eli are solid.
+- Sounds are synthesized like the rest: chuff, three-chime whistle, bell, hiss, idle, rail clack, rolling.
+
+**18c: road traffic** (transport/Traffic.js, Routes.js, Wagons.js)
+- Seven round trips on the road graph, on the right-hand lane, with a teardrop U-turn at each end:
+  - two Overland stages (Fort Granger ↔ Copperbell ↔ Saltmesa; Ironhorn ↔ Copperbell ↔ Blackstone Estate)
+  - the Greywind lumber wagon, the Copper Gulch ore wagon, an emigrant wagon
+  - the McCall hay wagon and the Voss supply wagon
+- How many run: Low 2, Medium 4, High 7.
+- Models:
+  - a Concord stagecoach on leather thoroughbraces (sways), with a driver and a shotgun guard
+  - covered, lumber, ore and farm wagons with turning and steering wheels
+- Teams: real horses (draft or quarter) walk the road ahead of each wagon. They wear harness instead of a saddle (`harness: true` in resolveHorse), with collars on the neck bone. Their gaits come from their own motion.
+- Wagons stop at each place, follow one another, wait for Eli if he stands in the road (the driver hollers) and hurt him if they run him down.
+- Eli can ride inside a stage ($2) and get out at any stop.
+
+**18d: machines you use** (transport/Vehicles.js)
+- **Traction engine No. 7** in the Ironhorn yard:
+  - E climbs on; W/S work the regulator (3.6 m/s ahead, 1.4 astern); A/D steer (bicycle model); H whistles; E steps down when stopped.
+  - It tilts with the ground under its four wheels, stops at deep water and buildings, knocks people aside, and chuffs with the flywheel.
+  - It stays where you leave it (saved).
+- **Mirror Lake Belle**, a stern-wheel paddle steamer:
+  - She tours a 54 m circle on Mirror Lake from a new landing on the north shore (dock, bollards, ticket booth, lamp).
+  - Board for 50¢, sit or stand on deck, step ashore when she ties up.
+  - The wheel turns and splashes, twin stacks smoke, a deep whistle sounds at departure, and she bobs gently.
+
+**18e: more of everything**
+- **Ironhorn Junction** (town/NewPlaces.js), on Depot Street (a new road):
+  - The Grey Wolf saloon: Kenji Mori says "irasshaimase".
+  - Mehtab & Co. Mercantile: sells Assam tea, a new item.
+  - The Railroad Hotel, the telegraph and land office with a bounty board.
+  - Ironhorn Livery: sells a thoroughbred named Tezpur.
+  - A smithy, a boarding house, homes, a section house, stock pens with a loading chute, stacked ties and rails, and a handcar.
+  - Six new shops with keepers on schedules, plus seven new signs.
+- **Copper Gulch Mine**:
+  - a 13 m timber headframe with a sheave wheel and a hoist house
+  - an adit in a spoil bank with a tramway and ore carts
+  - an ore bin and chute, and the stamp mill with five stamps and a smoking stack
+  - the assay office (buys valuables), a bunkhouse, a powder magazine, tailings heaps, a water tower and a tent
+  - a new mine road from the estate
+- **Three homesteads** (McCall, Ortega, Voss), each with:
+  - a house, a barn, a windmill and well
+  - two fenced fields (corn or wheat), haystacks, a chicken coop, woodpile, laundry line and outhouse
+  - their own trail
+- **People** (Spawner):
+  - Budgets rise to Low 10, Medium 18, High 34.
+  - New areas with schedules built from each place's spots: Ironhorn townsfolk, passengers at the depots, the track gang at the rails, miners working the adit, carts, mill and shaft, and farm families in their fields.
+- **Nature:**
+  - Trees, shrubs and rocks are denser by preset (Low ×1, Medium ×1.2, High ×1.45, caps to match).
+  - Animal caps rise to 6 / 12 / 22.
+  - A wolf pack comes down to the Copper Gulch tailings once a night.
+- **Props** (world/Density.js, scaled Low 0.6×, High 1.6×):
+  - the railroad's telegraph line
+  - wayside camps, freight left for collection, broken-down wagons, cairns, desert skulls, haystacks
+  - prospectors' claims with sluices along the river, graves with crosses and pickets, fenced pastures outside the towns
+- **References for Aamir:** a wolf-named engine and saloon, Mehtab & Co., Assam tea from Calcutta, a horse named Tezpur, a Japanese-speaking bartender, and a professor's self-balancing "Echo" (the freight engine's name).
+- New rumors (7) point at all of it.
+
+**Tests:**
+- **Node:** 66 pass (3 new):
+  - rail beds flush, grades, joins, trestle, stations
+  - the routes close, curve limits, stop order
+  - every traffic round trip stays on the roads and out of the water
+- **Syntax check:** all 207 files pass.
+- **tests/test-transport.html self-check: PASS** at Low and High.
+  - Both trains reach every stop, and the block is never shared.
+  - Eli rides 190 m to Copperbell Depot, steps off onto the platform and pays $1.
+  - The engine drives 17 m and stops.
+  - The steamer goes round and ties up.
+  - All 7 wagons reach stops.
+  - 51 buildings in 9 places, 188 props, no errors.
+- **All 20 test pages:** load headless with no errors and "missing: none".
+- **Full game:**
+  - Low, High and an Android phone layout (915×412, touch) all load with no errors.
+  - At Ironhorn: Low 312 draw calls / 524k triangles; High 482 / 1.49 M triangles; JS heap 213 MB on Low and 369 MB on High.
+- **Saves:** save and reload bring back the trains' positions and the engine where it was parked.

@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Part 18 test: railroad, traffic, machines and the busier world</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap">
+  <link rel="stylesheet" href="../style.css">
+  <script type="importmap">
+  { "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  } }
+  </script>
+  <style>
+    .tr-help { position: fixed; left: calc(12px + var(--safe-left)); top: calc(12px + var(--safe-top)); z-index: 55; width: min(380px, 86vw); padding: 12px 14px; font-size: 13px; line-height: 1.35; max-height: calc(100vh - 24px); overflow: auto; }
+    .tr-help h2 { font-size: 19px; margin-bottom: 4px; }
+    .tr-help p { margin: 2px 0 6px; }
+    .tr-row { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; align-items: center; }
+    .tr-row .sd-button { min-height: 40px; padding: 4px 8px; font-size: 12px; width: auto; flex: 1 1 auto; }
+    .tr-row label { display: flex; gap: 6px; align-items: center; min-height: 34px; }
+    .tr-stats { position: fixed; right: calc(12px + var(--safe-right)); bottom: calc(12px + var(--safe-bottom)); z-index: 55; padding: 8px 10px; font: 11px/1.35 ui-monospace, Consolas, monospace; white-space: pre; max-width: 52vw; overflow: hidden; }
+    .tr-wait { position: fixed; inset: 0; display: grid; place-items: center; z-index: 80; background: rgba(29, 22, 16, 0.6); color: #efe2c2; font: 20px Rye, Georgia, serif; }
+    .tr-show { position: fixed; left: calc(12px + var(--safe-left)); bottom: calc(12px + var(--safe-bottom)); z-index: 55; min-height: 48px; width: auto; }
+    #check { font-weight: bold; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="ui-root"></div>
+  <div id="touch-root"></div>
+  <aside class="sd-panel tr-help" id="help">
+    <h2 class="sd-title">Part 18 test: steam and a busier world</h2>
+    <p>The whole world loads. Jump to a place, then try the machines: board a train when it stands at a platform (E at a coach door), drive the traction engine (E at the footplate, W/S regulator, A/D steer, H whistle), ride the steamer from the Mirror Lake landing, or take the stage. "Fast-forward" runs the trains, wagons and the boat ahead. The self-check runs everything automatically and reports PASS or FAIL.</p>
+    <div class="tr-row" id="go"></div>
+    <div class="tr-row">
+      <button class="sd-button" type="button" id="train">Next train to me</button>
+      <button class="sd-button" type="button" id="board">Board it</button>
+      <button class="sd-button" type="button" id="engine">Drive engine</button>
+      <button class="sd-button" type="button" id="boat">Ride steamer</button>
+      <button class="sd-button" type="button" id="stage">Catch the stage</button>
+      <button class="sd-button" type="button" id="ff">Fast-forward 60 s</button>
+      <button class="sd-button" type="button" id="off">Get off</button>
+    </div>
+    <div class="tr-row">
+      <label>Time <input type="range" id="time" min="0" max="24" step="0.1" value="16.5" style="width:150px"> <output id="timeOut"></output></label>
+      <label><input type="checkbox" id="run" checked> Clock runs</label>
+    </div>
+    <div class="tr-row">
+      <label>Quality <select id="quality"><option>low</option><option>medium</option><option>high</option></select></label>
+      <button class="sd-button" type="button" id="money">+$20</button>
+      <button class="sd-button" type="button" id="check">Self-check</button>
+      <button class="sd-button" type="button" id="hide">Hide</button>
+    </div>
+    <p id="result"></p>
+  </aside>
+  <button class="sd-button tr-show" type="button" id="show" hidden>Controls</button>
+  <pre class="sd-panel tr-stats" id="stats">loading…</pre>
+  <div class="tr-wait" id="wait">Laying track…</div>
+  <script type="module">
+    import * as THREE from 'three';
+    import { Game } from '../src/core/Game.js';
+    import { loadModules } from '../src/core/ModuleLoader.js';
+    import { MODULES } from '../src/core/modules.js';
+    import { WORLD } from '../src/data/world.js';
+
+    const $ = (id) => document.getElementById(id);
+    const game = new Game({ canvas: $('game-canvas'), uiRoot: $('ui-root'), touchRoot: $('touch-root'), debug: true });
+    await game.initCore();
+    const t0 = performance.now();
+    const report = await loadModules(game, MODULES);
+    await game.initModules(MODULES);
+    const loadMs = performance.now() - t0;
+    const player = game.player, sky = game.sys('sky'), T = game.get('terrain');
+    const rr = game.get('railroad'), trains = game.get('trains'), traffic = game.get('traffic'), veh = game.get('vehicles'), dens = game.get('density'), towns = game.get('towns');
+    sky.setTime?.(16.5);
+    game.start(); game.setState('playing');
+    const errors = []; window.addEventListener('error', (e) => errors.push(e.message)); const cerr = console.error; console.error = (...a) => { errors.push(a.map(String).join(' ')); cerr(...a); };
+    const go = (x, z, yaw = null) => { if (player.state === 'vehicle') game._ride?.leave(); if (player.state === 'mounted') player.dismount(); player.teleport(x, z); if (yaw !== null) { player.yaw = yaw; game.cameraRig.yaw = yaw; } T.chunks?.buildAround?.(x, z); };
+    go(168, 392, Math.PI);
+    $('wait').remove();
+
+    // ---------- places
+    const button = (row, label, fn) => { const b = document.createElement('button'); b.className = 'sd-button'; b.type = 'button'; b.textContent = label; b.addEventListener('click', fn); $(row).append(b); };
+    const platform = (id) => () => { const st = rr.station(id); if (!st) return; const p = st.position.clone().add(new THREE.Vector3(Math.sin(st.yaw + Math.PI / 2), 0, Math.cos(st.yaw + Math.PI / 2)).multiplyScalar(st.side * 3)); go(p.x, p.z, st.yaw); };
+    button('go', 'Ironhorn depot', platform('ironhorn'));
+    button('go', 'Copperbell Depot', platform('copperbell'));
+    button('go', 'Saltmesa Halt', platform('saltmesa'));
+    button('go', 'Trestle', () => { const b = T.railBridges?.[0]; if (b) go(b.x + b.dirZ * 20, b.z - b.dirX * 20); });
+    button('go', 'Depot Street', () => go(100, 421, -Math.PI / 2));
+    button('go', 'Copper Gulch', () => go(WORLD.locations.copperGulchMine.x + 30, WORLD.locations.copperGulchMine.z - 30));
+    button('go', 'McCall homestead', () => go(WORLD.locations.mccallHomestead.x + 25, WORLD.locations.mccallHomestead.z + 25));
+    button('go', 'Lake landing', () => { const d = veh.boat?.dock; if (d) go(d.shoreX + Math.cos(d.ang) * 6, d.shoreZ + Math.sin(d.ang) * 6); });
+    button('go', 'Engine yard', () => { const e = veh.engine; go(e.board.x + 2, e.board.z + 2); });
+
+    // ---------- actions
+    const nearestTrain = () => trains.list.filter((t) => !t.def.freight).sort((a, b) => a.headPos.distanceTo(player.position) - b.headPos.distanceTo(player.position))[0];
+    $('train').addEventListener('click', () => { // put the Mixed at the nearest of its stops to Eli
+      const t = trains.list.find((x) => !x.def.freight); let best = 0, bd = Infinity;
+      t.stops.forEach((s, i) => { const st = s.station; if (st) { const d = st.position.distanceTo(player.position); if (d < bd) { bd = d; best = i; } } });
+      t.S = t.stops[best].S - 0.5; t.stopIdx = best; t.state = 'dwell'; t.wait = 40; t.atStop = t.stops[best]; t.v = 0; t.update(0.01);
+    });
+    $('board').addEventListener('click', () => { const t = nearestTrain(); if (t.state !== 'dwell') { game.ui.notify('The train has to be standing at a stop.'); return; } trains.board(t, t.cars.find((c) => c.kind === 'coach')); });
+    $('engine').addEventListener('click', () => { const e = veh.engine; go(e.board.x, e.board.z); setTimeout(() => veh.drive(), 50); });
+    $('boat').addEventListener('click', () => { const b = veh.boat; if (!b) return; b.state = 'dwell'; b.wait = 30; b.a = b.stopA; go(b.dock.x + Math.cos(b.dock.ang) * 1.5, b.dock.z + Math.sin(b.dock.ang) * 1.5); player.position.y = b.level + 1.1; setTimeout(() => veh.boardBoat(), 50); });
+    $('stage').addEventListener('click', () => { const v = traffic.list.find((x) => x.route.kind === 'stage'); if (!v) return; const s = v.stops.find((x) => !x.offmap) || v.stops[0]; v.S = s.S - 0.4; v.stopIdx = v.stops.indexOf(s); v.state = 'dwell'; v.atStop = s; v.wait = 30; v.update(0.01, traffic.list); const d = v._doorPos || v.group.position; go(d.x, d.z); setTimeout(() => traffic.board(v), 50); });
+    $('ff').addEventListener('click', () => { for (let i = 0; i < 600; i++) { for (const t of trains.list) t.update(0.1); for (const v of traffic.list) v.update(0.1, traffic.list); veh._updateBoat?.(0.1); } });
+    $('off').addEventListener('click', () => game._ride?.leave());
+    $('time').addEventListener('input', (e) => sky.setTime?.(Number(e.target.value)));
+    $('run').addEventListener('change', async (e) => { const S = (await import('../src/world/Sky.js')).TUNING; S.freezeTime = !e.target.checked; });
+    $('quality').value = game.quality.name;
+    $('quality').addEventListener('change', (e) => { game.settings.set('quality', e.target.value); location.reload(); });
+    $('money').addEventListener('click', () => game.sys('wallet').add(20, 'test'));
+    $('hide').addEventListener('click', () => { $('help').hidden = true; $('show').hidden = false; });
+    $('show').addEventListener('click', () => { $('help').hidden = false; $('show').hidden = true; });
+
+    // ---------- self-check (also used by the headless test round)
+    window.__selfCheck = async () => {
+      const out = [], ok = (cond, msg) => { out.push(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); return cond; };
+      const sim = (sec, dt = 0.1) => { for (let i = 0; i < sec / dt; i++) { for (const t of trains.list) t.update(dt); for (const v of traffic.list) v.update(dt, traffic.list); veh._updateBoat?.(dt); } };
+      ok(rr.lines.size === 4 && rr.stations.length === 3, `railroad: ${rr.lines.size} lines, ${rr.stations.length} stations, ${rr.stats.ties} ties`);
+      ok(trains.list.length === 2, `trains: ${trains.list.map((t) => `${t.name} (${t.cars.length} cars)`).join(', ')}`);
+      // trains run their timetable: every stop reached, the block held by one train at a time, no two trains overlap
+      const seen = new Set(); let overlap = 0, maxV = 0, owners = new Set();
+      for (let i = 0; i < 9000; i++) {
+        for (const t of trains.list) { t.update(0.1); if (t.state === 'dwell') seen.add(`${t.id}:${t.atStop?.station?.id || 'offmap'}`); maxV = Math.max(maxV, t.v); }
+        const [a, b] = trains.list; if (trains.blockOwner) owners.add(trains.blockOwner.id);
+        if (a.block && b.block) overlap++;
+      }
+      ok(['mixed:saltmesa', 'mixed:ironhorn', 'mixed:copperbell', 'freight:ironhorn', 'freight:offmap'].every((k) => seen.has(k)), `every stop reached (${[...seen].join(', ')})`);
+      ok(overlap === 0 && owners.size === 2, `signal block: never shared, used by ${[...owners].join(' and ')}`);
+      ok(maxV > 9 && maxV <= 13.01, `top speed ${maxV.toFixed(1)} m/s`);
+      // ride the Mixed: board, travel, get off at the next station
+      const t = trains.list.find((x) => !x.def.freight), money = game.sys('wallet').money;
+      t.S = t.stops[1].S - 0.5; t.stopIdx = 1; t.state = 'dwell'; t.wait = 20; t.atStop = t.stops[1]; t.update(0.01);
+      game.sys('wallet').add(5, 'test');
+      const boarded = trains.board(t, t.cars.find((c) => c.kind === 'coach'));
+      ok(boarded && player.state === 'vehicle', 'boarded a coach');
+      t.wait = 0.2; let moved = 0; const p0 = player.position.clone();
+      for (let i = 0; i < 4000 && !(t.state === 'dwell' && t.atStop?.station && moved > 100); i++) { t.update(0.1); game._ride.update(); game._ride._frame = -i; moved = player.position.distanceTo(p0); }
+      ok(moved > 100 && t.atStop?.station, `rode ${moved.toFixed(0)} m to ${t.atStop?.station?.name}`);
+      game._ride.leave();
+      ok(player.state === 'onFoot' && player.position.distanceTo(t.atStop.station.position) < 30, 'stepped off onto the platform');
+      ok(Math.abs(game.sys('wallet').money - (money + 5 - 1)) < 0.01, 'paid the $1 fare');
+      // the traction engine: drive forward and turn
+      const e = veh.engine; go(e.board.x, e.board.z); const start = e.position.clone();
+      ok(veh.drive(), 'climbed onto the traction engine');
+      for (let i = 0; i < 160; i++) { game.input.move.y = 1; game.input.move.x = i > 80 ? 1 : 0; veh._updateEngine(0.1); }
+      game.input.move.y = 0; game.input.move.x = 0; for (let i = 0; i < 60; i++) veh._updateEngine(0.1);
+      ok(start.distanceTo(e.position) > 15 && Math.abs(e.speed) < 0.4, `drove ${start.distanceTo(e.position).toFixed(0)} m and stopped`);
+      game._ride.update(); game._ride.leave(); ok(player.state === 'onFoot' && !veh.driving, 'stepped down');
+      // the steamer goes once round the lake and ties up again
+      const b = veh.boat;
+      if (b) { b.state = 'dwell'; b.wait = 0.1; let ran = false, back = false; for (let i = 0; i < 2000; i++) { veh._updateBoat(0.1); if (b.state === 'run') ran = true; if (ran && b.state === 'dwell') { back = true; break; } } ok(back, `steamer went round (R ${b.R.toFixed(0)} m) and tied up`); }
+      // traffic: every vehicle moves and reaches stops
+      const reached = new Set(); for (let i = 0; i < 9000; i++) for (const v of traffic.list) { v.update(0.1, traffic.list); if (v.state === 'dwell') reached.add(v.id); }
+      ok(traffic.list.length >= 2 && reached.size === traffic.list.length, `traffic: ${traffic.list.length} vehicles, all reached a stop`);
+      // places and people
+      ok(['ironhorn', 'mine', 'mccallHomestead', 'ortegaHomestead', 'vossHomestead'].every((id) => towns.towns.has(id)), `places: ${towns.stats.buildings} buildings in ${towns.towns.size} places`);
+      ok(dens.stats.props > 40, `density: ${dens.stats.props} props, ${dens.stats.camps} camps, ${dens.stats.claims} claims, ${dens.stats.graves} graves`);
+      ok(errors.length === 0, `no errors${errors.length ? ': ' + errors.slice(0, 2).join(' | ') : ''}`);
+      const pass = out.every((l) => l.startsWith('ok'));
+      $('result').textContent = `${pass ? 'PASS' : 'FAIL'} — ${out.filter((l) => !l.startsWith('ok')).join(' · ') || 'everything ran'}`;
+      console.info(`[selfcheck] ${pass ? 'PASS' : 'FAIL'}\n${out.join('\n')}`);
+      return { pass, out };
+    };
+    $('check').addEventListener('click', () => window.__selfCheck());
+
+    // ---------- readout
+    let k = 0;
+    const loop = () => {
+      requestAnimationFrame(loop);
+      if ((k = (k + 1) % 6)) return;
+      const info = game.renderer.info.render, h = sky.timeOfDay ?? 0;
+      $('timeOut').textContent = `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
+      const tr = trains.list.map((t) => `${t.name}: ${t.state}${t.holding ? ' (signal)' : ''}${t.block ? ' [block]' : ''} ${t.v.toFixed(1)} m/s${t.atStop?.station ? ' at ' + t.atStop.station.name : ''}`);
+      const tf = traffic.list.map((v) => `${v.id} ${v.state} ${v.v.toFixed(1)}${v.atStop ? ' @' + v.atStop.place : ''}`).join(' · ');
+      $('stats').textContent = [
+        `${game.fps.toFixed(0)} fps · cpu ${game.frameMs.toFixed(1)} ms · ${info.calls} calls · ${(info.triangles / 1000).toFixed(0)}k tris · ${game.quality.name}`,
+        ...tr,
+        `traffic: ${tf}`,
+        `engine ${veh.engine.speed.toFixed(1)} m/s${veh.driving ? ' (driving)' : ''} · steamer ${veh.boat ? `${veh.boat.state} ${veh.boat.speed.toFixed(1)} m/s` : '-'}`,
+        `eli: ${player.state}${player.vehicle ? ' on ' + (player.vehicle.name || player.vehicle.id) : ''} · $${game.sys('wallet').money.toFixed(2)} · npcs ${game.get('npcs').list.length} · horses ${game.get('horses').horses.size} · animals ${game.get('wildlife').list.length}`,
+        `towns ${towns.stats.buildings} buildings · density ${dens.stats.props} props · load ${(loadMs / 1000).toFixed(1)} s · missing: ${report.missing.join(', ') || 'none'}`,
+      ].join('\n');
+    };
+    loop();
+  </script>
+</body>
+</html>

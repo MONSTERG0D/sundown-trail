@@ -2,7 +2,7 @@
 
 An original open-world western for Android, iOS and desktop browsers, inspired by the feel of Red Dead Redemption 2, built part by part. Everything (models, animation, effects, sound, music) is generated in code.
 
-**Status:** Part 15, the story. A new game opens at dawn on the Fort Granger road and Homecoming teaches you the ropes; from there seven missions take Eli from the ruined ranch to a noon duel in the Saltmesa canyons and a final reckoning with Judge Crane, honest or outlaw, with an epilogue that remembers your choices. Around it: recruitment missions for Hollis, June and Abel, delivery and escort jobs, dead-or-alive bounties from the sheriff's board, three strangers' stories, and twelve kinds of road encounter. Missions have checkpoints, cutscenes you can skip, and title cards; the HUD, map, journal and everything from Parts 1–14 are still there.
+**Status:** Part 18, steam and a busier world. The Ashwater & Southern railroad runs from the south edge to Ironhorn Junction and Copperbell Depot, with a branch over the river to Saltmesa Halt. Two steam trains keep a timetable: you can ride the Saltmesa Mixed for a dollar. Stagecoaches and freight wagons drawn by horse teams work the roads. You can drive a steam traction engine from the Ironhorn yard and take the paddle steamer round Mirror Lake. Ironhorn Junction, Copper Gulch Mine and three homesteads are new, with more people on daily routines, denser woods, more animals and props everywhere. Everything from Parts 1–17 is still there: the story (Homecoming to the reckoning with Judge Crane), jobs, bounties, strangers, encounters, the ranch, photo mode and the Android app.
 
 ## Run it
 
@@ -26,6 +26,7 @@ Useful extras:
 - `http://localhost:8000/tests/test-combat.html` is the practice range: bottles, paper targets out to 200 m, swinging gongs and three walking dummies. There are buttons for every weapon, fists, ammo and reset, toggles for aim assist, target lock, kill cam and Focus level 2, and a live readout of spread, accuracy and Focus.
 - `http://localhost:8000/tests/test-ai.html` is the people lab: a Cinder camp with six bandits to assault and a street with townsfolk, the sheriff and a deputy. There are spawn buttons for every role (including a mounted rider), bounty hunters on demand, vision cones and brain-state labels, difficulty sliders and a live law readout (wanted level, witnesses, search circle).
 - `http://localhost:8000/tests/test-social.html` is the street: Mae, Earl the drunk, a preacher, a lost traveler, a card sharp, a thug, the sheriff and townsfolk to greet, antagonize, defuse and rob. There is an honor slider, buttons to draw a gun or get wanted, and a dialogue playground where you can paste your own tree as JSON.
+- `http://localhost:8000/tests/test-transport.html` is the Part 18 lab: the whole world with jumps to the depots, the trestle, Depot Street, the mine, a homestead, the lake landing and the engine yard; buttons to bring the train to you, board it, drive the engine, ride the steamer, catch the stage and fast-forward; a live readout of every train (signal block, speed, stop), the wagons and the steamer; and a self-check that runs it all and reports PASS or FAIL.
 - `http://localhost:8000/tests/test-town.html` walks Copperbell standalone: teleport to any building or outpost, scrub the time to dusk, add money or pelts, give yourself a bounty, and watch the townsfolk's routines (the saloon fills in the evening). The readout shows draw calls, the zone you're in and the shop log.
 - `http://localhost:8000/tests/test-hunting.html` is the hunting ground: a clearing in the pines with spawn buttons for every animal (single or a whole group), a wind arrow and wind slider, a pelt-quality and AI-state overlay, a hunting kit (bow, repeater, rolling-block, shotgun), make camp, empty the cores to test eating, and a time slider for wolves at night.
 - `http://localhost:8000/tests/test-audio.html` is the soundboard. Click once to start the sound. It has every synthesized sound by group, gunshots fired in a canyon, mountains or a valley to compare the echoes, a sound circling you to test direction and distance, and an ambience mixer (biome, hour, weather, wind, indoors, a call now, the church bell). The readout shows voices (24 at most), rendering and the current mix.
@@ -75,6 +76,9 @@ The `android/` folder is an Android Studio project (plain Java) that wraps the g
 | Satchel: eat, drink, give the horse food | I | — | Left |
 | Pause | Esc or P | Pause button | Start |
 | Photo mode (free camera, filters, take a photo) | K, or Photo mode in the pause menu | Photo mode in the pause menu | Photo mode in the pause menu |
+| Board a train, the stage or the steamer (at a stop; pay the fare) | E at a coach door, the stage door or the landing | Context button | X |
+| Get off (when it has stopped) | E | Context button | X |
+| Drive the traction engine: climb on, regulator, steer, whistle, step down | E at the footplate, W / S, A / D, H, E when stopped | Context button, joystick, Horse button | X, left stick, Y |
 
 All keys can be rebound in Settings.
 
@@ -129,6 +133,10 @@ src/audio/                SFX (the catalog, aliases, footsteps, horse sounds, gu
 src/audio/Music.js        the score: the band rendered into a sampler, bar-by-bar scheduling on the audio clock, mood changes on the bar line, stingers, the diegetic saloon piano
 src/audio/music/          Instruments (sampler), Moods (keys, tempos, parts), Composer (progressions, voice leading, the motif and its transformations), Sequencer (humanized timing), Director (mood from play)
 src/audio/synth/          the synthesis kit (noise, filters, FM, plucks, formants, loops) and the sounds: weapons, foley, creatures, nature, interface
+src/world/Railroad.js     the railroad: track, ballast, ties and rails swept along the carved beds, the trestle, stations, buffer stops
+src/world/Density.js      the busier world: telegraph along the line, wayside camps, claims, graves, pastures; the wolf pack at the mine
+src/transport/            Track (rail lines, routes), Trains, RollingStock (4-4-0, tender, coaches, freight cars), Traffic and Routes (stage and wagons), Wagons and Vehicles (traction engine, paddle steamer), Ride (sitting in or on any of them)
+src/town/NewPlaces.js     Ironhorn Junction, Copper Gulch Mine and the three homesteads
 src/ai/                   NPCs (NPCSystem, NPC, Brain, Perception, Navigation, Tactics, Spawner) and the law (LawSystem: crimes, witnesses, bounties, wanted)
 android/                  the Android Studio project for Google Play (ANDROID_RELEASE.md is the guide)
 vendor/                   three.js and the Rye font, bundled for the offline Android app
