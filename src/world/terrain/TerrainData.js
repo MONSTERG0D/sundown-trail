@@ -20,6 +20,7 @@ export class TerrainData {
     this.heights = data.heights;
     this.river = data.river; this.lake = data.lake; this.pads = data.pads;
     this.roads = data.roads; this.bridges = data.bridges; this.fords = data.fords;
+    this.rails = data.rails || []; this.railBridges = data.railBridges || []; // Part 18
     this.waterfall = data.river.waterfall;
     let max = -Infinity;
     for (let i = 0; i < data.heights.length; i++) if (data.heights[i] > max) max = data.heights[i];
@@ -66,6 +67,7 @@ export class TerrainData {
       dist = bilinear(d.roadCoarse, x, z, d.roadCoarseN, d.roadCoarseSpacing, ORIGIN);
       return { onRoad: false, distance: dist, trail: false, bridge: false };
     }
+    if (kind >= 4) return { onRoad: false, distance: dist, trail: false, bridge: false, rail: true, railBridge: kind === 5 }; // Part 18: the railroad bed is not a road
     const half = kind === 2 ? CARVE.trailHalfWidth : CARVE.roadHalfWidth;
     return { onRoad: dist <= half, distance: dist, trail: kind === 2, bridge: kind === 3 };
   }

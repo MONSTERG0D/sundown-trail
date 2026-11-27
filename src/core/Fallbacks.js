@@ -87,6 +87,12 @@ export const FALLBACKS = {
   missions: { active: null, register: noop, start: no, complete: noop, fail: noop, available: empty },
   encounters: { active: null, trigger: no },
   photo: {},
+  // Added in Part 18
+  railroad: { lines: new Map(), stations: [], line: none, station: none, nearestTrack: none },
+  trains: { list: [], board: no },
+  traffic: { list: [] },
+  vehicles: { list: [] },
+  density: {},
 };
 for (const fb of Object.values(FALLBACKS)) fb.isFallback = true;
 

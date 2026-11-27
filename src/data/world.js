@@ -17,6 +17,14 @@ export const WORLD = Object.freeze({
     stoneArch: { name: 'Stone Arch', x: -700, z: 420, radius: 25, type: 'landmark' },
     mirrorLake: { name: 'Mirror Lake', x: -260, z: -560, radius: 70, type: 'lake' },
     fortGrangerRoad: { name: 'Fort Granger road', x: 1000, z: -80, radius: 20, type: 'edge' },
+    // Added in Part 18: the railroad's towns and stations, a mine and three homesteads
+    ironhornJunction: { name: 'Ironhorn Junction', x: 118, z: 420, radius: 70, type: 'town' },
+    copperbellDepot: { name: 'Copperbell Depot', x: 150, z: 190, radius: 30, type: 'station' },
+    saltmesaHalt: { name: 'Saltmesa Halt', x: -425, z: 650, radius: 30, type: 'station' },
+    copperGulchMine: { name: 'Copper Gulch Mine', x: 470, z: 430, radius: 45, type: 'mine' },
+    mccallHomestead: { name: 'McCall homestead', x: -330, z: 240, radius: 35, type: 'homestead' },
+    ortegaHomestead: { name: 'Ortega homestead', x: -640, z: 300, radius: 35, type: 'homestead' },
+    vossHomestead: { name: 'Voss homestead', x: 340, z: -160, radius: 35, type: 'homestead' },
   },
   /** River control points, north to south; it fades into the salt pan at the last point. */
   river: [[120, -1000], [150, -640], [60, -380], [-10, -120], [-20, 60], [-60, 300], [-200, 560], [-420, 880]],
@@ -30,6 +38,29 @@ export const WORLD = Object.freeze({
     { id: 'hideoutTrail', from: 'saltmesaPost', to: 'cinderHideout', trail: true, points: [[-560, 640], [-650, 740], [-760, 800], [-820, 860]] },
     { id: 'greywindRoad', from: 'copperbell', to: 'lumberCamp', switchbacks: true, points: [[40, 60], [70, -100], [110, -300], [170, -460], [230, -560], [200, -620], [280, -660], [320, -720]] },
     { id: 'lakeTrail', from: 'ranch', to: 'mirrorLake', trail: true, points: [[-420, -160], [-380, -300], [-300, -440], [-260, -560]] },
+    // Added in Part 18
+    { id: 'mineRoad', from: 'blackstoneEstate', to: 'copperGulchMine', points: [[620, 180], [585, 260], [540, 340], [470, 430]] },
+    { id: 'junctionRoad', from: 'copperbell', to: 'ironhornJunction', points: [[18, 202], [60, 216], [100, 252], [118, 330], [128, 412]] },
+    { id: 'homesteadTrail', from: 'ranch', to: 'ortegaHomestead', trail: true, points: [[-420, -160], [-360, -60], [-300, 0], [-320, 140], [-330, 240], [-480, 280], [-640, 300]] },
+    { id: 'vossTrail', from: 'copperbell', to: 'vossHomestead', trail: true, points: [[420, 21], [390, -60], [340, -160]] },
+  ],
+  /**
+   * Added in Part 18: the railroad (standard gauge 1.435 m). The main line comes in from the south edge (Fort Granger
+   * and the world beyond), stops at Ironhorn Junction and ends in a balloon loop past Copperbell Depot, so trains turn
+   * without a turntable; the Saltmesa branch leaves the main line just south of the junction, crosses the river on a
+   * trestle, stops at Saltmesa Halt and turns on a second loop out on the salt flat. Carved like roads, 2 % grades.
+   */
+  railways: [
+    { id: 'mainLine', from: 'south', to: 'copperbellDepot', points: [[100, 1030], [100, 880], [105, 760], [118, 640], [140, 530], [160, 455], [160, 340], [155, 260], [150, 175]] },
+    { id: 'copperbellLoop', from: 'copperbellDepot', to: 'mainLine', loop: true, points: [[150, 175], [158, 140], [185, 122], [215, 135], [228, 170], [222, 215], [200, 245], [175, 268], [163, 284], [157.6, 300]] },
+    { id: 'saltmesaBranch', from: 'ironhornJunction', to: 'saltmesaHalt', bridge: [-130, 450], points: [[160, 455], [155, 478], [138, 497], [110, 505], [60, 495], [-40, 460], [-135, 455], [-240, 520], [-340, 600], [-450, 662], [-505, 690]] },
+    { id: 'saltmesaLoop', from: 'saltmesaHalt', to: 'saltmesaBranch', loop: true, points: [[-505, 690], [-545, 715], [-565, 750], [-550, 785], [-515, 795], [-485, 775], [-476, 740], [-474, 708], [-468, 684], [-455, 664.5]] },
+  ],
+  /** Added in Part 18: stations (the train stops with the middle of the platform here). */
+  stations: [
+    { id: 'ironhorn', name: 'Ironhorn Junction', line: 'mainLine', x: 160, z: 405, side: 1 },
+    { id: 'copperbell', name: 'Copperbell Depot', line: 'mainLine', x: 152, z: 214, side: 1 },
+    { id: 'saltmesa', name: 'Saltmesa Halt', line: 'saltmesaBranch', x: -420, z: 645, side: 1 },
   ],
   /** Bounty regions; terrain.getRegionAt returns the nearest center. */
   regions: {

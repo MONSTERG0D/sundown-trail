@@ -121,6 +121,19 @@ export function* bake(data, { size = 2048, trees = [], makeCanvas = defaultCanva
     ctx.strokeStyle = `${INK}0.85)`; ctx.lineWidth = Math.max(3, 7 / mpp); ctx.stroke(path);
     ctx.strokeStyle = 'rgb(226,206,160)'; ctx.lineWidth = Math.max(1.4, 4.2 / mpp); ctx.stroke(path);
   }
+  // Added in Part 18: the railroad, a thin line with cross ties
+  for (const r of data.rails || []) {
+    const p = r.points, path = new Path2D();
+    for (let i = 0; i < p.length; i += 3) { const x = toPx(p[i]), y = toPx(p[i + 2]); if (i) path.lineTo(x, y); else path.moveTo(x, y); }
+    ctx.strokeStyle = `${INK}0.9)`; ctx.lineWidth = Math.max(1.2, 2 / mpp); ctx.stroke(path);
+    ctx.lineWidth = Math.max(0.8, 1.2 / mpp); ctx.beginPath();
+    const every = Math.max(3, Math.round(12 / (mpp * 2))) * 3, tick = Math.max(2.5, 4.5 / mpp);
+    for (let i = every; i < p.length - 3; i += every) {
+      const dx = p[i + 3] - p[i - 3], dz = p[i + 5] - p[i - 1], l = Math.hypot(dx, dz) || 1, x = toPx(p[i]), y = toPx(p[i + 2]);
+      ctx.moveTo(x - (dz / l) * tick, y + (dx / l) * tick); ctx.lineTo(x + (dz / l) * tick, y - (dx / l) * tick);
+    }
+    ctx.stroke();
+  }
   for (const br of data.bridges || []) {
     const x = toPx(br.x ?? br.cx ?? 0), y = toPx(br.z ?? br.cz ?? 0); ctx.strokeStyle = `${INK}0.9)`; ctx.lineWidth = 1.5;
     for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.moveTo(x - 6 + k * 3, y - 6); ctx.lineTo(x + 6 + k * 3, y + 6); ctx.stroke(); }

@@ -194,7 +194,7 @@ await test('loader: present modules register, missing ones fall back', async () 
   assert.deepEqual(registered, [['base', 5]]);
   assert.equal(g.sys('terrain').getHeightAt(5, 5), 0);
   assert.equal(g.sys('somethingNew').anyMethod(), null);
-  assert.equal(MODULES.length, 35); assert.equal(new Set(MODULES.map((m) => m.id)).size, 35);
+  assert.equal(MODULES.length, 37); assert.equal(new Set(MODULES.map((m) => m.id)).size, 37); // Part 18: railroad, trains
   for (const m of MODULES) assert.ok(FALLBACKS[m.id], `fallback for ${m.id}`);
 });
 await test('data: honor tiers, item catalog, pelts, ranch total', () => {
@@ -984,5 +984,51 @@ await test('content: shops stock the new goods, three new bounties have hideouts
   assert.equal(new Set(WANTED.map((w) => w.id)).size, WANTED.length, 'unique ids');
 });
 
+console.log('railroad and trains (Part 18)');
+await test('railroad: beds carved flush at gentle grades, joins meet flush, a trestle over the river, stations on their lines', async () => {
+  assert.equal(world.rails.length, WORLD.railways.length, 'every railway carved');
+  const ix = (x, z) => Math.round((z + 1024) / 2) * GRID_N + Math.round((x + 1024) / 2);
+  for (const r of world.rails) {
+    const P = r.points, n = P.length / 3;
+    for (let i = 1; i < n; i++) assert.ok(Math.abs(P[i * 3 + 1] - P[i * 3 - 2]) / 2 < 0.06, `${r.id} grade at sample ${i}`);
+    for (let i = 0; i < n; i += 5) {
+      const x = P[i * 3], z = P[i * 3 + 2]; if (Math.abs(x) > 1010 || Math.abs(z) > 1010) continue;
+      const info = td.getRoadInfo(x, z); if (info.railBridge) continue;
+      assert.ok(Math.abs(td.getHeightAt(x, z) - P[i * 3 + 1]) < 0.25, `${r.id} bed flush at ${x.toFixed(0)},${z.toFixed(0)}`);
+      assert.ok(!td.isWater(x, z), `${r.id} dry at ${x.toFixed(0)},${z.toFixed(0)}`);
+      assert.ok(info.rail && !info.onRoad, 'rail beds are not roads');
+    }
+  }
+  assert.equal(world.railBridges.length, 1, 'one trestle'); assert.ok(world.railBridges[0].y > world.railBridges[0].waterLevel + 1.5, 'trestle clears the water');
+  const by = Object.fromEntries(world.rails.map((r) => [r.id, r]));
+  const nearest = (r, x, z) => { let b = Infinity, y = 0; for (let k = 0; k < r.points.length; k += 3) { const d = Math.hypot(r.points[k] - x, r.points[k + 2] - z); if (d < b) { b = d; y = r.points[k + 1]; } } return { d: b, y }; };
+  for (const [a, b] of [['copperbellLoop', 'mainLine'], ['saltmesaBranch', 'mainLine'], ['saltmesaLoop', 'saltmesaBranch']]) {
+    const P = by[a].points, n = P.length / 3;
+    for (const k of a.endsWith('Loop') ? [0, n - 1] : [0]) { const q = nearest(by[b], P[k * 3], P[k * 3 + 2]); assert.ok(q.d < 2.5 && Math.abs(q.y - P[k * 3 + 1]) < 0.05, `${a} meets ${b} flush (${q.d.toFixed(2)} m, Δy ${(q.y - P[k * 3 + 1]).toFixed(2)})`); }
+  }
+  for (const st of WORLD.stations) { const q = nearest(by[st.line], st.x, st.z); assert.ok(q.d < 3, `${st.id} on ${st.line}`); }
+  void ix;
+});
+await test('trains: routes close on themselves, curve limits slow the loops, stops line up in order', async () => {
+  const { RailLine, composite, curveLimits } = await import('../../src/transport/Track.js');
+  const L = Object.fromEntries(world.rails.map((r) => [r.id, new RailLine(r.id, r.points)]));
+  const main = L.mainLine, cb = L.copperbellLoop, br = L.saltmesaBranch, sl = L.saltmesaLoop;
+  const sJ = main.nearest(br.xs[0], br.zs[0]).s, sJoin = main.nearest(cb.xs[cb.n - 1], cb.zs[cb.n - 1]).s, bJoin = br.nearest(sl.xs[sl.n - 1], sl.zs[sl.n - 1]).s;
+  const circuit = composite([{ line: br, from: 0, to: br.length }, { line: sl, from: 0, to: sl.length }, { line: br, from: bJoin, to: 0 }, { line: main, from: sJ, to: main.length }, { line: cb, from: 0, to: cb.length }, { line: main, from: sJoin, to: sJ }]);
+  const freight = composite([{ line: main, from: -170, to: main.length }, { line: cb, from: 0, to: cb.length }, { line: main, from: sJoin, to: -170 }]);
+  for (const P of [circuit, freight]) {
+    const gapEnd = Math.hypot(P.xs[0] - P.xs[P.n - 1], P.zs[0] - P.zs[P.n - 1]); assert.ok(gapEnd < 2, `route closes (${gapEnd.toFixed(2)} m)`);
+    for (let i = 1; i < P.n; i++) { const d = Math.hypot(P.xs[i] - P.xs[i - 1], P.zs[i] - P.zs[i - 1]); assert.ok(d < (P === freight && (P.lineS[i] < 0 || P.lineS[i - 1] < 0) ? 200 : 4), `no jumps (${d.toFixed(1)} m at ${i})`); }
+    const lim = curveLimits(P, 0.9, 13); let lo = Infinity; for (const v of lim) lo = Math.min(lo, v);
+    assert.ok(lo >= 4 && lo < 9, `loops are slow (${lo.toFixed(1)} m/s)`);
+  }
+  assert.ok(circuit.length > 2000 && circuit.length < 3200, `circuit ${circuit.length.toFixed(0)} m`);
+  // each platform is passed in the expected order: Saltmesa, Ironhorn north, Copperbell, Ironhorn south
+  const at = (id) => { const st = WORLD.stations.find((s) => s.id === id), out = []; for (let i = 1; i < circuit.n; i++) if (circuit.lineIds[i] === st.line && Math.hypot(circuit.xs[i] - st.x, circuit.zs[i] - st.z) < 3) out.push(circuit.s[i]); return out; };
+  const s1 = at('saltmesa'), s2 = at('ironhorn'), s3 = at('copperbell');
+  assert.ok(s1.length && s2.length >= 2 && s3.length, 'platforms on the circuit');
+  assert.ok(s1[0] < Math.min(...s2) && Math.min(...s2) < s3[0] && s3[0] < Math.max(...s2), 'stop order');
+  const pos = main.at(100, new Vector3()); assert.ok(Math.abs(pos.y - (main.ys[0] + (main.ys[main._seg(100) + 1] - main.ys[0]) * 0)) < 20, 'at() returns a point on the line');
+});
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

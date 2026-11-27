@@ -21,6 +21,8 @@ export const TUNING = {
   roadSmooth: 20, trailSmooth: 10, roadSmoothPasses: 4, roadGrade: 0.16, trailGrade: 0.28, gradeSlack: 1.25,
   cutSlope: 1.6, maxCutReach: 40, bridgeClearance: 1.8, bridgeSearch: 60, fordRamp: 45, fordFlat: 16,
   coarseSpacing: 32,
+  // Added in Part 18: the railroad bed (kind 4, trestles kind 5): narrower than a road, far gentler grades
+  railHalfWidth: 2.4, railShoulder: 6, railSmooth: 40, railGrade: 0.022,
 };
 
 const K = WORLD.river;
@@ -213,19 +215,29 @@ export function carvePads(heights, river, riverDist, riverIdx, lakeEdge, padMask
 // ---------------------------------------------------------------- roads
 /** Road profiles (smoothed, with bridge decks and a ford), then cut-and-fill into the grid. */
 export function buildRoads(heights, river, riverDist, riverIdx, lakeEdge, roadDist, roadY, roadKind, pads = [], lake = null, padMask = null, T = TUNING) {
-  const paths = [], bridges = [], fords = [];
+  const paths = [], bridges = [], fords = [], rails = [];
   const riverAt = (x, z) => {
     let best = 0, bd = Infinity;
     for (let i = 0; i < river.xs.length; i++) { const d = (river.xs[i] - x) ** 2 + (river.zs[i] - z) ** 2; if (d < bd) { bd = d; best = i; } }
     return { i: best, d: Math.sqrt(bd), w: river.halfWidth[best], level: river.level[best] };
   };
-  for (const def of WORLD.roads) {
-    const trail = !!def.trail, sp = sampleCatmullRom(def.points, SPACING), n = sp.xs.length;
-    const h = new Float64Array(n), locked = new Uint8Array(n), kind = new Uint8Array(n).fill(trail ? 2 : 1);
+  const defs = [...WORLD.roads, ...(WORLD.railways || []).map((r) => ({ ...r, rail: true }))]; // Part 18: rails carve like roads
+  for (const def of defs) {
+    const trail = !!def.trail, rail = !!def.rail, sp = sampleCatmullRom(def.points, SPACING), n = sp.xs.length;
+    const h = new Float64Array(n), locked = new Uint8Array(n), kind = new Uint8Array(n).fill(rail ? 4 : trail ? 2 : 1);
     for (let i = 0; i < n; i++) {
       h[i] = bilinear(heights, sp.xs[i], sp.zs[i]);
       for (const p of pads) if (Math.hypot(sp.xs[i] - p.x, sp.zs[i] - p.z) < p.flatRadius * 0.9) { h[i] = p.y; locked[i] = 1; break; }
       if (lake && bilinear(lakeEdge, sp.xs[i], sp.zs[i]) < 3) { h[i] = lake.level + 0.15; locked[i] = 1; } // trails end at the waterline
+    }
+    // Part 18: where a rail joins (or runs beside) a line laid earlier, it takes that line's height, so switches meet flush
+    if (rail && rails.length) for (let i = 0; i < n; i++) {
+      for (const q of rails) {
+        const P = q.points;
+        let bd = 4, by = 0;
+        for (let k = 0; k < P.length; k += 3) { const d = Math.abs(P[k] - sp.xs[i]) + Math.abs(P[k + 2] - sp.zs[i]); if (d < bd) { bd = d; by = P[k + 1]; } }
+        if (bd < 2.5) { h[i] = by; locked[i] = 1; break; }
+      }
     }
     if (def.bridge) {
       let a = -1, b = -1, lvl = 0;
@@ -236,9 +248,9 @@ export function buildRoads(heights, river, riverDist, riverIdx, lakeEdge, roadDi
       }
       if (a > 0 && b < n - 1) {
         const deck = Math.max((h[a - 1] + h[b + 1]) / 2, lvl + T.bridgeClearance);
-        for (let i = a; i <= b; i++) { h[i] = deck; locked[i] = 1; kind[i] = 3; }
+        for (let i = a; i <= b; i++) { h[i] = deck; locked[i] = 1; kind[i] = rail ? 5 : 3; }
         const m = (a + b) >> 1, dx = sp.xs[b] - sp.xs[a], dz = sp.zs[b] - sp.zs[a], l = Math.hypot(dx, dz) || 1;
-        bridges.push({ roadId: def.id, x: sp.xs[m], z: sp.zs[m], y: deck, dirX: dx / l, dirZ: dz / l, length: l + 2 * SPACING, waterLevel: lvl });
+        bridges.push({ rail, roadId: def.id, x: sp.xs[m], z: sp.zs[m], y: deck, dirX: dx / l, dirZ: dz / l, length: l + 2 * SPACING, waterLevel: lvl });
       }
     }
     if (def.ford && river.ford) {
@@ -250,14 +262,14 @@ export function buildRoads(heights, river, riverDist, riverIdx, lakeEdge, roadDi
       }
       fords.push({ roadId: def.id, x: river.ford.x, z: river.ford.z, y: river.ford.level });
     }
-    smoothProfile(h, trail ? T.trailSmooth : T.roadSmooth, T.roadSmoothPasses, locked);
-    limitGrade(h, locked, SPACING, trail ? T.trailGrade : T.roadGrade, T.gradeSlack);
+    smoothProfile(h, rail ? T.railSmooth : trail ? T.trailSmooth : T.roadSmooth, T.roadSmoothPasses, locked);
+    limitGrade(h, locked, SPACING, rail ? T.railGrade : trail ? T.trailGrade : T.roadGrade, T.gradeSlack);
     smoothProfile(h, 3, 1, locked);
     const pts = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { pts[i * 3] = sp.xs[i]; pts[i * 3 + 1] = h[i]; pts[i * 3 + 2] = sp.zs[i]; }
-    paths.push({ id: def.id, from: def.from, to: def.to, trail, halfWidth: trail ? T.trailHalfWidth : T.roadHalfWidth, length: sp.length, points: pts });
+    (rail ? rails : paths).push({ id: def.id, from: def.from, to: def.to, trail, rail, halfWidth: rail ? T.railHalfWidth : trail ? T.trailHalfWidth : T.roadHalfWidth, length: sp.length, points: pts });
     // Rasterize nearest road per cell.
-    const half = trail ? T.trailHalfWidth : T.roadHalfWidth, R = half + T.maxCutReach;
+    const half = rail ? T.railHalfWidth : trail ? T.trailHalfWidth : T.roadHalfWidth, R = half + T.maxCutReach;
     for (let s = 0; s < n - 1; s++) {
       const ax = sp.xs[s], az = sp.zs[s], bx = sp.xs[s + 1], bz = sp.zs[s + 1];
       const i0 = Math.max(0, Math.ceil(toI(Math.min(ax, bx) - R))), i1 = Math.min(N - 1, Math.floor(toI(Math.max(ax, bx) + R)));
@@ -272,19 +284,19 @@ export function buildRoads(heights, river, riverDist, riverIdx, lakeEdge, roadDi
   for (let k = 0; k < heights.length; k++) {
     const kd = roadKind[k];
     if (!kd) continue;
-    const trail = kd === 2, half = trail ? T.trailHalfWidth : T.roadHalfWidth;
+    const trail = kd === 2, rail = kd >= 4, half = rail ? T.railHalfWidth : trail ? T.trailHalfWidth : T.roadHalfWidth;
     // Shoulders widen with the cut or fill depth so cuttings and embankments keep a sane slope.
-    const R = half + Math.min(T.maxCutReach, Math.max(trail ? T.trailShoulder : T.roadShoulder, Math.abs(roadY[k] - heights[k]) * T.cutSlope));
+    const R = half + Math.min(T.maxCutReach, Math.max(rail ? T.railShoulder : trail ? T.trailShoulder : T.roadShoulder, Math.abs(roadY[k] - heights[k]) * T.cutSlope));
     const d = roadDist[k];
     if (d >= R) continue;
     if (lakeEdge[k] < 1) continue;
     const f = riverIdx[k];
-    if (kd === 3 && f >= 0 && riverDist[k] < sampleArray(river.halfWidth, f) + 1.5) continue; // leave the channel open under bridges
+    if ((kd === 3 || kd === 5) && f >= 0 && riverDist[k] < sampleArray(river.halfWidth, f) + 1.5) continue; // leave the channel open under bridges
     let w = d <= half ? 1 : 1 - sstep(half, R, d);
     if (padMask && d > half) w *= 1 - padMask[k]; // a road passing by never tilts a location's pad
     heights[k] = lerp(heights[k], roadY[k], w);
   }
-  return { paths, bridges, fords };
+  return { paths, bridges, fords, rails };
 }
 
 /**

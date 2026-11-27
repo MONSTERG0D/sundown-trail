@@ -60,7 +60,7 @@ export default class Player extends System {
 
   update(dt) {
     const g = this.game;
-    if (this._dead || this.state === 'mounted' || !this.object3d) return;
+    if (this._dead || this.state === 'mounted' || this.state === 'vehicle' || !this.object3d) return; // Part 18: 'vehicle' = seated in a train, coach, engine or boat
     const input = g.input, h = this.human;
     const canMove = this.control && !this.busy && g.state === 'playing' && !g.ui.isScreenOpen() && this.state !== 'cutscene';
     if (canMove) {

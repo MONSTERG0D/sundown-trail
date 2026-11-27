@@ -89,7 +89,8 @@ export function* generateWorld(options = {}) {
       xs: river.xs, zs: river.zs, s: river.s, level: river.level, halfWidth: river.halfWidth, depth: river.depth,
       length: river.length, knots: river.knots, ford: river.ford, waterfall: river.waterfall,
     },
-    lake: lakeInfo, pads, roads: roads.paths, bridges: roads.bridges, fords: roads.fords,
+    lake: lakeInfo, pads, roads: roads.paths, bridges: roads.bridges.filter((b) => !b.rail), fords: roads.fords,
+    rails: roads.rails, railBridges: roads.bridges.filter((b) => b.rail), // Part 18
   };
 }
 

@@ -7,6 +7,7 @@ import { FOLEY_SOUNDS, SURFACES, GAITS, footstep, hoof } from './synth/Foley.js'
 import { CREATURE_SOUNDS } from './synth/Creatures.js';
 import { NATURE_SOUNDS } from './synth/Nature.js';
 import { UI_SOUNDS, voiceBlip } from './synth/UI.js';
+import { MACHINE_SOUNDS, MACHINE_OPTS } from './synth/Machines.js'; // Part 18
 
 /**
  * The 'sfx' system (Part 11, GAME_BIBLE §8 SFX catalog). Registers every catalog sound and every name the earlier
@@ -42,6 +43,7 @@ CATALOG.river_loop[1] = { priority: 3, bus: 'ambience', loop: true, spatial: tru
 CATALOG.crowd_murmur_loop[1] = { priority: 3, bus: 'ambience', loop: true, spatial: true };
 add(UI_SOUNDS, { priority: 2, bus: 'ui', spatial: false });
 CATALOG.heartbeat[1] = { priority: 2, bus: 'ui', spatial: false, loop: true };
+for (const [n, g] of Object.entries(MACHINE_SOUNDS)) CATALOG[n] = [g, { ...MACHINE_OPTS[n] }]; // Part 18: trains, wagons, engines, the steamer
 CATALOG.voice_blip_low = [(r) => voiceBlip(r, 'low'), { priority: 1, variants: 6 }];
 CATALOG.voice_blip_mid = [(r) => voiceBlip(r, 'mid'), { priority: 1, variants: 6 }];
 CATALOG.voice_blip_high = [(r) => voiceBlip(r, 'high'), { priority: 1, variants: 6 }];

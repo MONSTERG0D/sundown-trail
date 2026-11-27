@@ -101,6 +101,7 @@ export default class Terrain extends System {
     this.data = data; this.td = new TerrainData(data);
     this.river = data.river; this.lake = data.lake; this.pads = data.pads; this.roads = data.roads;
     this.bridges = data.bridges; this.fords = data.fords; this.waterfall = data.river.waterfall;
+    this.rails = data.rails || []; this.railBridges = data.railBridges || []; // Part 18
   }
 
   /** Test pages: regenerate with HeightField TUNING overrides (no cache) and rebuild every mesh. */
