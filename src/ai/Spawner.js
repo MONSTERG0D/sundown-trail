@@ -11,7 +11,7 @@ import { isBlocked } from './Navigation.js';
  * Part 9 fills the towns with buildings and replaces the placeholder spots below with real doors and counters.
  */
 export const TUNING = {
-  bubble: 150, despawnAt: 180, checkEvery: 1.5, budget: { low: 8, medium: 12, high: 24 },
+  bubble: 150, despawnAt: 180, checkEvery: 1.5, budget: { low: 10, medium: 18, high: 34 }, // Part 18: more people (was 8 / 12 / 24)
   minSpawnDist: 45, hiddenDot: 0.35, travelerEvery: 50, travelerChance: 0.55, travelerMounted: 0.5, enabled: true,
 };
 
@@ -54,6 +54,28 @@ function syncTown(towns) {
   return true;
 }
 
+/** Added in Part 18: the town system, for schedules in the new places (set on the first update). */
+let TOWNS = null;
+/** Added in Part 18: a day built from a place's spots: home at night, work by day, a seat or the well at noon and evening. */
+function placeSchedule(id, i, opts = {}) {
+  const s = TOWNS?.spots?.(id);
+  if (!s) return null;
+  const xz = (p) => [p.x, p.z], street = s.street.length ? s.street : [s.well || TOWNS.towns.get(id)?.center];
+  const homes = s.homes.length ? s.homes.map((h) => h.pos) : [street[0]];
+  const home = xz(homes[i % homes.length]), work = xz(opts.work?.(s, i) || street[(i * 3 + 1) % street.length]);
+  const seat = s.seats?.length ? s.seats[(i * 5 + 2) % s.seats.length] : null, eve = seat ? xz(seat.pos) : xz(s.well || street[0]);
+  const anim = opts.anim || (() => (Math.random() < 0.5 ? 'stand' : 'talk'));
+  return [
+    { from: 22, to: 6, at: home, anim: null }, { from: 6, to: 8, at: home, anim: null },
+    { from: 8, to: 12, at: work, anim: anim(i, 'am') }, { from: 12, to: 13, at: eve, anim: seat ? 'sit' : 'talk', yaw: seat?.yaw },
+    { from: 13, to: 18, at: work, anim: anim(i, 'pm') }, { from: 18, to: 22, at: eve, anim: seat ? 'sit' : 'talk', yaw: seat?.yaw },
+  ];
+}
+const homestead = (id, roles) => ({
+  id, x: L[id].x, z: L[id].z, r: 24, count: (h) => (h >= 6 && h < 21 ? 2 : 1),
+  def: (i) => ({ role: roles[i % roles.length], faction: 'civilian', wanderRadius: 10, schedule: placeSchedule(id, i, { work: (s, k) => (k % 2 === 0 ? s.field || s.well : s.well), anim: (k) => (k % 2 === 0 ? 'cook' : 'stand') }) || undefined }),
+});
+
 /**
  * Areas: where (x, z, radius), how many by hour, and the def for the i-th NPC.
  * `persistent` areas spawn once and keep their people; `camp` areas stay cleared for the day once everyone is dead.
@@ -88,6 +110,28 @@ const AREAS = [
     id: 'lumber', x: L.lumberCamp.x, z: L.lumberCamp.z, r: 30, count: (h) => (h >= 6 && h < 19 ? 5 : 2),
     def: () => ({ role: 'worker', faction: 'civilian', wanderRadius: 16 }),
   },
+  // Added in Part 18: Ironhorn Junction, its depot and track gang, the mine, the stations, the homesteads
+  {
+    id: 'ironhorn', x: L.ironhornJunction.x, z: L.ironhornJunction.z, r: 55, count: (h) => (h >= 6 && h < 22 ? 9 : 3),
+    def: (i) => ({ role: pick(['townsman', 'townswoman', 'worker', 'gentleman', 'gambler', 'cowboy', 'farmer', 'ranchwoman']), faction: 'civilian', wanderRadius: 12, schedule: placeSchedule('ironhorn', i) || undefined }),
+  },
+  {
+    id: 'ironhornDepot', x: 172, z: 400, r: 14, count: (h) => (h >= 6 && h < 21 ? 3 : 0),
+    def: () => ({ role: pick(['gentleman', 'townswoman', 'townsman', 'ranchwoman']), faction: 'civilian', wanderRadius: 5 }),
+  },
+  {
+    id: 'trackGang', x: 138, z: 388, r: 14, count: (h) => (h >= 7 && h < 17 ? 3 : 0),
+    def: (i) => ({ role: 'worker', faction: 'civilian', wanderRadius: 6, schedule: [{ from: 7, to: 17, at: [138 + (i % 3) * 2, 388 + i * 3], anim: i % 2 ? 'cook' : 'stand' }, { from: 17, to: 7, at: [104, 446], anim: null }] }),
+  },
+  {
+    id: 'mine', x: L.copperGulchMine.x, z: L.copperGulchMine.z, r: 35, count: (h) => (h >= 6 && h < 19 ? 6 : 2),
+    def: (i) => ({ role: 'worker', faction: 'civilian', wanderRadius: 10, weapon: i === 0 ? ['repeater'] : [], schedule: placeSchedule('mine', i, { work: (s, k) => [s.adit, s.carts, s.mill, s.shaft][k % 4] || s.well, anim: (k) => (k % 3 === 0 ? 'cook' : 'stand') }) || undefined }),
+  },
+  { id: 'copperbellDepot', x: 168, z: 214, r: 12, count: (h) => (h >= 7 && h < 20 ? 2 : 0), def: () => ({ role: pick(['gentleman', 'townswoman', 'townsman']), faction: 'civilian', wanderRadius: 4 }) },
+  { id: 'saltmesaHalt', x: L.saltmesaHalt.x, z: L.saltmesaHalt.z, r: 14, count: (h) => (h >= 8 && h < 19 ? 1 : 0), def: () => ({ role: pick(['farmer', 'ranchwoman', 'townsman']), faction: 'civilian', wanderRadius: 5 }) },
+  homestead('mccallHomestead', ['farmer', 'ranchwoman']),
+  homestead('ortegaHomestead', ['rancher', 'ranchwoman']),
+  homestead('vossHomestead', ['farmer', 'ranchwoman']),
 ];
 
 export class Spawner {
@@ -104,6 +148,7 @@ export class Spawner {
   update(dt) {
     if (!TUNING.enabled) return;
     if (!this._synced) this._synced = syncTown(this.game.get('towns')) || !this.game.get('towns');
+    TOWNS = this.game.get('towns') || null; // Part 18
     this.t -= dt; this.travelT -= dt;
     if (this.t > 0) return;
     this.t = TUNING.checkEvery;

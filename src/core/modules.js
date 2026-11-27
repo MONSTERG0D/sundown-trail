@@ -7,6 +7,7 @@ export const MODULES = Object.freeze([
   { id: 'water', file: 'world/Water.js', part: 3, order: 16 },
   { id: 'props', file: 'world/Props.js', part: 3, order: 17 },
   { id: 'railroad', file: 'world/Railroad.js', part: 18, order: 18 }, // Added in Part 18
+  { id: 'density', file: 'world/Density.js', part: 18, order: 19 }, // Added in Part 18
   { id: 'trains', file: 'transport/Trains.js', part: 18, order: 31 }, // Added in Part 18
   { id: 'traffic', file: 'transport/Traffic.js', part: 18, order: 32 }, // Added in Part 18
   { id: 'vehicles', file: 'transport/Vehicles.js', part: 18, order: 33 }, // Added in Part 18

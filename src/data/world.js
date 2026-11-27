@@ -39,7 +39,8 @@ export const WORLD = Object.freeze({
     { id: 'greywindRoad', from: 'copperbell', to: 'lumberCamp', switchbacks: true, points: [[40, 60], [70, -100], [110, -300], [170, -460], [230, -560], [200, -620], [280, -660], [320, -720]] },
     { id: 'lakeTrail', from: 'ranch', to: 'mirrorLake', trail: true, points: [[-420, -160], [-380, -300], [-300, -440], [-260, -560]] },
     // Added in Part 18
-    { id: 'mineRoad', from: 'blackstoneEstate', to: 'copperGulchMine', points: [[620, 180], [585, 260], [540, 340], [470, 430]] },
+    { id: 'mineRoad', from: 'blackstoneEstate', to: 'copperGulchMine', points: [[620, 180], [585, 260], [540, 340], [494, 402]] },
+    { id: 'depotStreet', from: 'ironhornJunction', to: 'ironhornJunction', points: [[146, 421], [104, 422], [62, 423]] },
     { id: 'junctionRoad', from: 'copperbell', to: 'ironhornJunction', points: [[18, 202], [60, 216], [100, 252], [118, 330], [128, 412]] },
     { id: 'homesteadTrail', from: 'ranch', to: 'ortegaHomestead', trail: true, points: [[-420, -160], [-360, -60], [-300, 0], [-320, 140], [-330, 240], [-480, 280], [-640, 300]] },
     { id: 'vossTrail', from: 'copperbell', to: 'vossHomestead', trail: true, points: [[420, 21], [390, -60], [340, -160]] },

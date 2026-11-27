@@ -18,7 +18,12 @@ export const TUNING = {
   windScale: 1, lodBias: 1, rebuildEvery: 0.2, rebuildMove: 3, smallRadius: 170, colliderRadius: 90,
   lodColors: false, showTrees: true, showSmall: true, showGrass: true, impostorFade: true,
 };
-const CAPS = { lod0: 3000, lod1: 6000, small: 6000, impostor: 24000 };
+const BASE_CAPS = { lod0: 3000, lod1: 6000, small: 6000, impostor: 24000 };
+let CAPS = BASE_CAPS;
+/** Added in Part 18: how much denser the wilds grow on each quality preset (trees, shrubs, rocks), and the caps to match. */
+export const DENSITY = { low: 1, medium: 1.2, high: 1.45 };
+const densityFor = (q) => DENSITY[q] ?? 1;
+const scatterTuning = (q) => ({ ...SCATTER_TUNING, density: SCATTER_TUNING.density * densityFor(q) });
 const LOD_COLORS = [new THREE.Color(1, 0.3, 0.3), new THREE.Color(0.3, 1, 0.3), new THREE.Color(0.3, 0.5, 1)];
 const _c = new THREE.Color();
 
@@ -40,8 +45,10 @@ export default class Vegetation extends System {
     this.material = this._material();
     this.depthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: this.atlas, alphaTest: 0.45, side: THREE.DoubleSide });
     // tree layer for the whole world now (impostors need it), shrubs and rocks lazily near the camera
-    this.scatter = createScatter(this.data, this.species);
-    const it = scatterWorld(this.data, this.species, SCATTER_TUNING, 'trees');
+    const dens = densityFor(g.quality?.name), ST = scatterTuning(g.quality?.name);
+    CAPS = Object.fromEntries(Object.entries(BASE_CAPS).map(([k, v]) => [k, Math.round(v * dens)]));
+    this.scatter = createScatter(this.data, this.species, ST);
+    const it = scatterWorld(this.data, this.species, ST, 'trees');
     let r = it.next(), slice = performance.now();
     while (!r.done) { if (performance.now() - slice > 30) { await new Promise((res) => setTimeout(res, 0)); slice = performance.now(); } r = it.next(); }
     this.chunks = r.value.map((c) => ({ ...c, small: false }));
@@ -256,8 +263,9 @@ export default class Vegetation extends System {
   async rescatter() {
     for (const list of this.colliders.values()) for (const c of list) this.game.physics.removeCollider(c);
     this.colliders.clear(); this.stats.colliders = 0; this.stats.smallChunks = 0;
-    this.scatter = createScatter(this.data, this.species);
-    const it = scatterWorld(this.data, this.species, SCATTER_TUNING, 'trees');
+    const ST = scatterTuning(this.game.quality?.name);
+    this.scatter = createScatter(this.data, this.species, ST);
+    const it = scatterWorld(this.data, this.species, ST, 'trees');
     let r = it.next(), slice = performance.now();
     while (!r.done) { if (performance.now() - slice > 30) { await new Promise((res) => setTimeout(res, 0)); slice = performance.now(); } r = it.next(); }
     this.chunks = r.value.map((c) => ({ ...c, small: false }));

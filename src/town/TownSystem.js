@@ -10,6 +10,7 @@ import { furnish } from './Interiors.js';
 import { adobeBuilding, well, windmill, horno, saguaro, adobeWall, corral, skullPost, laundry, pine, stump, logDeck, lumberStack, sawdustPile, waterTower, steamDonkey, tent, firewood, outhouse, logSled, flagpole } from './Outposts.js';
 import { createSignAtlas, createPosterAtlas, WANTED } from './Signs.js';
 import { OFFICES } from '../ai/LawSystem.js';
+import { buildIronhorn, buildMine, buildHomestead } from './NewPlaces.js'; // Part 18
 
 /**
  * The 'towns' system (Part 9, GAME_BIBLE §11): zoneAt(position) · buildings(zone) · doorAt(position).
@@ -74,6 +75,10 @@ export default class TownSystem extends System {
     this._buildCopperbell();
     this._buildSaltmesa();
     this._buildGreywind();
+    // Added in Part 18: the railroad town, the mine and the homesteads
+    for (const [fn, label] of [[() => buildIronhorn(this), 'Ironhorn'], [() => buildMine(this), 'the mine'], [() => buildHomestead(this, 'mccallHomestead', 'McCall homestead', { paint: 'paintWhite', crop: 'corn', crop2: 'wheat' }), 'McCall'], [() => buildHomestead(this, 'ortegaHomestead', 'Ortega homestead', { paint: 'paintOchre', crop: 'wheat', crop2: 'corn' }), 'Ortega'], [() => buildHomestead(this, 'vossHomestead', 'Voss homestead', { paint: 'paintBlue', crop: 'corn', crop2: 'corn' }), 'Voss']]) {
+      try { fn(); } catch (err) { console.error(`[towns] building ${label} failed`, err); }
+    }
     this._buildDoors();
     this._makeLights();
     for (const t of this.towns.values()) this._registerGraph(t);

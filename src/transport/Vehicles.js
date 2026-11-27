@@ -6,6 +6,7 @@ import { rng } from '../world/props/Builders.js';
 import { vehicleKit } from './RollingStock.js';
 import { buildTractionEngine, buildSteamboat, paddleWheel, finishVehicle } from './Wagons.js';
 import { rideOf } from './Ride.js';
+import { isBlocked } from '../ai/Navigation.js';
 
 /**
  * Machines Eli can use (Part 18):
@@ -67,7 +68,7 @@ export default class Vehicles extends System {
     for (let r = 0; r <= R; r += 2) for (let a = 0; a < 12; a++) {
       const px = x + Math.cos(a * 0.52) * r, pz = z + Math.sin(a * 0.52) * r, info = T.getRoadInfo(px, pz);
       if (T.isWater(px, pz) || info.distance < 5) continue;
-      if (ph.query(px - 3, pz - 3, px + 3, pz + 3).length) continue;
+      if (isBlocked(ph, px, pz, 3)) continue;
       return { x: px, z: pz };
     }
     return null;

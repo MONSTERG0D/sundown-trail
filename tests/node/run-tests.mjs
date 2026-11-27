@@ -194,7 +194,7 @@ await test('loader: present modules register, missing ones fall back', async () 
   assert.deepEqual(registered, [['base', 5]]);
   assert.equal(g.sys('terrain').getHeightAt(5, 5), 0);
   assert.equal(g.sys('somethingNew').anyMethod(), null);
-  assert.equal(MODULES.length, 39); assert.equal(new Set(MODULES.map((m) => m.id)).size, 39); // Part 18: railroad, trains, traffic, vehicles
+  assert.equal(MODULES.length, 40); assert.equal(new Set(MODULES.map((m) => m.id)).size, 40); // Part 18: railroad, density, trains, traffic, vehicles
   for (const m of MODULES) assert.ok(FALLBACKS[m.id], `fallback for ${m.id}`);
 });
 await test('data: honor tiers, item catalog, pelts, ranch total', () => {

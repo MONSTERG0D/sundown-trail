@@ -3,6 +3,7 @@ const items = {
   canned_beans: { name: 'Canned beans', category: 'food', basePrice: 1, effects: { cores: { health: 15, stamina: 10 } } },
   jerky: { name: 'Jerky', category: 'food', basePrice: 0.75, effects: { cores: { stamina: 15 } } },
   coffee: { name: 'Coffee', category: 'food', basePrice: 0.5, effects: { cores: { stamina: 10, focus: 10 } } },
+  assam_tea: { name: 'Assam tea', category: 'food', basePrice: 0.6, effects: { stamina: 15, cores: { stamina: 15, focus: 15 } } }, // Added in Part 18: Mehtab & Co.'s import
   apple: { name: 'Apple', category: 'food', basePrice: 0.25, effects: { cores: { health: 5 }, horse: { stamina: 15, bondXp: 10 } } },
   carrots: { name: 'Carrots', category: 'horse', basePrice: 0.3, effects: { horse: { stamina: 20, bondXp: 10 } } },
   hay: { name: 'Hay', category: 'horse', basePrice: 0.5, effects: { horse: { health: 25, stamina: 25, bondXp: 10 } } },

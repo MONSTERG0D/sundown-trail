@@ -52,6 +52,14 @@ export const SHOPS = {
   sm_stable: { name: 'Saltmesa Corral', keeperName: 'Old Hen', keeperRole: 'farmer', hours: [6, 20], sells: { Horse: ['hay', 'carrots', 'sugar_cubes'] }, buys: [], horses: [{ breed: 'mustang', coat: 'pinto', name: 'Patches', price: 70 }, { breed: 'mustang', coat: 'palomino', name: 'Sunny', price: 95 }], services: ['stable'] },
   sm_cantina: { name: 'Cantina', keeperName: 'Mateo', keeperRole: 'bartender', hours: [11, 2], sells: { Food: ['jerky', 'coffee', 'canned_peaches'] }, buys: [], drinks: ['mezcal', 'beer', 'coffee_cup'], rumors: true },
   gw_cook: { name: 'Camp Cook', keeperName: 'Cookie', keeperRole: 'worker', hours: [5, 21], sells: { Food: ['canned_beans', 'coffee', 'meat_small_cooked', 'oatmeal', 'cornbread'] }, buys: ['material'] },
+  // Added in Part 18: Ironhorn Junction and Copper Gulch Mine
+  ih_general: { name: 'Mehtab & Co. Mercantile', keeperName: 'Mr. Mehtab', keeperRole: 'gentleman', hours: [7, 20], sells: { Food: [...PANTRY, 'assam_tea'], Tonics: STORE_TONICS, Ammunition: ALL_AMMO, Horse: HORSE_CARE, Clothing: CLOTHES }, buys: ['valuable', 'pelt'], welcome: ['Mehtab & Co., at your service.', 'Fresh tea in from Calcutta, by way of Frisco.', 'Take your time. Everything on the shelf is honest goods.'] },
+  ih_saloon: { name: 'The Grey Wolf Saloon', keeperName: 'Kenji Mori', keeperRole: 'bartender', hours: [10, 2], sells: { Food: ['canned_beans', 'coffee', 'cornbread', 'assam_tea'] }, buys: [], drinks: ['whiskey', 'beer', 'coffee_cup'], rumors: true, welcome: ['Irasshaimase! What will it be?', 'Konbanwa, friend. Whiskey?', 'Welcome to the Grey Wolf.'] },
+  ih_hotel: { name: 'Railroad Hotel', keeperName: 'Martha Quill', keeperRole: 'townswoman', hours: [0, 24], sells: {}, buys: [], services: ['bath', 'room'] },
+  ih_stable: { name: 'Ironhorn Livery', keeperName: 'Dutch Haller', keeperRole: 'rancher', hours: [6, 21], sells: { Horse: HORSE_CARE }, buys: [], horses: [
+    { breed: 'quarter', coat: 'bay', name: 'Copper', price: 140 }, { breed: 'draft', coat: 'dappleGrey', name: 'Atlas', price: 160 }, { breed: 'thoroughbred', coat: 'chestnut', name: 'Tezpur', price: 420 }], services: ['stable'] },
+  ih_telegraph: { name: 'Telegraph & Land Office', keeperName: 'Ezra Vance', keeperRole: 'gentleman', hours: [7, 19], sells: {}, buys: [], services: ['bounty'], rumors: true },
+  mine_assay: { name: 'Copper Gulch Assay Office', keeperName: 'Silas Grieve', keeperRole: 'gentleman', hours: [7, 18], sells: { Food: ['coffee', 'canned_beans'], Tonics: ['chewing_tobacco'] }, buys: ['valuable', 'material'] },
 };
 
 /** Rumors that point to places and side content (Part 15 hooks them to jobs and encounters). */
@@ -75,6 +83,14 @@ export const RUMORS = [
   "Sugar cubes, mister. Any horse'll follow you to the ends of the earth for a sugar cube.",
   "Hiram Kettle got a crate of peaches in from the coast. First I've tasted since the war.",
   "A snake-oil man passed through last week. Sold out his whole wagon. I'd keep my dollar, if I were you.",
+  // Added in Part 18
+  'The Saltmesa Mixed runs the circuit all day. A dollar gets you from the desert to Copperbell without a saddle sore.',
+  "Wolves come down off the Blackstone hills to the Copper Gulch tailings at night. The miners keep a lamp lit and a rifle loaded.",
+  "There's a professor at the Ironhorn depot who claims he built a little machine that balances on two wheels all by itself. Calls it the Echo. Named the freight engine after it, too.",
+  "Kenji at the Grey Wolf learned his English laying track on the Central Pacific. Says 'irasshaimase' to every man who walks in, and means it.",
+  "Mehtab's store gets tea from the far side of the world. Assam, he calls it. Stronger than any coffee, and it don't turn your stomach.",
+  'The Ironhorn yard keeps a steam traction engine, Number Seven. Nobody minds if you take her for a turn, long as you bring her back.',
+  "They've got a paddle steamer on Mirror Lake now. Fifty cents to go round once. The fish don't care for it.",
 ];
 
 const timeStr = (h) => `${String(Math.floor(h) % 24).padStart(2, '0')}:00`;
@@ -202,7 +218,7 @@ export default class Shops extends System {
     }
   }
   _sells(S, id) { return !!S && Object.values(S.sells).some((l) => l.includes(id)); }
-  _welcome(S) { const lines = ['What can I get you?', 'Help yourself, take a look.', 'Mornin\'. Need anything?', "Prices are fair, don't haggle.", 'Welcome, welcome.']; return S.drinks ? 'What\'ll it be?' : lines[Math.floor(Math.random() * lines.length)]; }
+  _welcome(S) { if (S.welcome?.length) return S.welcome[Math.floor(Math.random() * S.welcome.length)]; /* Part 18 */ const lines = ['What can I get you?', 'Help yourself, take a look.', 'Mornin\'. Need anything?', "Prices are fair, don't haggle.", 'Welcome, welcome.']; return S.drinks ? 'What\'ll it be?' : lines[Math.floor(Math.random() * lines.length)]; }
 
   // ---------------------------------------------------------------- services
   /** 'bath' | 'room' | 'stable' | 'doctor' | drink ids | 'rumor'. */

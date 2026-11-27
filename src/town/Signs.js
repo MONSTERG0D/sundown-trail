@@ -19,6 +19,11 @@ export const SIGNS = [
   { id: 'lumber', text: 'BLACKSTONE LUMBER CO.', style: 'dark' }, { id: 'sawmill', text: 'SAWMILL', style: 'cream' },
   { id: 'bunkhouse', text: 'BUNKHOUSE', style: 'dark' }, { id: 'church', text: 'FIRST CHURCH', style: 'cream' },
   { id: 'bounties', text: 'WANTED', style: 'cream' }, { id: 'office', text: 'OFFICE', style: 'dark' },
+  // Added in Part 18: Ironhorn Junction and Copper Gulch
+  { id: 'railhotel', text: 'RAILROAD HOTEL', style: 'green' }, { id: 'greywolf', text: 'THE GREY WOLF', style: 'dark' },
+  { id: 'mercantile', text: 'MEHTAB & CO. MERCANTILE', style: 'cream' }, { id: 'telegraph', text: 'TELEGRAPH · LAND OFFICE', style: 'cream' },
+  { id: 'boarding', text: 'BOARDING HOUSE', style: 'red' }, { id: 'mining', text: 'COPPER GULCH MINING CO.', style: 'dark' },
+  { id: 'assay', text: 'ASSAY OFFICE', style: 'stone' },
 ];
 const STYLES = {
   red: { bg: '#7a2a1c', fg: '#f1e2bf', trim: '#d9b36a' }, cream: { bg: '#e2d3ae', fg: '#3a2414', trim: '#7a4a2a' },
