@@ -44,5 +44,6 @@ export function resolveHorse(opts = {}) {
     face, socks,
     scale: Br.scale * (1 + rng.range(-1, 1) * TUNING.sizeSpread), build: Br.build, neck: Br.neck, legs: Br.legs,
     speed: Br.speed, stamina: Br.stamina, pintoSeed: rng.int(0, 1e6),
+    ...(opts.harness ? { harness: true } : {}), // Added in Part 18: team horses wear harness, not a saddle
   };
 }

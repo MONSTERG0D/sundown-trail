@@ -194,7 +194,7 @@ await test('loader: present modules register, missing ones fall back', async () 
   assert.deepEqual(registered, [['base', 5]]);
   assert.equal(g.sys('terrain').getHeightAt(5, 5), 0);
   assert.equal(g.sys('somethingNew').anyMethod(), null);
-  assert.equal(MODULES.length, 37); assert.equal(new Set(MODULES.map((m) => m.id)).size, 37); // Part 18: railroad, trains
+  assert.equal(MODULES.length, 39); assert.equal(new Set(MODULES.map((m) => m.id)).size, 39); // Part 18: railroad, trains, traffic, vehicles
   for (const m of MODULES) assert.ok(FALLBACKS[m.id], `fallback for ${m.id}`);
 });
 await test('data: honor tiers, item catalog, pelts, ranch total', () => {
@@ -1029,6 +1029,26 @@ await test('trains: routes close on themselves, curve limits slow the loops, sto
   assert.ok(s1.length && s2.length >= 2 && s3.length, 'platforms on the circuit');
   assert.ok(s1[0] < Math.min(...s2) && Math.min(...s2) < s3[0] && s3[0] < Math.max(...s2), 'stop order');
   const pos = main.at(100, new Vector3()); assert.ok(Math.abs(pos.y - (main.ys[0] + (main.ys[main._seg(100) + 1] - main.ys[0]) * 0)) < 20, 'at() returns a point on the line');
+});
+await test('traffic: every round trip follows the roads on the right-hand lane, closes, and stops at its places', async () => {
+  const { ROUTES, buildRoute } = await import('../../src/transport/Routes.js');
+  const { RoadGraph } = await import('../../src/ui/Gps.js');
+  const graph = new RoadGraph(world.roads);
+  for (const route of ROUTES) {
+    const { path, stops } = buildRoute(graph, td, route.places);
+    assert.ok(path.length > 300, `${route.id} has a path (${path.length.toFixed(0)} m)`);
+    assert.ok(Math.hypot(path.xs[0] - path.xs[path.n - 1], path.zs[0] - path.zs[path.n - 1]) < 3, `${route.id} closes`);
+    for (let i = 1; i < path.n; i++) assert.ok(Math.hypot(path.xs[i] - path.xs[i - 1], path.zs[i] - path.zs[i - 1]) < 8, `${route.id} no jumps at ${i}`);
+    const ends = stops.filter((s) => s.end).length; assert.ok(stops.length >= route.places.length && ends === 2, `${route.id} stops ${stops.map((s) => s.place)}`);
+    let off = 0, wet = 0, n = 0;
+    for (let i = 0; i < path.n; i += 4) {
+      const x = path.xs[i], z = path.zs[i]; if (Math.abs(x) > 990 || Math.abs(z) > 990) continue;
+      n++; const info = td.getRoadInfo(x, z); if (info.distance > 4.5) off++; if (td.getWaterDepth(x, z) > 0.45) wet++;
+    }
+    assert.ok(off / n < 0.06, `${route.id} keeps to the roads (${(100 * off / n).toFixed(1)}% off)`);
+    assert.ok(wet / n < 0.02, `${route.id} stays out of deep water (${wet} samples)`);
+  }
+  assert.ok(new Set(ROUTES.map((r) => r.id)).size === ROUTES.length);
 });
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

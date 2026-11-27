@@ -234,7 +234,7 @@ export function buildHorseGeometry(look, L) {
     });
   }
 
-  if (L.tack) buildTack(b, C, L, look);
+  if (L.tack && !look.harness) buildTack(b, C, L, look); // Part 18: harness horses carry no saddle
   return b.geometry();
 }
 

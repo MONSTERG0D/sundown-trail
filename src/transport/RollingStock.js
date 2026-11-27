@@ -30,6 +30,7 @@ export function vehicleKit() {
   m.leather = std({ color: 0x3a2418, roughness: 0.7 });
   m.canvas = std({ color: 0xcfc4a8, roughness: 1, side: THREE.DoubleSide });
   m.ore = std({ color: 0x6b4a36, roughness: 1 });
+  m.white = std({ color: 0xe6e0d2, roughness: 0.6 });
   const coach = paintTex('#5b1d18', '#c9a14a'), mail = paintTex('#2b3b2a', '#c9a14a'), freight = paintTex('#8a3a22', '#e8dcc4', true), yellow = paintTex('#b5822c', '#3a2414');
   Object.assign(base.tex, { coach, mail, boxcar: freight, stage: yellow }); // UV scale (metres per repeat)
   m.coach = std({ map: coach, roughness: 0.5 }); m.mail = std({ map: mail, roughness: 0.5 }); m.boxcar = std({ map: freight, roughness: 0.85 }); m.stage = std({ map: yellow, roughness: 0.5 });
@@ -53,7 +54,7 @@ export function vehicleKit() {
     dispose() {
       if (--this.users > 0) return;
       for (const t of textures) t.dispose(); for (const v of letters.values()) v.dispose();
-      for (const k of ['black', 'jacket', 'red', 'green', 'brass', 'steel', 'glass', 'lamp', 'coal', 'leather', 'canvas', 'ore', 'coach', 'mail', 'boxcar', 'stage']) m[k].dispose();
+      for (const k of ['black', 'jacket', 'red', 'green', 'brass', 'steel', 'glass', 'lamp', 'coal', 'leather', 'canvas', 'ore', 'white', 'coach', 'mail', 'boxcar', 'stage']) m[k].dispose();
       base.dispose(); _shared = null;
     },
   };
@@ -79,15 +80,15 @@ function paintTex(base, line, boards = false) {
 }
 
 /** A spoked wheel with its axle stub and flange, axis along Z. r: tread radius. */
-export function wheelGeometry(r, spokes = 12) {
+export function wheelGeometry(r, spokes = 12, spoked = r > 0.6, counterweight = r > 0.6) {
   const parts = [];
   const tread = new THREE.CylinderGeometry(r, r, 0.14, 20, 1, true); tread.rotateX(Math.PI / 2); parts.push(tread);
-  const flange = new THREE.CylinderGeometry(r + 0.035, r + 0.035, 0.03, 20, 1, false); flange.rotateX(Math.PI / 2); flange.translate(0, 0, 0.07); parts.push(flange);
+  if (counterweight || !spoked || spokes > 0) { const flange = new THREE.CylinderGeometry(r + 0.035, r + 0.035, 0.03, 20, 1, true); flange.rotateX(Math.PI / 2); flange.translate(0, 0, 0.07); parts.push(flange); } // a band, not a disc: spokes show through
   const rimIn = new THREE.TorusGeometry(r - 0.03, 0.035, 5, 20); parts.push(rimIn);
   const hub = new THREE.CylinderGeometry(r * 0.18, r * 0.2, 0.2, 10); hub.rotateX(Math.PI / 2); parts.push(hub);
-  if (r > 0.6) { const cw = new THREE.CylinderGeometry(r * 0.55, r * 0.55, 0.08, 12, 1, false, -0.7, 1.4); cw.rotateX(Math.PI / 2); cw.translate(0, 0, 0.02); parts.push(cw); } // counterweight
-  else { const web = new THREE.CylinderGeometry(r * 0.85, r * 0.85, 0.05, 16); web.rotateX(Math.PI / 2); parts.push(web); }
-  for (let i = 0; i < (r > 0.6 ? spokes : 0); i++) { const sp = new THREE.BoxGeometry(0.05, r * 0.84, 0.06); sp.translate(0, r * 0.5, 0); sp.rotateZ((i / spokes) * Math.PI * 2); parts.push(sp); }
+  if (counterweight) { const cw = new THREE.CylinderGeometry(r * 0.55, r * 0.55, 0.08, 12, 1, false, -0.7, 1.4); cw.rotateX(Math.PI / 2); cw.translate(0, 0, 0.02); parts.push(cw); } // counterweight
+  if (!spoked) { const web = new THREE.CylinderGeometry(r * 0.85, r * 0.85, 0.05, 16); web.rotateX(Math.PI / 2); parts.push(web); }
+  for (let i = 0; i < (spoked ? spokes : 0); i++) { const sp = new THREE.BoxGeometry(0.05, r * 0.84, 0.06); sp.translate(0, r * 0.5, 0); sp.rotateZ((i / spokes) * Math.PI * 2); parts.push(sp); }
   for (const g of parts) { for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(a)) g.deleteAttribute(a); if (g.index) continue; const n = g.getAttribute('position').count, idx = new Uint32Array(n); for (let i = 0; i < n; i++) idx[i] = i; g.setIndex(new THREE.BufferAttribute(idx, 1)); }
   const merged = mergeGeometries(parts, false); for (const g of parts) g.dispose();
   return merged;

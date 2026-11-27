@@ -381,6 +381,7 @@ export default class Trains extends System {
 
   board(t, car) {
     const g = this.game, wallet = g.get('wallet');
+    if (g.player.state !== 'onFoot' && g.player.state !== 'aiming') return false;
     if (t.atStop?.station && wallet && !wallet.spend(TUNING.fare, 'train fare')) { g.ui.notify(`The fare is $${TUNING.fare.toFixed(2)}.`); return false; }
     const seat = car.seats.find((s) => !s.userData.taken && s.userData.role === 'passenger') || car.seats[0];
     if (!seat) return false;

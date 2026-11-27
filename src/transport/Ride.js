@@ -62,6 +62,8 @@ export class Ride {
   update() {
     const g = this.game, pl = g.player;
     if (!this.seat) return;
+    const frame = g.renderer?.info?.render?.frame ?? 0; // several systems call this; run once a frame
+    if (frame === this._frame) return; this._frame = frame;
     if (pl.state !== 'vehicle') { this.seat = null; return; } // something else took over (death, a cutscene)
     this.seat.getWorldPosition(_w);
     pl.position.copy(_w);
