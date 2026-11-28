@@ -260,7 +260,7 @@ def _boards(g, P, seed):
     rough = g.add(g.mul(rough, g.sub(1.0, nails)), g.mul(nails, 0.55))
     metal = g.mul(nails, 0.5)
     height = g.add(g.mul(height, g.sub(1.0, gap)), g.mul(gap, -1.0), g.mul(nails, 0.2))
-    return dict(color=col, rough=rough, metal=metal, height=height)
+    return dict(color=col, rough=rough, metal=metal, height=height, painted=painted)  # painted: Part 21's tintable siding
 
 def wood(g):  # natural weathered boards (the props kit's "wood")
     return _boards(g, dict(boards=4, tile=1.2, wood=[(0.35, '#4a3220'), (0.43, '#5f4129'), (0.5, '#6b4a2f'), (0.57, '#7d5a3b'), (0.65, '#8e6a48')],

@@ -43,13 +43,23 @@ function shelves(L, cx, z, len, h = TUNING.shelfH, ry = 0) {
   L.box('goods', len - 0.2, h - 0.3, 0.02, cx + Math.sin(ry) * 0.21, FY + h / 2, z + Math.cos(ry) * 0.21, { ry });
 }
 
+/** Part 21 pieces: a bed (the head against the back), a cast-iron stove, a bench, a chest of drawers, a bookcase. */
+function bed(L, x, z, w = 1.4) { const y = FY; L.box('wood', w, 0.35, 2.0, x, y + 0.18, z); L.box('cloth', w - 0.1, 0.16, 1.85, x, y + 0.44, z + 0.05); L.box('paintWhite', w - 0.2, 0.1, 0.45, x, y + 0.56, z - 0.72); L.box('wood', w, 1.0, 0.08, x, y + 0.5, z - 1.0); L.col(w, 0.6, 2.0, x, y + 0.3, z, { tag: 'bed' }); }
+function stove(L, x, z) { const y = FY; L.solid('iron', 0.75, 0.8, 0.6, x, y + 0.4, z, { surface: 'metal' }); L.cyl('iron', 0.07, 0.07, 2.4, x, y + 0.8, z - 0.15, {}, 6); L.box('iron', 0.3, 0.05, 0.3, x - 0.15, y + 0.83, z + 0.1); }
+function bench(L, x, z, len, ry = 0) { const y = FY; L.box('wood', len, 0.06, 0.38, x, y + 0.45, z, { ry }); L.box('trim', len - 0.2, 0.42, 0.06, x, y + 0.21, z, { ry }); L.box('wood', len, 0.5, 0.05, x - Math.sin(ry) * 0.2, y + 0.75, z - Math.cos(ry) * 0.2, { ry }); L.col(len, 0.9, 0.45, x, y + 0.45, z, { ry }); }
+function drawers(L, x, z, ry = 0) { const y = FY; L.box('wood', 1.0, 1.0, 0.5, x, y + 0.5, z, { ry }); for (let i = 0; i < 3; i++) L.box('trim', 0.9, 0.24, 0.02, x + Math.sin(ry) * 0.26, y + 0.2 + i * 0.3, z + Math.cos(ry) * 0.26, { ry }); L.col(1.0, 1.0, 0.5, x, y + 0.5, z, { ry }); }
+function books(L, x, z, len = 1.6, ry = 0) { shelves(L, x, z, len, 2.1, ry); }
+
 export function furnish(B, info, kind) {
   FY = info.inside.y ?? 0.3;
   const L = info.local, I = info.inside, hw = I.w / 2, hd = I.d / 2, y = FY;
-  const a = { counter: null, keeper: null, keeperYaw: 0, seats: [], lamps: [], extra: {} };
+  const a = { counter: null, keeper: null, keeperYaw: 0, seats: [], lamps: [], extra: {}, activities: [] };
+  // Part 21: things to do inside (see town/Activities.js): { pos, kind, yaw? }
+  const act = (kind2, x, z, more = {}) => a.activities.push({ ...more, pos: L.world(x, y, z), kind: kind2, yaw: more.yaw != null ? L.yaw + more.yaw : undefined, building: info.id, home: kind === 'house' });
+  const seat = (x, z, ry, sit = true) => { a.seats.push({ pos: W(x, z), yaw: L.yaw + ry }); if (sit) act('sit', x, z, { yaw: ry }); };
   const W = (x, z, h = 0) => L.world(x, y + h, z);
   const hang = (x, z) => { const ly = I.h + y - 0.65; lantern(L, x, ly, z); L.box('iron', 0.02, 0.4, 0.02, x, ly + 0.5, z); a.lamps.push(L.world(x, ly, z)); };
-  L.box('cloth', Math.min(4, I.w * 0.4), 0.01, Math.min(3, I.d * 0.25), 0, y + 0.005, hd - 2.2); // a rug by the door
+  L.box('cloth', Math.min(4, I.w * 0.4), 0.01, Math.min(3, I.d * 0.25), 0, y + 0.018, hd - 2.2); // a rug by the door (on the Part 21 floorboards)
 
   if (kind === 'saloon') {
     // the bar down the left side, bottles on the back shelf, a mirror-ish dark panel
@@ -192,6 +202,129 @@ export function furnish(B, info, kind) {
     shelves(L, hw - 1.4, -hd + 0.25, 2.2);
     a.keeper = W(hw / 2, -hd + 1.3); a.counter = W(hw / 2, -hd + 3.3); a.keeperYaw = L.yaw; a.counterYaw = L.yaw + Math.PI;
     hang(0, 0);
+  }
+  else if (kind === 'house') { // Part 21: a home: bed, stove, table and chairs, drawers to search, a rocking chair
+    bed(L, -hw + 0.9, -hd + 1.15); drawers(L, hw - 0.7, -hd + 0.45); stove(L, hw - 0.6, 0.6);
+    table(L, -0.4, 0.4, 0.5); chair(L, -0.4, 1.1, Math.PI); chair(L, -0.4, -0.3, 0); seat(-0.4, 1.1, Math.PI); seat(-0.4, -0.3, 0, false);
+    shelves(L, 0.4, -hd + 0.25, 1.2, 1.6);
+    act('search', hw - 0.7, -hd + 1.1, { what: 'drawers' }); act('search', 0.4, -hd + 0.9, { what: 'shelf' }); act('rest', -hw + 0.9, -hd + 2.4);
+    hang(0, 0);
+  } else if (kind === 'bank') { // Part 21: tellers behind brass bars, the vault door, a desk and the customers' bench
+    counter(L, -hw + 0.6, hw - 0.6, -hd + 2.6);
+    for (let i = 0; i <= Math.floor((I.w - 1.2) / 0.16); i++) L.cyl('iron', 0.012, 0.012, 1.0, -hw + 0.6 + i * 0.16, y + TUNING.counterH + 0.06, -hd + 2.6, {}, 4); // teller's bars
+    L.solid('iron', 1.6, 2.1, 0.3, 0, y + 1.05, -hd + 0.2, { surface: 'metal' }); L.cyl('trim', 0.45, 0.45, 0.06, 0, y + 1.05, -hd + 0.36, { rx: Math.PI / 2 }, 16); // vault
+    L.box('wood', 1.4, 0.08, 0.8, hw - 1.4, y + 0.78, hd - 1.8); L.box('trim', 1.3, 0.74, 0.7, hw - 1.4, y + 0.37, hd - 1.8); chair(L, hw - 1.4, hd - 2.5, 0);
+    bench(L, -hw + 1.4, hd - 1.2, 1.8, Math.PI); seat(-hw + 1.4, hd - 1.2, Math.PI);
+    a.keeper = W(-1, -hd + 1.6); a.counter = W(-1, -hd + 3.5); a.keeperYaw = L.yaw; a.counterYaw = L.yaw + Math.PI;
+    act('bank', -1, -hd + 3.5); a.extra.vault = W(0, -hd + 0.9);
+    hang(-1.5, 0); hang(1.5, 0);
+  } else if (kind === 'post') { // Part 21: the counter, pigeonholes, the telegraph key, sacks of mail
+    counter(L, -hw + 0.6, hw - 0.8, -hd + 2.2);
+    L.box('trim', I.w - 1.2, 1.6, 0.35, 0, y + 1.4, -hd + 0.2); for (let r = 0; r < 4; r++) for (let c = 0; c < 10; c++) L.box('paintWhite', 0.04, 0.02, 0.25, -hw + 0.9 + c * (I.w - 1.8) / 9, y + 0.8 + r * 0.35, -hd + 0.25); // pigeonholes
+    L.box('wood', 1.0, 0.06, 0.6, hw - 1.0, y + 0.78, -hd + 1.0); L.box('iron', 0.18, 0.06, 0.12, hw - 1.0, y + 0.84, -hd + 1.0); // telegraph key
+    for (let i = 0; i < 3; i++) L.cyl('tent', 0.25, 0.3, 0.55, -hw + 0.8 + i * 0.5, y, hd - 1.0, {}, 8);
+    a.keeper = W(0, -hd + 1.3); a.counter = W(0, -hd + 3.2); a.keeperYaw = L.yaw; a.counterYaw = L.yaw + Math.PI;
+    act('telegraph', hw - 1.6, -hd + 3.2);
+    hang(0, 0);
+  } else if (kind === 'doctor') { // Part 21: examination table, medicine cabinet, desk, a screen
+    L.box('cloth', 0.75, 0.08, 1.9, -hw + 1.0, y + 0.82, -0.5); L.box('wood', 0.75, 0.78, 1.9, -hw + 1.0, y + 0.39, -0.5); L.col(0.8, 0.9, 1.9, -hw + 1.0, y + 0.45, -0.5); // exam table
+    L.box('glass', 1.2, 1.6, 0.04, hw - 1.0, y + 1.3, -hd + 0.45); L.box('trim', 1.3, 1.8, 0.4, hw - 1.0, y + 1.2, -hd + 0.22); for (let i = 0; i < 8; i++) L.cyl('bottle', 0.035, 0.03, 0.18, hw - 1.5 + (i % 4) * 0.33, y + 0.9 + Math.floor(i / 4) * 0.5, -hd + 0.3, {}, 6);
+    counter(L, -0.4, hw - 0.4, -hd + 2.0, 0.55);
+    L.solid('cloth', 0.05, 1.7, 1.8, -hw + 2.0, y + 0.85, -1.1);
+    a.keeper = W(hw / 2, -hd + 1.2); a.counter = W(hw / 2, -hd + 3.0); a.keeperYaw = L.yaw; a.counterYaw = L.yaw + Math.PI;
+    seat(-hw + 1.0, 1.3, Math.PI / 2); chair(L, -hw + 1.0, 1.3, Math.PI / 2);
+    hang(0, -0.5);
+  } else if (kind === 'church') { // Part 21: pews either side of the aisle, the altar and the cross, the pulpit, a harmonium, the poor box
+    const rows = Math.max(3, Math.floor((I.d - 5.5) / 1.1));
+    for (let r = 0; r < rows; r++) for (const sx of [-1, 1]) { const z = -hd + 4.2 + r * 1.1, x = sx * (hw / 2 + 0.25); bench(L, x, z, hw - 1.1, Math.PI); if (r % 2 === 0) seat(x, z, Math.PI); }
+    L.solid('wood', 1.8, 0.95, 0.8, 0, y + 0.48, -hd + 1.6); L.box('cloth', 1.9, 0.02, 0.9, 0, y + 0.97, -hd + 1.6); // altar
+    L.box('trim', 0.12, 1.6, 0.08, 0, y + 2.4, -hd + 0.1); L.box('trim', 0.8, 0.12, 0.08, 0, y + 2.75, -hd + 0.1); // cross
+    for (const sx of [-1, 1]) { L.cyl('paintWhite', 0.03, 0.03, 0.3, sx * 0.6, y + 0.97, -hd + 1.6, {}, 6); L.box('lamp', 0.03, 0.05, 0.03, sx * 0.6, y + 1.3, -hd + 1.6); }
+    L.box('wood', 0.7, 1.15, 0.6, hw - 1.2, y + 0.58, -hd + 2.6); L.col(0.7, 1.2, 0.6, hw - 1.2, y + 0.6, -hd + 2.6); // pulpit
+    L.box('trim', 1.3, 1.0, 0.55, -hw + 1.0, y + 0.5, -hd + 2.4); L.col(1.3, 1.0, 0.55, -hw + 1.0, y + 0.5, -hd + 2.4); // harmonium
+    L.box('wood', 0.3, 0.9, 0.3, hw - 0.5, y + 0.45, hd - 1.2); // poor box
+    act('pray', 0, -hd + 2.6, { yaw: 0 }); act('donate', hw - 0.5, hd - 1.9); a.extra.piano = W(-hw + 1.0, -hd + 3.0);
+    hang(0, -hd / 2); hang(0, hd / 2 - 1);
+  } else if (kind === 'courthouse') { // Part 21: the judge's bench, the jury box (twelve chairs), the witness stand, counsel tables, the gallery
+    L.solid('wood', 3.2, 1.2, 1.0, 0, y + 0.6, -hd + 1.2); L.box('wood', 3.4, 0.08, 1.2, 0, y + 1.24, -hd + 1.2); chair(L, 0, -hd + 0.5, 0); // the bench
+    L.box('cloth', 1.0, 0.6, 0.02, 0, y + 3.0, -hd + 0.02); // the flag on the wall
+    const jx = -hw + 1.6;
+    L.box('wood', 0.06, 0.9, 3.4, jx + 1.15, y + 0.45, -hd + 3.4); L.col(0.1, 0.9, 3.4, jx + 1.15, y + 0.45, -hd + 3.4); // jury rail
+    for (let i = 0; i < 12; i++) { const r = i < 6 ? 0 : 1, c = i % 6, x = jx - 0.6 + r * 0.9, z = -hd + 2.0 + c * 0.55; chair(L, x, z, Math.PI / 2); a.seats.push({ pos: W(x, z), yaw: L.yaw + Math.PI / 2 }); }
+    a.extra.jury = Array.from({ length: 12 }, (_, i) => ({ pos: W(jx - 0.6 + (i < 6 ? 0 : 0.9), -hd + 2.0 + (i % 6) * 0.55), yaw: L.yaw + Math.PI / 2 }));
+    L.box('wood', 1.0, 0.9, 1.0, 1.9, y + 0.45, -hd + 1.6); chair(L, 1.9, -hd + 1.6, Math.PI); L.col(1.0, 0.9, 1.0, 1.9, y + 0.45, -hd + 1.6); // witness stand
+    for (const sx of [-1, 1]) { table(L, sx * 1.3, -hd + 4.4, 0.55); chair(L, sx * 1.3, -hd + 5.1, Math.PI); a.seats.push({ pos: W(sx * 1.3, -hd + 5.1), yaw: L.yaw + Math.PI }); }
+    for (let r = 0; r < Math.floor((I.d - 7) / 1.1); r++) for (const sx of [-1, 1]) { const z = -hd + 6.6 + r * 1.1, x = sx * (hw / 2 + 0.3); bench(L, x, z, hw - 1.2, Math.PI); seat(x, z, Math.PI); }
+    act('docket', -hw + 0.6, hd - 1.2); a.extra.judge = W(0, -hd + 0.5); a.extra.witness = W(1.9, -hd + 1.6);
+    hang(0, -hd / 2); hang(0, hd / 2 - 1.5);
+  } else if (kind === 'newspaper') { // Part 21: the Courier: a press, type cases, the editor's desk, bundles of papers
+    L.solid('iron', 1.6, 1.3, 1.1, 0.6, y + 0.65, -hd + 1.4, { surface: 'metal' }); L.cyl('iron', 0.35, 0.35, 1.5, -0.15, y + 1.0, -hd + 1.4, { rz: Math.PI / 2 }, 12); // the press
+    L.box('trim', 1.6, 1.1, 0.5, -hw + 1.0, y + 0.55, -0.6); for (let i = 0; i < 6; i++) L.box('goods', 0.7, 0.02, 0.4, -hw + 0.6 + (i % 2) * 0.8, y + 1.12, -0.6 + 0.0 * i); // type cases
+    L.box('wood', 1.5, 0.08, 0.8, hw - 1.2, y + 0.78, 0.8); L.box('trim', 1.4, 0.74, 0.7, hw - 1.2, y + 0.37, 0.8); chair(L, hw - 1.2, 0.1, 0); L.col(1.5, 0.8, 0.8, hw - 1.2, y + 0.4, 0.8);
+    for (let i = 0; i < 4; i++) L.box('paintWhite', 0.45, 0.25, 0.32, -hw + 0.6, y + 0.13 + i * 0.25, hd - 1.4);
+    counter(L, -hw + 0.5, 0.6, hd - 2.4, 0.5);
+    a.keeper = W(-0.5, hd - 3.2); a.counter = W(-0.5, hd - 1.5); a.keeperYaw = L.yaw + Math.PI; a.counterYaw = L.yaw;
+    act('newspaper', 1.2, hd - 1.6);
+    hang(0, -0.5); hang(0, 1.5);
+  } else if (kind === 'opera') { // Part 21: the stage with its curtain and footlights, rows of seats, the box office
+    const sz = -hd + 2.4;
+    L.solid('wood', I.w - 1, 0.9, 3.6, 0, y + 0.45, -hd + 1.8); // stage
+    L.box('cloth', I.w - 0.6, I.h - 1.2, 0.06, 0, y + 1.0 + (I.h - 1.2) / 2, -hd + 0.4); // backdrop
+    for (const sx of [-1, 1]) L.box('cloth', 1.6, I.h - 1.0, 0.08, sx * (hw - 0.9), y + 0.9 + (I.h - 1.0) / 2, sz + 1.1); // curtains drawn back
+    L.box('cloth', I.w - 0.4, 0.7, 0.08, 0, y + I.h - 0.4, sz + 1.1);
+    for (let i = 0; i < 8; i++) L.box('lamp', 0.12, 0.08, 0.08, -hw + 1 + i * (I.w - 2) / 7, y + 0.95, sz + 1.25);
+    const rows = Math.max(3, Math.floor((I.d - 7) / 1.0));
+    for (let r = 0; r < rows; r++) for (let c = 0; c < Math.floor((I.w - 2.4) / 0.7); c++) { if (c === Math.floor((I.w - 2.4) / 1.4)) continue; const x = -hw + 1.2 + c * 0.7, z = sz + 3.2 + r * 1.0; chair(L, x, z, Math.PI); if ((r + c) % 3 === 0) seat(x, z, Math.PI, r === 0); }
+    counter(L, hw - 2.4, hw - 0.4, hd - 1.6, 0.5);
+    a.keeper = W(hw - 1.4, hd - 2.2); a.counter = W(hw - 1.4, hd - 0.8); a.keeperYaw = L.yaw + Math.PI; a.counterYaw = L.yaw;
+    act('show', 0, sz + 3.6, { yaw: Math.PI }); a.extra.stage = W(0, -hd + 1.8, 0.9); a.extra.piano = W(-hw + 1.2, sz + 2.2);
+    hang(-hw / 2, 0); hang(hw / 2, 0); hang(0, hd - 2);
+  } else if (kind === 'undertaker') { // Part 21: coffins standing against the wall, one on trestles, the register on a lectern
+    for (let i = 0; i < 4; i++) { const x = -hw + 0.6 + i * 0.75; L.box('trim', 0.55, 1.9, 0.3, x, y + 0.95, -hd + 0.35, { rx: -0.08 }); }
+    L.box('trim', 0.6, 0.45, 1.95, hw - 1.2, y + 0.98, -0.3); for (const sz2 of [-0.7, 0.7]) L.box('wood', 0.7, 0.75, 0.08, hw - 1.2, y + 0.38, -0.3 + sz2); L.col(0.7, 1.2, 2.0, hw - 1.2, y + 0.6, -0.3);
+    L.box('wood', 0.5, 1.1, 0.4, -hw + 0.8, y + 0.55, 1.2, { rx: 0 }); L.box('paintWhite', 0.45, 0.02, 0.32, -hw + 0.8, y + 1.12, 1.2, { rx: -0.3 }); // lectern
+    counter(L, -0.4, hw - 0.5, -hd + 2.4, 0.5);
+    a.keeper = W(hw / 2, -hd + 1.6); a.counter = W(hw / 2, -hd + 3.3); a.keeperYaw = L.yaw; a.counterYaw = L.yaw + Math.PI;
+    act('register', -hw + 0.8, 1.8);
+    hang(0, 0);
+  } else if (kind === 'school') { // Part 21: rows of desks facing the teacher's desk and the blackboard, a stove, the bell rope
+    L.box('trim', 2.6, 1.2, 0.05, 0, y + 1.5, -hd + 0.05); L.box('paintGreen', 2.4, 1.0, 0.02, 0, y + 1.5, -hd + 0.08); // blackboard
+    L.box('wood', 1.3, 0.08, 0.7, 0, y + 0.78, -hd + 1.4); L.box('trim', 1.2, 0.74, 0.6, 0, y + 0.37, -hd + 1.4); chair(L, 0, -hd + 0.8, 0);
+    for (let r = 0; r < Math.max(2, Math.floor((I.d - 4.5) / 1.1)); r++) for (let c = -1; c <= 1; c++) { const x = c * 1.6, z = -hd + 3.0 + r * 1.1; L.box('wood', 1.0, 0.05, 0.45, x, y + 0.7, z); L.box('trim', 0.9, 0.66, 0.06, x, y + 0.34, z - 0.2); bench(L, x, z + 0.45, 1.0, Math.PI); if (c === 0) seat(x, z + 0.45, Math.PI, r === 0); }
+    stove(L, hw - 0.7, -0.5); L.cyl('rope', 0.015, 0.015, I.h - 0.3, -hw + 0.5, y, hd - 0.6, {}, 4);
+    act('lesson', 0, -hd + 2.2, { yaw: 0 }); a.extra.teacher = W(0, -hd + 0.8);
+    hang(0, -1); hang(0, 2);
+  } else if (kind === 'photographer') { // Part 21: the studio: a painted backdrop, a posing chair, the camera on its tripod, portraits on the walls
+    L.box('tent', I.w - 1.4, 2.6, 0.03, 0, y + 1.6, -hd + 0.3); // backdrop
+    chair(L, 0, -hd + 1.4, Math.PI); L.box('trim', 0.3, 1.1, 0.3, 0.9, y + 0.55, -hd + 1.0); // posing chair and column
+    for (const [dx, dz] of [[-0.25, 0], [0.25, 0], [0, -0.3]]) L.box('wood', 0.04, 1.4, 0.04, dx, y + 0.7, 1.0 + dz, { rz: dx * 0.5, rx: dz * 0.5 }); // tripod
+    L.box('trim', 0.4, 0.35, 0.45, 0, y + 1.5, 1.0); L.cyl('iron', 0.08, 0.08, 0.2, 0, y + 1.5, 0.75, { rx: Math.PI / 2 }, 10); L.box('cloth', 0.5, 0.5, 0.6, 0, y + 1.5, 1.35); // camera and hood
+    const wins = info.winLocal || [], byWindow = (x, z) => wins.some(([wx, wz]) => Math.sign(wx) === Math.sign(x) && Math.abs(Math.abs(wx) - Math.abs(x)) < 0.6 && Math.abs(wz - z) < 0.75);
+    for (let i = 0; i < 6; i++) for (const sx of [-1, 1]) { const z = -hd + 1.5 + i * 0.6; if (!byWindow(sx * hw, z)) L.box('paintWhite', 0.02, 0.4, 0.3, sx * (hw - 0.02), y + 1.5, z); } // portraits, between the windows
+    counter(L, -hw + 0.5, -hw + 2.3, hd - 1.8, 0.5);
+    a.keeper = W(-hw + 1.4, hd - 2.4); a.counter = W(-hw + 1.4, hd - 1.0); a.keeperYaw = L.yaw + Math.PI; a.counterYaw = L.yaw;
+    act('portrait', 0, -hd + 1.4, { yaw: 0 }); a.extra.camera = W(0, 1.0, 1.5);
+    hang(0, 0);
+  } else if (kind === 'carriage') { // Part 21 (Part 22 builds here): a buggy on blocks, wheels on the wall, a lathe and the paint shop
+    for (let i = 0; i < 4; i++) L.cyl('wood', 0.55, 0.55, 0.06, -hw + 0.9 + i * 1.3, y + 1.2, -hd + 0.15, { rx: Math.PI / 2 }, 16); // wheels on the wall
+    L.box('wood', 1.4, 0.5, 2.4, -0.5, y + 0.9, -0.5); L.box('trim', 1.2, 0.6, 0.06, -0.5, y + 1.45, -1.6); for (const sx of [-1, 1]) L.box('wood', 0.25, 0.65, 0.25, -0.5 + sx * 0.5, y + 0.33, -0.5); L.col(1.4, 1.3, 2.4, -0.5, y + 0.65, -0.5); // a buggy body on blocks
+    L.box('iron', 1.2, 0.9, 0.5, hw - 1.0, y + 0.45, -hd + 0.6); L.col(1.2, 1.0, 0.5, hw - 1.0, y + 0.5, -hd + 0.6); // lathe
+    for (let i = 0; i < 5; i++) L.cyl(['paintRed', 'paintGreen', 'paintBlue', 'paintOchre', 'paintWhite'][i], 0.15, 0.15, 0.25, hw - 0.5, y, hd - 1.2 - i * 0.4, {}, 8); // paint pots
+    counter(L, -hw + 0.5, -hw + 2.6, hd - 2.0, 0.55);
+    a.keeper = W(-hw + 1.5, hd - 2.8); a.counter = W(-hw + 1.5, hd - 1.1); a.keeperYaw = L.yaw + Math.PI; a.counterYaw = L.yaw;
+    a.extra.workshop = W(0.6, 0.5);
+    hang(-1, 0); hang(1.5, 0);
+  }
+  else if (kind === 'engine') { // Part 21 (Part 22 builds here): a boiler on trestles, a wheel set, a steam hammer, the lathe, a chain hoist
+    L.cyl('iron', 0.8, 0.8, 3.2, -1.0, y + 1.1, -0.8, { rz: Math.PI / 2 }, 16); L.col(3.2, 1.9, 1.7, -2.6, y + 1.0, -0.8); // boiler
+    for (const sx of [-1, 1]) L.cyl('iron', 0.75, 0.75, 0.08, 2.4 + sx * 0.7, y + 0.75, hd - 2.6, { rz: Math.PI / 2 }, 18); L.cyl('iron', 0.08, 0.08, 1.6, 1.6, y + 0.75, hd - 2.6, { rz: Math.PI / 2 }, 8); // wheel set
+    L.solid('iron', 1.0, 2.6, 0.8, hw - 1.0, y + 1.3, -hd + 0.8, { surface: 'metal' }); // steam hammer
+    L.box('iron', 1.4, 0.9, 0.55, -hw + 1.0, y + 0.45, hd - 1.2); L.col(1.4, 1.0, 0.6, -hw + 1.0, y + 0.5, hd - 1.2); // lathe
+    L.box('iron', 0.08, 0.08, I.w - 1, 0, y + I.h - 0.3, 0, { ry: Math.PI / 2 }); L.cyl('iron', 0.02, 0.02, 1.8, 0, y + I.h - 2.1, 0, {}, 4); // hoist rail and chain
+    counter(L, hw - 3.0, hw - 0.5, hd - 1.8, 0.55);
+    a.keeper = W(hw - 1.7, hd - 2.6); a.counter = W(hw - 1.7, hd - 0.9); a.keeperYaw = L.yaw + Math.PI; a.counterYaw = L.yaw;
+    a.extra.workshop = W(1.0, 0.6);
+    hang(-2, 0); hang(2, 0); hang(0, hd - 2);
   }
   else if (kind === 'tailor') { // Added in Part 20: bolts of cloth, a dress form, a cutting table, hats on stands, a long mirror
     counter(L, -hw + 0.8, hw - 2.6, -hd + 2.4);

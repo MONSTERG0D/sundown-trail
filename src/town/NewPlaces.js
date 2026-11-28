@@ -20,18 +20,20 @@ const V = (x, z) => new THREE.Vector3(x, 0, z);
 const L = WORLD.locations;
 const dirOf = (info) => new THREE.Vector3(Math.sin(info.spec.yaw), 0, Math.cos(info.spec.yaw));
 
-const IRONHORN = [
+export const IRONHORN = [
   { id: 'ih_saloon', kind: 'saloon', at: 13, side: -1, w: 13, d: 15, stories: 2, interior: true, paint: 'grey', sign: 'greywolf', falseFront: true, balcony: true, hitch: true, trough: true, chimney: true, door: { x: 0, w: 1.6, batwing: true }, shop: 'ih_saloon' },
   { id: 'ih_general', kind: 'general', at: 28, side: -1, w: 11, d: 13, interior: true, paint: 'paintGreen', sign: 'mercantile', falseFront: true, awning: true, hitch: true, chimney: true, shop: 'ih_general' },
   { id: 'ih_hotel', kind: 'hotel', at: 37, side: 1, w: 12, d: 13, stories: 2, interior: true, paint: 'paintWhite', sign: 'railhotel', falseFront: true, balcony: true, chimney: true, shop: 'ih_hotel' },
-  { id: 'ih_telegraph', kind: 'post', at: 51, side: 1, w: 9, d: 9, paint: 'paintOchre', sign: 'telegraph', falseFront: true, board: true, shop: 'ih_telegraph', counterOut: true },
+  { id: 'ih_telegraph', kind: 'post', at: 51, side: 1, w: 9, d: 9, interior: true, paint: 'paintOchre', sign: 'telegraph', falseFront: true, board: true, shop: 'ih_telegraph' },
   { id: 'ih_stable', kind: 'stable', at: 44, side: -1, w: 12, d: 12, sign: 'stable', shop: 'ih_stable', corral: true, counterOut: true },
   { id: 'ih_smithy', kind: 'blacksmith', at: 59, side: -1, w: 10, d: 8, sign: 'blacksmith' },
-  { id: 'ih_boarding', kind: 'house', at: 63, side: 1, w: 9, d: 9, stories: 2, paint: 'paintRed', sign: 'boarding', roof: 'gableSide', chimney: true },
-  { id: 'ih_house1', kind: 'house', at: 72, side: -1, w: 7, d: 8, paint: 'paintBlue', roof: 'gableSide', chimney: true },
-  { id: 'ih_house2', kind: 'house', at: 74, side: 1, w: 7, d: 7, paint: 'paintWhite', roof: 'gableSide', chimney: true },
-  { id: 'ih_house3', kind: 'house', at: 32, side: 1, back: 18, w: 7, d: 8, paint: 'paintOchre', roof: 'gableSide', chimney: true, porch: false },
-  { id: 'ih_house4', kind: 'house', at: 24, side: -1, back: 19, w: 7, d: 7, paint: 'paintGreen', roof: 'gableSide', chimney: true, porch: false },
+  { id: 'ih_boarding', kind: 'house', at: 63, side: 1, w: 9, d: 9, stories: 2, interior: true, paint: 'paintRed', sign: 'boarding', roof: 'gableSide', chimney: true },
+  { id: 'ih_house1', kind: 'house', at: 72, side: -1, w: 7, d: 8, interior: true, paint: 'paintBlue', roof: 'gableSide', chimney: true },
+  { id: 'ih_house2', kind: 'house', at: 74, side: 1, w: 7, d: 7, interior: true, paint: 'paintWhite', roof: 'gableSide', chimney: true },
+  { id: 'ih_house3', kind: 'house', at: 32, side: 1, back: 18, w: 7, d: 8, interior: true, paint: 'paintOchre', roof: 'gableSide', chimney: true, porch: false },
+  { id: 'ih_house4', kind: 'house', at: 24, side: -1, back: 19, w: 7, d: 7, interior: true, paint: 'paintGreen', roof: 'gableSide', chimney: true, porch: false },
+  // Added in Part 21: the engine works, where steam is built and mended (Part 22 builds the motor car here)
+  { id: 'ih_engine', kind: 'engine', at: 50, side: 1, search: true, avoid: [[102, 452, 16]], w: 14, d: 14, interior: true, paint: 'brick', sign: 'engineworks', roof: 'gableSide', chimney: true, shop: 'ih_engine', door: { x: 0, w: 3.4 }, windows: 2 },
 ];
 
 /** Ironhorn Junction: Depot Street runs west from the tracks, the Copperbell road meets it from the north. */
@@ -44,14 +46,21 @@ export function buildIronhorn(ts) {
   const placed = [];
   for (const lot of IRONHORN) {
     let ok = null;
-    for (const shift of [0, 3, -3, 6, -6, 9, -9]) for (const back of [lot.back || 0, (lot.back || 0) + 4]) {
-      if (ok) break;
-      const at = lot.at + shift, dist = S.street + S.boardwalk + lot.d / 2 + back;
-      const x = O.x + u.x * at + n.x * lot.side * dist, z = O.z + u.z * at + n.z * lot.side * dist, yaw = Math.atan2(-n.x * lot.side, -n.z * lot.side);
-      if (ts._clear(t, x, z, yaw, lot.w, lot.d)) ok = { x, z, yaw, at, side: lot.side };
+    const tries = [];
+    for (const shift of [0, 3, -3, 6, -6, 9, -9]) for (const back of [lot.back || 0, (lot.back || 0) + 4]) tries.push({ at: lot.at + shift, side: lot.side, back });
+    if (lot.search) { // Part 21: big lots look along the whole street (and behind it) for room on the pad, nearest first
+      const more = [];
+      for (let back = 0; back <= 24; back += 4) for (let at = -6; at <= 72; at += 2) for (const side of [-1, 1]) more.push({ at, side, back, cost: Math.abs(at - lot.at) + back * 1.5 + (side !== lot.side ? 6 : 0) });
+      tries.push(...more.sort((a, b) => a.cost - b.cost));
+    }
+    for (const tr of tries) {
+      const dist = S.street + S.boardwalk + lot.d / 2 + tr.back;
+      const x = O.x + u.x * tr.at + n.x * tr.side * dist, z = O.z + u.z * tr.at + n.z * tr.side * dist, yaw = Math.atan2(-n.x * tr.side, -n.z * tr.side);
+      if ((lot.avoid || []).some(([ax, az, r]) => Math.hypot(x - ax, z - az) < r)) continue; // room kept for something built later
+      if (ts._clear(t, x, z, yaw, lot.w, lot.d)) { ok = { x, z, yaw, at: tr.at, side: tr.side, back: tr.back }; break; }
     }
     if (!ok) { ts.stats.skipped.push(`${lot.id} (${ts._why})`); continue; }
-    const info = ts._place(t, ext.B, { ...lot, x: ok.x, z: ok.z, yaw: ok.yaw });
+    const info = ts._place(t, ext.B, { ...lot, x: ok.x, z: ok.z, yaw: ok.yaw, side: ok.side, back: ok.back || lot.back });
     info.at = ok.at; info.side = ok.side; placed.push(info);
     if (lot.interior) ts._furnish(t, inn.B, info, lot.kind);
     if (lot.board) ts._board(t, ext.B, info);
@@ -81,7 +90,7 @@ export function buildIronhorn(ts) {
     const r = R(); if (r < 0.45) barrel(ext.B, T, x, z, R); else if (r < 0.85) crate(ext.B, T, x, z, R, 1 + Math.floor(R() * 2)); else haystack(ext.B, T, x + n.x * side * 3, z + n.z * side * 3, R);
   }
   // the railroad's side of town: stock pens, a section house, ties and rails stacked for the track gang, a handcar
-  railYard(ts, t, ext.B, R);
+  railYard(ts, t, ext.B, R, inn.B);
   for (let at = 2; at <= 80; at += 8) t.spots.street.push(O.clone().addScaledVector(u, at).setY(t.y));
   t.spots.well = O.clone().addScaledVector(u, 20).addScaledVector(n, -4).setY(t.y);
   t.spots.platform = V(165, 405).setY(t.y + 0.95);
@@ -89,7 +98,7 @@ export function buildIronhorn(ts) {
   return t;
 }
 
-function railYard(ts, t, B, R) {
+function railYard(ts, t, B, R, innB) {
   const T = ts.terrain, g = ts.game;
   const free = (x, z, r = 1.5) => !(T.getRoadInfo?.(x, z)?.distance < r + 3.2) && !isBlocked(g.physics, x, z, r) && !ts._inFootprint(t, x, z, r) && !T.isWater?.(x, z);
   // stock pens south-east of the street, between the town and the junction
@@ -114,7 +123,8 @@ function railYard(ts, t, B, R) {
   // the section house where the track gang lives
   const sx = 102, sz = 452;
   if (ts._clear(t, sx, sz, Math.PI, 9, 6, 1.5)) {
-    const info = ts._place(t, B, { id: 'ih_section', kind: 'house', x: sx, z: sz, yaw: Math.PI, w: 9, d: 6, paint: 'barn', roof: 'gableSide', chimney: true, porch: false });
+    const info = ts._place(t, B, { id: 'ih_section', kind: 'house', x: sx, z: sz, yaw: Math.PI, w: 9, d: 6, paint: 'barn', roof: 'gableSide', chimney: true, porch: false, interior: true });
+    if (innB) ts._furnish(t, innB, info, 'house'); // Part 21: the gang's bunks and stove, open to callers
     t.spots.homes.push({ pos: info.front.clone().addScaledVector(dirOf(info), 1.5), yaw: Math.PI * 2 });
   }
 }
@@ -219,7 +229,7 @@ export function buildHomestead(ts, id, name, opts = {}) {
   const ext = ts._area(t, 'exterior'), R = rng(hash(id)), PI = Math.PI;
   const decor = (x, z, r, build) => ({ type: 'decor', x, z, r, build });
   const plan = [
-    { type: 'frame', x: 0, z: -9, yaw: 0, w: 8, d: 7, spec: { id: `${id}_house`, kind: 'house', w: 8, d: 7, paint: opts.paint || 'paintWhite', roof: 'gableSide', chimney: true, home: true } },
+    { type: 'frame', x: 0, z: -9, yaw: 0, w: 8, d: 7, spec: { id: `${id}_house`, kind: 'house', w: 8, d: 7, paint: opts.paint || 'paintWhite', roof: 'gableSide', chimney: true, home: true, interior: true } },
     { type: 'frame', x: 14, z: 4, yaw: -PI / 2, w: 11, d: 12, porch: 1, spec: { id: `${id}_barn`, kind: 'stable', w: 11, d: 12 } },
     decor(-9, 4, 1.4, (B, x, y, z, yaw) => { well(B, x, y, z, yaw); t.spots.well = V(x, z).setY(y); }),
     decor(-12, -6, 2, (B, x, y, z, yaw) => { (ts.fans || (ts.fans = [])).push(ts.group.add(windmill(B, x, y, z, yaw + 0.6, ts.kit)).children.at(-1)); }),

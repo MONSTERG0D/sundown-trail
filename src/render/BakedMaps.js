@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { DETAIL, anisotropy } from './TextureDetail.js';
-import { BAKED_MATERIALS, BAKED_HAIR } from '../data/bakedMaterials.js';
+import { BAKED_MATERIALS, BAKED_HAIR, BUILDING_MATERIALS } from '../data/bakedMaterials.js';
 
 /**
  * Blender-baked materials (Part 18g). PBR tiles for the steam-era vehicles and the props kit (assets/materials/:
@@ -14,8 +14,11 @@ import { BAKED_MATERIALS, BAKED_HAIR } from '../data/bakedMaterials.js';
 export const TUNING = {
   enabled: true,
   size: { low: 512, medium: 512, high: 1024 },      // material tiles, px
+  // Part 21: building materials (siding and brick, the walls you stand next to, sharpest on High)
+  buildingSize: { low: 512, medium: 1024, high: 1024 }, sharpSize: { low: 512, medium: 1024, high: 2048 }, sharp: ['siding'],
   hairSize: { low: 256, medium: 512, high: 512 },   // hair swatches (drawn into a 1/4-atlas cell), px
   normalScale: 1, aoIntensity: 0.85, hairBrightness: 1.15, timeoutMs: 20000,
+  paintWhite: 0.68,   // the baked white paint's linear brightness (the siding tint divides by it)
 };
 const MAT_DIR = new URL('../../assets/materials/', import.meta.url);
 const HAIR_DIR = new URL('../../assets/hair/', import.meta.url);
@@ -53,8 +56,9 @@ export async function preloadBakedMaps() {
   const t0 = performance.now(), size = TUNING.size[tier] || 512, hs = TUNING.hairSize[tier] || 256, aniso = anisotropy();
   BAKED.tier = tier; BAKED.stats.files = 0; BAKED.stats.failed = 0;
   const fail = (what, err) => { BAKED.stats.failed++; console.info(`[baked] ${what} unavailable, keeping the painted texture (${err?.message || err})`); };
-  const jobs = Object.entries(BAKED_MATERIALS).map(([name, metres]) =>
-    Promise.all(['albedo', 'normal', 'orm'].map((k) => bitmap(new URL(`${name}_${k}.webp`, MAT_DIR).href, size, true)))
+  const sizeOf = (name) => (BUILDING_MATERIALS[name] === undefined ? size : (TUNING.sharp.includes(name) ? TUNING.sharpSize : TUNING.buildingSize)[tier] || 512);
+  const jobs = Object.entries({ ...BAKED_MATERIALS, ...BUILDING_MATERIALS }).map(([name, metres]) =>
+    Promise.all(['albedo', 'normal', 'orm'].map((k) => bitmap(new URL(`${name}_${k}.webp`, MAT_DIR).href, sizeOf(name), true)))
       .then(([a, n, o]) => {
         _sets.get(name)?.dispose();
         const set = { name, metres, map: texture(a, true, aniso), normalMap: texture(n, false, aniso), ormMap: texture(o, false, aniso) };
@@ -92,8 +96,26 @@ export function applyBaked(mat, name, opts = {}) {
   mat.aoMapIntensity = opts.ao ?? TUNING.aoIntensity;
   mat.color.set(0xffffff); mat.roughness = 1; mat.metalness = 1;
   mat.normalScale.set(TUNING.normalScale, TUNING.normalScale);
+  if (opts.paint) paintTint(mat, opts.paint);
   mat.userData.baked = name; mat.needsUpdate = true;
   return true;
+}
+/**
+ * Part 21: one baked siding, every paint colour. The albedo is baked in white paint and its alpha marks where the
+ * paint is (1) or bare wood (0); this tints only the painted part, scaled so the white bake comes out the given colour.
+ */
+export function paintTint(mat, hex) {
+  const c = new THREE.Color(hex), k = 1 / TUNING.paintWhite;
+  const u = { value: new THREE.Vector3(c.r * k, c.g * k, c.b * k) };
+  mat.userData.sdPaint = u;
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.sdPaint = u;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 sdPaint;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\n#ifdef USE_MAP\ndiffuseColor.rgb *= mix( vec3( 1.0 ), sdPaint, sampledDiffuseColor.a );\ndiffuseColor.a = opacity;\n#endif');
+  };
+  mat.customProgramCacheKey = () => 'sd-paint';
+  return mat;
 }
 
 /** Overrides for buildAtlas: the hair cell drawn from a baked swatch (null if it isn't loaded). */

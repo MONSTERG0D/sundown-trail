@@ -194,7 +194,7 @@ await test('loader: present modules register, missing ones fall back', async () 
   assert.deepEqual(registered, [['base', 5]]);
   assert.equal(g.sys('terrain').getHeightAt(5, 5), 0);
   assert.equal(g.sys('somethingNew').anyMethod(), null);
-  assert.equal(MODULES.length, 41); assert.equal(new Set(MODULES.map((m) => m.id)).size, 41); // Part 18: railroad, density, trains, traffic, vehicles; Part 20: wardrobe
+  assert.equal(MODULES.length, 42); assert.equal(new Set(MODULES.map((m) => m.id)).size, 42); // Part 18: railroad, density, trains, traffic, vehicles; Part 20: wardrobe; Part 21: activities
   for (const m of MODULES) assert.ok(FALLBACKS[m.id], `fallback for ${m.id}`);
 });
 await test('data: honor tiers, item catalog, pelts, ranch total', () => {
@@ -1051,7 +1051,8 @@ await test('traffic: every round trip follows the roads on the right-hand lane, 
   assert.ok(new Set(ROUTES.map((r) => r.id)).size === ROUTES.length);
 });
 await test('baked materials (Part 18g): every set and hair swatch is on disk, and the game tiles them at the bake size', async () => {
-  const { BAKED_MATERIALS, BAKED_HAIR, KIT_BAKED, VEHICLE_BAKED } = await import('../../src/data/bakedMaterials.js');
+  const { BAKED_MATERIALS, BAKED_HAIR, KIT_BAKED, VEHICLE_BAKED, BUILDING_MATERIALS } = await import('../../src/data/bakedMaterials.js');
+  const metresOf = (name) => BAKED_MATERIALS[name] ?? BUILDING_MATERIALS[name]; // Part 21: the kit's adobe and stone wear building sets
   const fs = await import('node:fs');
   const root = new URL('../../', import.meta.url);
   const webp = (rel) => { const b = fs.readFileSync(new URL(rel, root)); assert.ok(b.length > 4000, `${rel} has content`); assert.equal(b.toString('ascii', 0, 4), 'RIFF', `${rel} is RIFF`); assert.equal(b.toString('ascii', 8, 12), 'WEBP', `${rel} is WebP`); };
@@ -1062,10 +1063,10 @@ await test('baked materials (Part 18g): every set and hair swatch is on disk, an
   for (const [name, metres] of Object.entries(BAKED_MATERIALS)) {
     const m = py.match(new RegExp(`'${name}': \\(\\w+, ([\\d.]+),`)); assert.ok(m, `${name} is in MATS`); assert.equal(Number(m[1]), metres, `${name} tile size`);
   }
-  for (const name of [...Object.values(KIT_BAKED), ...Object.values(VEHICLE_BAKED)]) assert.ok(BAKED_MATERIALS[name], `${name} is baked`);
+  for (const name of [...Object.values(KIT_BAKED), ...Object.values(VEHICLE_BAKED)]) assert.ok(metresOf(name), `${name} is baked`);
   // the props kit paints its fallbacks at the same metres per repeat, so swapping in the baked set keeps every UV
   const kit = fs.readFileSync(new URL('src/world/props/Kit.js', root), 'utf8');
-  for (const [key, name] of Object.entries(KIT_BAKED)) { const m = kit.match(new RegExp(`\\n    ${key}: canvasTexture\\([\\s\\S]*?seed \\+ \\d+, ([\\d.]+)`)); assert.ok(m, `kit ${key}`); assert.equal(Number(m[1]), BAKED_MATERIALS[name], `kit ${key} metres`); }
+  for (const [key, name] of Object.entries(KIT_BAKED)) { const m = kit.match(new RegExp(`\\n    ${key}: canvasTexture\\([\\s\\S]*?seed \\+ \\d+, ([\\d.]+)`)); assert.ok(m, `kit ${key}`); assert.equal(Number(m[1]), metresOf(name), `kit ${key} metres`); }
 });
 await test('real people (Part 19): every model parses, fits the skeleton, has its LODs, face morphs and textures; named people and roles resolve', async () => {
   const fs = await import('node:fs');
@@ -1254,6 +1255,104 @@ await test('Eli\'s wardrobe (Part 20): owned clothes, the tailor\'s dyes, the be
   const save = W.serialize(); const W2 = new Wardrobe(game); W2.deserialize(save); assert.deepEqual(W2.look, W.look, 'saves and loads');
   assert.ok(SHOPS.cb_tailor.services.includes('tailor') && SHOPS.cb_barber.services.includes('barber'), 'the tailor and the barber');
   for (const list of Object.values(SHOPS.cb_tailor.sells)) for (const id of list) assert.ok(ITEMS[id], `tailor sells ${id}`);
+});
+console.log('buildings (Part 21)');
+await test('building materials (Part 21): every set is on disk at its Blender tile size, the siding carries a paint mask, the town tiles them at the bake size', async () => {
+  const { BUILDING_MATERIALS, TOWN_BAKED, BAKED_MATERIALS } = await import('../../src/data/bakedMaterials.js');
+  const fs = await import('node:fs');
+  const root = new URL('../../', import.meta.url);
+  const py = fs.readFileSync(new URL('tools/blender/building_materials.py', root), 'utf8');
+  for (const [name, metres] of Object.entries(BUILDING_MATERIALS)) {
+    assert.ok(!BAKED_MATERIALS[name], `${name} is only in one set`);
+    for (const k of ['albedo', 'normal', 'orm']) {
+      const b = fs.readFileSync(new URL(`assets/materials/${name}_${k}.webp`, root));
+      assert.ok(b.length > 1000, `${name}_${k} has content`); assert.equal(b.toString('ascii', 0, 4), 'RIFF'); assert.equal(b.toString('ascii', 8, 12), 'WEBP', `${name}_${k} is WebP`);
+    }
+    const m = py.match(new RegExp(`'${name}': \\((\\w+), ([\\d.]+),`)); assert.ok(m, `${name} is in BUILDING_MATS`); assert.equal(Number(m[2]), metres, `${name} tile size`);
+    assert.ok(new RegExp(`\\n(def ${m[1]}\\(|${m[1]} = )`).test(py), `${name}'s recipe ${m[1]} exists`);
+  }
+  // the paint mask: the siding's albedo is a WebP with alpha (VP8X, flag bit 4), and the bake script says so
+  const sid = fs.readFileSync(new URL('assets/materials/siding_albedo.webp', root));
+  assert.equal(sid.toString('ascii', 12, 16), 'VP8X', 'extended WebP'); assert.ok(sid[20] & 0x10, 'the siding albedo has an alpha channel (the paint mask)');
+  assert.match(py, /PAINT_MASKED = \('siding',\)/);
+  // every town material that wears a baked set was painted at the same metres, so swapping it in keeps every UV
+  const src = fs.readFileSync(new URL('src/town/Buildings.js', root), 'utf8');
+  for (const [key, [name, paint]] of Object.entries(TOWN_BAKED)) {
+    assert.ok(BUILDING_MATERIALS[name], `${key} → ${name} is baked`);
+    if (paint) { assert.equal(name, 'siding', 'only the siding is tinted'); assert.match(paint, /^#[0-9a-f]{6}$/, `${key} paint`); }
+    const m = src.match(new RegExp(`add\\('${key}', canvasTex\\([\\s\\S]*?seed \\+ \\d+, ([\\d.]+)`)); assert.ok(m, `town ${key}`); assert.equal(Number(m[1]), BUILDING_MATERIALS[name], `town ${key} metres`);
+  }
+  const { TUNING: BT } = await import('../../src/render/BakedMaps.js');
+  for (const tier of ['low', 'medium', 'high']) { assert.ok(BT.buildingSize[tier] <= 2048 && BT.sharpSize[tier] >= BT.buildingSize[tier], tier); }
+  assert.ok(BT.paintWhite > 0.3 && BT.paintWhite < 1, 'the white bake brightness the tint divides by');
+});
+await test('interiors (Part 21): every building you can enter is furnished, its things to do sit inside and answer, the courthouse seats a jury of twelve', async () => {
+  const { furnish } = await import('../../src/town/Interiors.js');
+  const { COPPERBELL } = await import('../../src/town/TownSystem.js');
+  const { IRONHORN } = await import('../../src/town/NewPlaces.js');
+  const { default: Activities, TUNING: AT } = await import('../../src/town/Activities.js');
+  const { EVENTS } = await import('../../src/core/Events.js');
+  const { SIGNS } = await import('../../src/town/Signs.js');
+  const { SHOPS } = await import('../../src/town/Shops.js');
+  let money = 10; const notes = [], handlers = {}, sky = { day: 2, timeOfDay: 12, setTime(t) { this.timeOfDay = t; } };
+  const wallet = { get money() { return money; }, spend: (a) => (money >= a ? ((money -= a), true) : false), add: (a) => { money += a; } };
+  const game = { sys: (n) => ({ sky, wallet }[n] || null), get: () => null, events: { on: (e, f) => { handlers[e] = f; } }, debug: null, player: { stamina: 50 },
+    ui: { registerScreen() {}, openScreen() {}, closeScreen() {}, notify: (t) => notes.push(t), fade: async () => {} }, input: {} };
+  const A = new Activities(game); await A.init();
+  // a stand-in builder: every call is a no-op, world() is local (the room is centred on the origin)
+  const L = new Proxy({ yaw: 0, world: (x, y, z) => ({ x, y, z }) }, { get: (t, k) => (k in t ? t[k] : () => {}) });
+  const want = { house: ['search', 'rest'], bank: ['bank'], post: ['telegraph'], church: ['pray', 'donate'], courthouse: ['docket'], newspaper: ['newspaper'],
+    opera: ['show'], undertaker: ['register'], school: ['lesson'], photographer: ['portrait'] };
+  const lots = [...COPPERBELL, ...IRONHORN].filter((l) => l.interior);
+  lots.push({ id: 'courthouse', kind: 'courthouse', w: 14, d: 11 });
+  for (const k of ['newspaper', 'opera', 'undertaker', 'school', 'photographer', 'carriage', 'tailor', 'barber', 'bank', 'post', 'doctor', 'church']) assert.ok(lots.some((l) => l.kind === k), `Copperbell has a ${k} you can enter`);
+  assert.ok(lots.some((l) => l.kind === 'engine'), 'Ironhorn has its engine works');
+  const signIds = new Set(SIGNS.map((x) => x.id));
+  for (const lot of lots) {
+    if (lot.sign) assert.ok(signIds.has(lot.sign), `${lot.id} sign ${lot.sign}`);
+    if (lot.shop) assert.ok(SHOPS[lot.shop], `${lot.id} shop ${lot.shop}`);
+    const I = { w: lot.w - 0.6, d: lot.d - 0.6, h: 3.4, y: 0.3 }, a = furnish(null, { id: lot.id, local: L, inside: I }, lot.kind);
+    for (const k of want[lot.kind] || []) assert.ok(a.activities.some((x) => x.kind === k), `${lot.id}: ${k}`);
+    for (const ac of a.activities) {
+      assert.ok(A.label(ac.kind, ac), `${lot.id}: ${ac.kind} has a prompt`);
+      assert.ok(Math.abs(ac.pos.x) <= I.w / 2 && Math.abs(ac.pos.z) <= I.d / 2, `${lot.id}: ${ac.kind} is inside the room`);
+      assert.equal(ac.building, lot.id); assert.equal(ac.home, lot.kind === 'house');
+    }
+    if (lot.kind === 'courthouse') {
+      assert.equal(a.extra.jury?.length, 12, 'twelve jurors');
+      assert.equal(new Set(a.extra.jury.map((j) => `${j.pos.x.toFixed(2)},${j.pos.z.toFixed(2)}`)).size, 12, 'twelve chairs');
+      for (const j of a.extra.jury) assert.ok(Math.abs(j.pos.x) < I.w / 2 && Math.abs(j.pos.z) < I.d / 2, 'the jury box is inside');
+      assert.ok(a.extra.judge && a.extra.witness, 'the judge and the witness stand');
+    }
+  }
+  // the bank pays 1% a week, compounding
+  A.account = 100; A.update(0); sky.day = 16; A.update(0); near(A.account, 100 * (1 + AT.bankInterestPerWeek) ** 2, 0.011);
+  // a telegram's answer comes the next morning
+  A.wires.push({ to: 'mae', day: 16, reply: 'MAE: ALL WELL STOP', read: false }); A.update(0); assert.ok(!A.wires[0].read, 'not the same day');
+  sky.day = 17; A.update(0); assert.ok(A.wires[0].read && notes.at(-1).includes('ALL WELL'), 'next day');
+  // shows only in the evening, and they cost a seat
+  sky.timeOfDay = 12; assert.equal(A.run('show', {}), false); sky.timeOfDay = 19; money = 1; assert.equal(A.run('show', {}), true); near(money, 1 - AT.showPrice, 1e-9);
+  // the lesson and the prayer once a day
+  assert.ok(A.label('lesson')); A.run('lesson', {}); await new Promise((r) => setTimeout(r, 0)); assert.equal(A.label('lesson'), '', 'once a day');
+  // the Courier prints what's happened; the undertaker keeps the dead
+  assert.ok(A.headlines().length >= 4 && A.headlines().some(([h]) => h === 'OPERA HOUSE'));
+  handlers[EVENTS.NPC_DIED]({ npc: { name: 'Silas Crowe' }, killer: game.player }); assert.equal(A.dead.at(-1).name, 'Silas Crowe'); assert.equal(A.dead.at(-1).cause, 'shot dead');
+  const S2 = new Activities(game); S2.deserialize(A.serialize()); assert.equal(S2.account, A.account); assert.equal(S2.dead.length, 1, 'saves and loads');
+});
+await test('map stamps (Part 21): every kind of building has a stamp and a name; buildings show by their sign', async () => {
+  const { BUILDING_KINDS, hasGlyph } = await import('../../src/ui/BuildingIcons.js');
+  const { COPPERBELL } = await import('../../src/town/TownSystem.js');
+  const { IRONHORN } = await import('../../src/town/NewPlaces.js');
+  const fs = await import('node:fs');
+  const src = ['src/town/TownSystem.js', 'src/town/NewPlaces.js'].map((f) => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')).join('\n');
+  const kinds = new Set([...src.matchAll(/kind: '([a-z]+)'/g)].map((m) => m[1]).filter((k) => k !== 'adobe'));
+  for (const k of kinds) { assert.ok(BUILDING_KINDS[k], `${k} has a name`); assert.ok(hasGlyph(k), `${k} has a stamp`); }
+  for (const l of [...COPPERBELL, ...IRONHORN]) assert.ok(BUILDING_KINDS[l.kind], l.id);
+  const { buildingName, TUNING: MT } = await import('../../src/ui/MapScreen.js');
+  assert.equal(buildingName({ kind: 'newspaper', spec: { sign: 'newspaper' } }), 'The Copperbell Courier');
+  assert.equal(buildingName({ kind: 'general', spec: { sign: 'mercantile' } }), 'Mehtab & Co. Mercantile');
+  assert.equal(buildingName({ kind: 'house', spec: {} }), 'Home');
+  assert.ok(MT.buildingsFrom > MT.startScale && MT.buildingLabelsFrom > MT.buildingsFrom && MT.buildingLabelsFrom <= MT.maxScale);
 });
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

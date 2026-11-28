@@ -23,6 +23,7 @@ export const MODULES = Object.freeze([
   { id: 'social', file: 'social/Social.js', part: 8, order: 47 },
   { id: 'towns', file: 'town/TownSystem.js', part: 9, order: 50 },
   { id: 'shops', file: 'town/Shops.js', part: 9, order: 51 },
+  { id: 'activities', file: 'town/Activities.js', part: 21, order: 52 }, // Added in Part 21
   { id: 'wildlife', file: 'wildlife/Wildlife.js', part: 10, order: 55 },
   { id: 'hunting', file: 'wildlife/Hunting.js', part: 10, order: 56 },
   { id: 'survival', file: 'survival/Survival.js', part: 10, order: 57 },

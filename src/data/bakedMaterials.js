@@ -13,8 +13,23 @@ export const BAKED_MATERIALS = Object.freeze({
 /** Real-strand hair swatches: fine for people, coarse for horse manes and tails. */
 export const BAKED_HAIR = Object.freeze(['hair_fine', 'hair_coarse']);
 
-/** Props-kit materials (towns, ranch, railroad, wagons) that wear a baked set. */
-export const KIT_BAKED = Object.freeze({ wood: 'wood', grey: 'grey', barn: 'barn', iron: 'iron' });
+/**
+ * Part 21: the town's walls, roofs and floors (tools/blender/building_materials.py, baked at 2048 px), metres per
+ * repeat (the same as the painted tiles they replace, so every existing UV stays right).
+ */
+export const BUILDING_MATERIALS = Object.freeze({
+  siding: 1.6, shingles: 2.0, tin_roof: 2.0, trim_paint: 0.8, brick_red: 1.2, stone_ashlar: 1.6, adobe: 2.0,
+  wallpaper: 1.0, plaster: 2.0, floorboards: 1.2,
+});
+/** Town-kit materials → [baked set, paint colour]. The siding is baked in white; its albedo alpha marks the paint, which the game tints. */
+export const TOWN_BAKED = Object.freeze({
+  paintWhite: ['siding', '#ece7dc'], paintBlue: ['siding', '#7f93a0'], paintGreen: ['siding', '#71806a'], paintOchre: ['siding', '#b8925a'],
+  paintRed: ['siding', '#8a3b2a'], paintTeal: ['siding', '#3f7f80'], shingle: ['shingles'], tin: ['tin_roof'], trim: ['trim_paint'],
+  brick: ['brick_red'], wallpaper: ['wallpaper'], plaster: ['plaster'], floorboards: ['floorboards'],
+});
+
+/** Props-kit materials (towns, ranch, railroad, wagons) that wear a baked set. Part 21 adds adobe and stone. */
+export const KIT_BAKED = Object.freeze({ wood: 'wood', grey: 'grey', barn: 'barn', iron: 'iron', adobe: 'adobe', stone: 'stone_ashlar' });
 
 /** Steam-era vehicle materials (locomotive, tender, cars, stagecoach, wagons, traction engine, steamer). */
 export const VEHICLE_BAKED = Object.freeze({

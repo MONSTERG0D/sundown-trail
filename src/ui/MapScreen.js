@@ -3,19 +3,27 @@ import { EVENTS } from '../core/Events.js';
 import { WORLD } from '../data/world.js';
 import { drawIcon } from './MapArt.js';
 import { mark, star, horseMark, PALETTES } from './Minimap.js';
+import { drawBuildingIcon, BUILDING_KINDS } from './BuildingIcons.js';
+import { SIGNS } from '../town/Signs.js';
 
 /**
  * The 'map' system (Part 14, M): Ashwater County as a hand-drawn map, unfolded across the screen. Drawn from the
  * same baked parchment as the minimap (MapArt.js), with live ink on top: region names in display type, the river
  * and lake named, an icon and name for every place once you've been there (or close enough to see it), mission
  * markers, your horse, your waypoint and the GPS route, the wanted circle, and Eli. A compass rose, a scale bar in
- * miles, a cartouche and a legend.
+ * miles, a cartouche and a legend. Part 21: zoomed in on a town you've seen, every building gets a stamp for what it is
+ * (and its name closer still); the legend switches to the building stamps, and a click on one sets the waypoint at its door.
  * Drag (or the left stick, arrows, WASD) to pan; wheel, pinch, +/− or the triggers to zoom; click, tap, A or Enter
  * to set a waypoint (on it again to clear it). The game is paused while it's open.
  * API: isDiscovered(id), discover(id), discovered, addMarker(id, { x, z, label, kind, color }), removeMarker(id),
  *      markers, open(), view.
  */
-export const TUNING = { discoverEvery: 0.5, discoverRadius: 1.0, minScale: 0.22, maxScale: 6, startScale: 0.7, panSpeed: 700, zoomStep: 1.25, clickSlop: 6 };
+export const TUNING = { discoverEvery: 0.5, discoverRadius: 1.0, minScale: 0.22, maxScale: 6, startScale: 0.7, panSpeed: 700, zoomStep: 1.25, clickSlop: 6,
+  buildingsFrom: 1.5, buildingLabelsFrom: 3.4 }; // Part 21: map scales (px per metre) where building stamps, then their names, appear
+const SIGN_TEXT = Object.fromEntries(SIGNS.map((s) => [s.id, s.text]));
+const titleCase = (t) => t.toLowerCase().replace(/(^|[\s(&·-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+/** What the map calls a building: its sign, or what it is. */
+export const buildingName = (b) => (b.spec?.sign && SIGN_TEXT[b.spec.sign] ? titleCase(SIGN_TEXT[b.spec.sign]) : BUILDING_KINDS[b.kind] || 'Building');
 
 const REGION_LABELS = [
   { name: 'ASHWATER VALLEY', x: -120, z: 120, rot: -0.08, size: 30 }, { name: 'BLACKSTONE HILLS', x: 640, z: 60, rot: 0.06, size: 28 },
@@ -98,7 +106,13 @@ export default class MapScreen extends System {
   }
   _close() { this._resizeObs?.disconnect(); this.canvas = null; this.ctx = null; }
   _legend() {
-    const L = this.legend; L.textContent = '';
+    const L = this.legend; L.textContent = ''; L.classList.toggle('sd-town', !!this._legendTown);
+    if (this._legendTown) { // Part 21: zoomed in on a town, the legend shows the building stamps
+      L.append(el('h3', null, 'In town'));
+      const grid = el('div', 'sd-leg-grid');
+      for (const [kind, name] of Object.entries(BUILDING_KINDS)) { const r = el('div', 'sd-leg-row'), c = el('canvas'); c.width = c.height = 36; drawBuildingIcon(c.getContext('2d'), kind, 18, 18, 34); r.append(c, el('span', null, name)); grid.append(r); }
+      L.append(grid); return;
+    }
     L.append(el('h3', null, 'Legend'));
     const row = (draw, text) => { const r = el('div', 'sd-leg-row'), c = el('canvas'); c.width = c.height = 44; const x = c.getContext('2d'); draw(x); r.append(c, el('span', null, text)); L.append(r); };
     for (const [t, n] of [['town', 'Town'], ['home', 'Rourke Ranch'], ['outpost', 'Outpost'], ['estate', 'Estate'], ['camp', 'Camp'], ['hideout', 'Hideout'], ['landmark', 'Landmark']]) row((x) => drawIcon(x, t, 22, 24, 28), n);
@@ -121,6 +135,17 @@ export default class MapScreen extends System {
   /** Screen pixel → world point. */
   toWorld(sx, sy) { const v = this.view, W = this.canvas.clientWidth, H = this.canvas.clientHeight; return { x: v.x + (sx - W / 2) / v.s, z: v.z + (sy - H / 2) / v.s }; }
   toScreen(x, z) { const v = this.view, W = this.canvas.clientWidth, H = this.canvas.clientHeight; return [W / 2 + (x - v.x) * v.s, H / 2 + (z - v.z) * v.s]; }
+  /** Part 21: the buildings of every town you've seen (a town counts once a place inside it is discovered). */
+  visibleBuildings() {
+    const towns = this.game.get('towns')?.towns, out = [];
+    if (!towns) return out;
+    for (const t of towns.values()) {
+      let seen = false;
+      for (const id of this.discovered) { const L = WORLD.locations[id]; if (L && Math.hypot(L.x - t.center.x, L.z - t.center.z) < t.radius + 30) { seen = true; break; } }
+      if (seen) for (const b of t.buildings) if (b.spec && Number.isFinite(b.spec.x)) out.push(b);
+    }
+    return out;
+  }
   /** Sets (or clears, if you click on it) the waypoint at a screen point. */
   clickAt(sx, sy) {
     const g = this.game, w = g.ui.waypoint;
@@ -128,6 +153,10 @@ export default class MapScreen extends System {
     const p = this.toWorld(sx, sy);
     let label = '';
     for (const [id, L] of Object.entries(WORLD.locations)) { const [lx, ly] = this.toScreen(L.x, L.z); if (this.discovered.has(id) && Math.hypot(lx - sx, ly - sy) < 18) { p.x = L.x; p.z = L.z; label = L.name; break; } }
+    if (this.view.s >= TUNING.buildingsFrom) for (const b of this.visibleBuildings()) { // Part 21: a building's stamp: to its door
+      const [bx, by] = this.toScreen(b.spec.x, b.spec.z);
+      if (Math.hypot(bx - sx, by - sy) < 12) { const f = b.front || b.spec; p.x = f.x; p.z = f.z; label = buildingName(b); break; }
+    }
     g.ui.setWaypoint(p.x, p.z, label);
     g.audio?.play('ui_click', { volume: 0.6 });
     const hud = g.get('hud'); if (hud) { hud._routeT = 0; hud._gps?.(0); }
@@ -215,6 +244,22 @@ export default class MapScreen extends System {
       drawIcon(c, L.type, sx, sy, iconS, ink);
       c.font = `${L.type === 'town' ? 'bold ' : ''}${Math.round(Math.max(11, iconS * 0.52))}px Georgia, serif`; c.fillStyle = ink;
       c.lineWidth = 3; c.strokeStyle = 'rgba(232,218,184,0.85)'; c.strokeText(L.name, sx, sy + iconS * 0.85); c.fillText(L.name, sx, sy + iconS * 0.85);
+    }
+    // Part 21: the buildings of the towns you've seen, once you're zoomed in close
+    const inTown = v.s >= TUNING.buildingsFrom;
+    if (inTown !== this._legendTown && this.legend) { this._legendTown = inTown; this._legend(); }
+    if (inTown) {
+      const bs = Math.max(13, Math.min(26, 10 * Math.sqrt(v.s))), named = v.s >= TUNING.buildingLabelsFrom;
+      c.font = `italic ${Math.round(Math.max(10, bs * 0.5))}px Georgia, serif`;
+      const taken = []; // label boxes already drawn: a name that would overlap one is left off
+      for (const b of this.visibleBuildings()) {
+        const [sx, sy] = this.toScreen(b.spec.x, b.spec.z); if (sx < -30 || sy < -30 || sx > W + 30 || sy > H + 30) continue;
+        drawBuildingIcon(c, b.kind, sx, sy, bs, ink);
+        if (!named || b.kind === 'house') continue;
+        const t = buildingName(b), tw = c.measureText(t).width, ty = sy + bs * 0.95, fh = bs * 0.5, box = [sx - tw / 2 - 2, ty - fh / 2 - 1, sx + tw / 2 + 2, ty + fh / 2 + 1];
+        if (taken.some((q) => box[0] < q[2] && box[2] > q[0] && box[1] < q[3] && box[3] > q[1])) continue;
+        taken.push(box); c.fillStyle = ink; c.lineWidth = 3; c.strokeStyle = 'rgba(232,218,184,0.9)'; c.strokeText(t, sx, ty); c.fillText(t, sx, ty);
+      }
     }
     // markers, horse, waypoint, Eli
     for (const m of this.markers.values()) { const [sx, sy] = this.toScreen(m.x, m.z); star(c, sx, sy, 11, m.color || '#c08a1e'); if (m.label) { c.font = 'italic 13px Georgia, serif'; c.fillStyle = ink; c.fillText(m.label, sx, sy - 18); } }

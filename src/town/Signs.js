@@ -26,6 +26,11 @@ export const SIGNS = [
   { id: 'assay', text: 'ASSAY OFFICE', style: 'stone' },
   // Added in Part 20: the tailor and the barber
   { id: 'tailor', text: 'TAILOR · HATS', style: 'green' }, { id: 'barber', text: 'BARBER · BATHS', style: 'red' },
+  // Added in Part 21: the new buildings
+  { id: 'newspaper', text: 'THE COPPERBELL COURIER', style: 'cream' }, { id: 'opera', text: 'OPERA HOUSE', style: 'red' },
+  { id: 'undertaker', text: 'UNDERTAKER · COFFINS', style: 'dark' }, { id: 'school', text: 'SCHOOLHOUSE', style: 'cream' },
+  { id: 'photographer', text: 'PHOTOGRAPHIC STUDIO', style: 'green' }, { id: 'carriage', text: 'CARRIAGE WORKS', style: 'dark' },
+  { id: 'engineworks', text: 'IRONHORN ENGINE WORKS', style: 'dark' },
 ];
 const STYLES = {
   red: { bg: '#7a2a1c', fg: '#f1e2bf', trim: '#d9b36a' }, cream: { bg: '#e2d3ae', fg: '#3a2414', trim: '#7a4a2a' },

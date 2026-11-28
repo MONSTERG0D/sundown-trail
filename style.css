@@ -315,9 +315,10 @@ body { overscroll-behavior: none; -webkit-user-select: none; user-select: none; 
 .sd-map-tools { position: absolute; right: calc(16px + var(--safe-right)); top: calc(16px + var(--safe-top)); display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 60vw; }
 .sd-map-btn { width: auto; min-width: 48px; text-align: center; background: rgba(232, 218, 184, 0.92); border: 1px solid #8a6a44; border-radius: 2px; padding: 8px 12px; }
 .sd-map-btn:hover:not(:disabled), .sd-map-btn:focus-visible { padding-left: 12px; }
-.sd-map-legend { position: absolute; right: calc(16px + var(--safe-right)); top: calc(78px + var(--safe-top)); width: 190px; padding: 10px 12px; background: rgba(232, 218, 184, 0.94); border: 1px solid #8a6a44; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); pointer-events: none; }
+.sd-map-legend { position: absolute; right: calc(16px + var(--safe-right)); top: calc(78px + var(--safe-top)); width: 190px; max-height: calc(100% - 150px - var(--safe-top)); overflow: hidden; padding: 10px 12px; background: rgba(232, 218, 184, 0.94); border: 1px solid #8a6a44; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); pointer-events: none; }
 .sd-map-legend h3 { margin: 0 0 4px; font: 16px var(--font-display); color: var(--rust); }
 .sd-leg-row { display: flex; align-items: center; gap: 8px; font-size: 13px; } .sd-leg-row canvas { width: 26px; height: 26px; }
+.sd-leg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 6px; } .sd-leg-grid .sd-leg-row { font-size: 11px; gap: 4px; line-height: 1.1; } .sd-leg-grid .sd-leg-row canvas { width: 18px; height: 18px; flex: none; } .sd-map-legend.sd-town { width: 270px; } /* Part 21: building stamps */
 .sd-map-hint { position: absolute; left: 50%; bottom: calc(14px + var(--safe-bottom)); transform: translateX(-50%); color: #f0e2c0; font-style: italic; text-shadow: 0 1px 3px #000; pointer-events: none; font-size: calc(14 * var(--s)); }
 .sd-map-status { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 12px 20px; background: rgba(232, 218, 184, 0.94); font-style: italic; pointer-events: none; }
 

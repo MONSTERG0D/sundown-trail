@@ -26,38 +26,49 @@ import { buildIronhorn, buildMine, buildHomestead } from './NewPlaces.js'; // Pa
  */
 export const TUNING = {
   /** What a locked door says when tried, by building kind (Part 9 addition). */
+  // (Part 21: most buildings open now; these answer for the rest)
   locked: { default: 'Locked.', house: "Locked. It's somebody's home.", bank: 'The bank is barred and shuttered.', post: 'Closed to callers. Notices go on the board outside.', church: 'Locked between services.', courthouse: 'The courthouse doors are locked.', doctor: 'The doctor sees folks at the counter out front.', butcher: 'The butcher sells from the counter out front.', stable: "The tack room's locked. Ask at the counter." },
   street: 12, boardwalk: 2.6, lampEvery: 15, lampDist: 13.4, interiorsDist: 150, lights: { low: 0, medium: 2, high: 4 },
   lightIntensity: 7, lightRange: 11, lightRefresh: 0.25, duskDaylight: 0.42, windowGlow: 0.85, lampGlow: 2.4,
   doorOpen: 1.55, doorSpeed: 4, doorAuto: 1.5, doorClose: 4, zoneEvery: 0.25,
+  windowDay: 0.75, // Part 21: how bright a window looks from inside at noon
+  interiorFill: 0.9, // Part 21: warm lamplight fill indoors after dark
 };
+const _day = new THREE.Color(0xd8e2e8), _night = new THREE.Color(0x0c1420);
 
 const L = WORLD.locations;
 const V = (x, z) => new THREE.Vector3(x, 0, z);
 
 /** Copperbell lots: along the street axis (metres from the crossroads), side (−1 north, +1 south), kind and size. */
-const COPPERBELL = [
+export const COPPERBELL = [
   { id: 'general', kind: 'general', at: 15, side: -1, w: 12, d: 14, interior: true, paint: 'paintGreen', sign: 'general', falseFront: true, awning: true, hitch: true, shop: 'cb_general', chimney: true },
   { id: 'gunsmith', kind: 'gunsmith', at: 29.5, side: -1, w: 9, d: 11, interior: true, paint: 'paintBlue', sign: 'gunsmith', falseFront: true, shop: 'cb_gunsmith' },
   { id: 'sheriff', kind: 'sheriff', at: 42, side: -1, w: 11, d: 11, interior: true, paint: 'paintOchre', sign: 'sheriff', roof: 'flat', hitch: true, trough: true, board: true, shop: 'cb_sheriff' },
-  { id: 'post', kind: 'post', at: 54, side: -1, w: 9, d: 9, paint: 'paintWhite', sign: 'post', falseFront: true, board: true, shop: 'cb_post' },
-  { id: 'butcher', kind: 'butcher', at: 65, side: -1, w: 8, d: 9, paint: 'paintRed', sign: 'butcher', falseFront: true, awning: true, shop: 'cb_butcher', counterOut: true },
+  { id: 'post', kind: 'post', at: 54, side: -1, w: 9, d: 9, interior: true, paint: 'paintWhite', sign: 'post', falseFront: true, board: true, shop: 'cb_post' },
+  { id: 'butcher', kind: 'butcher', at: 65, side: -1, w: 8, d: 9, interior: true, paint: 'paintRed', sign: 'butcher', falseFront: true, awning: true, shop: 'cb_butcher' },
   { id: 'stable', kind: 'stable', at: 75, side: -1, w: 12, d: 13, sign: 'stable', shop: 'cb_stable', corral: true, search: true },
   { id: 'saloon', kind: 'saloon', at: 15, side: 1, w: 14, d: 16, stories: 2, interior: true, paint: 'paintRed', sign: 'saloon', falseFront: true, balcony: true, hitch: true, trough: true, chimney: true, door: { x: 0, w: 1.6, batwing: true }, shop: 'cb_saloon' },
   { id: 'hotel', kind: 'hotel', at: 32, side: 1, w: 12, d: 14, stories: 2, interior: true, paint: 'paintWhite', sign: 'hotel', falseFront: true, balcony: true, chimney: true, shop: 'cb_hotel' },
-  { id: 'bank', kind: 'bank', at: 46, side: 1, w: 10, d: 10, paint: 'brick', sign: 'bank', roof: 'flat' },
-  { id: 'doctor', kind: 'doctor', at: 58, side: 1, w: 8, d: 9, paint: 'paintBlue', sign: 'doctor', falseFront: true, shop: 'cb_doctor', counterOut: true },
-  { id: 'house1', kind: 'house', at: 68, side: 1, w: 7, d: 8, paint: 'paintOchre', roof: 'gableSide', chimney: true, search: true },
+  { id: 'bank', kind: 'bank', at: 46, side: 1, w: 10, d: 10, interior: true, paint: 'brick', sign: 'bank', roof: 'flat', shop: 'cb_bank' },
+  { id: 'doctor', kind: 'doctor', at: 58, side: 1, w: 8, d: 9, interior: true, paint: 'paintBlue', sign: 'doctor', falseFront: true, shop: 'cb_doctor' },
+  { id: 'house1', kind: 'house', at: 68, side: 1, w: 7, d: 8, interior: true, paint: 'paintOchre', roof: 'gableSide', chimney: true, search: true },
   { id: 'smithy', kind: 'blacksmith', at: -15, side: 1, w: 10, d: 8, sign: 'blacksmith' },
-  { id: 'church', kind: 'church', at: -31, side: 1, w: 9, d: 15, sign: 'church', search: true },
-  { id: 'house2', kind: 'house', at: -18, side: -1, w: 7, d: 8, paint: 'paintWhite', roof: 'gableSide', chimney: true },
-  { id: 'house3', kind: 'house', at: -30, side: -1, w: 8, d: 8, paint: 'paintBlue', roof: 'gableSide', chimney: true, search: true },
-  { id: 'house4', kind: 'house', at: 22, side: 1, back: 20, w: 7, d: 8, paint: 'paintGreen', roof: 'gableSide', chimney: true, porch: false },
-  { id: 'house5', kind: 'house', at: 50, side: -1, back: 18, w: 7, d: 7, paint: 'paintWhite', roof: 'gableSide', chimney: true, porch: false },
-  { id: 'house6', kind: 'house', at: 75, side: 1, back: 16, w: 8, d: 8, paint: 'paintRed', roof: 'gableSide', chimney: true, porch: false, search: true },
+  { id: 'church', kind: 'church', at: -31, side: 1, w: 9, d: 15, interior: true, sign: 'church', search: true },
+  { id: 'house2', kind: 'house', at: -18, side: -1, w: 7, d: 8, interior: true, paint: 'paintWhite', roof: 'gableSide', chimney: true },
+  { id: 'house3', kind: 'house', at: -30, side: -1, w: 8, d: 8, interior: true, paint: 'paintBlue', roof: 'gableSide', chimney: true, search: true },
+  { id: 'house4', kind: 'house', at: 22, side: 1, back: 20, w: 7, d: 8, interior: true, paint: 'paintGreen', roof: 'gableSide', chimney: true, porch: false },
+  { id: 'house5', kind: 'house', at: 50, side: -1, back: 18, w: 7, d: 7, interior: true, paint: 'paintWhite', roof: 'gableSide', chimney: true, porch: false },
+  { id: 'house6', kind: 'house', at: 75, side: 1, back: 16, w: 8, d: 8, interior: true, paint: 'paintRed', roof: 'gableSide', chimney: true, porch: false, search: true },
   // Added in Part 20: the tailor (clothes, dyes) and the barber (shaves, trims, baths)
   { id: 'tailor', kind: 'tailor', at: 84, side: -1, w: 8, d: 10, interior: true, paint: 'paintWhite', sign: 'tailor', falseFront: true, awning: true, shop: 'cb_tailor', search: true },
   { id: 'barber', kind: 'barber', at: 82, side: 1, w: 8, d: 10, interior: true, paint: 'paintBlue', sign: 'barber', falseFront: true, shop: 'cb_barber', search: true },
+  // Added in Part 21: the newspaper, the opera house, the undertaker, the schoolhouse, the photographer and the carriage works
+  { id: 'newspaper', kind: 'newspaper', at: 86, side: 1, w: 8, d: 10, interior: true, paint: 'paintOchre', sign: 'newspaper', falseFront: true, awning: true, shop: 'cb_courier', search: true },
+  { id: 'opera', kind: 'opera', at: -42, side: -1, w: 13, d: 19, stories: 2, interior: true, paint: 'paintRed', sign: 'opera', falseFront: true, balcony: true, chimney: true, shop: 'cb_opera', search: true, door: { x: 0, w: 1.8 } },
+  { id: 'undertaker', kind: 'undertaker', at: 80, side: -1, w: 7, d: 9, interior: true, paint: 'paintGreen', sign: 'undertaker', falseFront: true, shop: 'cb_undertaker', search: true },
+  { id: 'school', kind: 'school', at: -22, side: 1, back: 20, w: 8, d: 11, interior: true, paint: 'paintRed', roof: 'gable', sign: 'school', chimney: true, search: true },
+  { id: 'photographer', kind: 'photographer', at: 90, side: -1, w: 7, d: 9, interior: true, paint: 'paintBlue', sign: 'photographer', falseFront: true, awning: true, shop: 'cb_photo', search: true },
+  { id: 'carriage', kind: 'carriage', at: 94, side: 1, w: 12, d: 12, interior: true, paint: 'paintWhite', sign: 'carriage', falseFront: true, shop: 'cb_carriage', search: true, door: { x: 0, w: 3.0 }, windows: 1 },
 ];
 
 export default class TownSystem extends System {
@@ -210,7 +221,7 @@ export default class TownSystem extends System {
     // the courthouse closes the west end of the street
     for (const shift of [0, 4, 8, 12, 16, 20]) {
       const at = -44 + shift, x = C.x + u.x * at, z = C.z + u.z * at, yaw = Math.atan2(u.x, u.z);
-      if (this._clear(t, x, z, yaw, 14, 11, 3, 5)) { const ci = this._place(t, ext.B, { id: 'courthouse', kind: 'courthouse', x, z, yaw, w: 14, d: 11, sign: 'courthouse' }); ci.at = at; break; }
+      if (this._clear(t, x, z, yaw, 14, 11, 3, 5)) { const ci = this._place(t, ext.B, { id: 'courthouse', kind: 'courthouse', x, z, yaw, w: 14, d: 11, sign: 'courthouse' }); ci.at = at; this._furnish(t, inn.B, ci, 'courthouse'); break; } // Part 21: the courtroom
       if (shift === 20) this.stats.skipped.push(`courthouse (${this._why})`);
     }
     // boardwalks in the gaps between porches, street lamps, clutter
@@ -303,8 +314,8 @@ export default class TownSystem extends System {
       { type: 'adobe', x: 0, z: -17, yaw: 0, w: 14, d: 10, spec: { id: 'sm_trading', kind: 'trading', w: 14, d: 10, h: 3.6, sign: 'trading', shop: 'sm_store', interior: true, chimney: true } },
       { type: 'adobe', x: -17, z: -2, yaw: PI / 2, w: 11, d: 9, spec: { id: 'sm_cantina', kind: 'cantina', w: 11, d: 9, sign: 'cantina', shop: 'sm_cantina', interior: true, chimney: true } },
       { type: 'adobe', x: -8, z: 16, yaw: PI, w: 7, d: 7, spec: { id: 'sm_butcher', kind: 'butcher', w: 7, d: 7, h: 3, sign: 'butcher', shop: 'sm_butcher', interior: true, parapet: false } },
-      { type: 'adobe', x: 8, z: 17, yaw: PI, w: 8, d: 6, spec: { id: 'sm_house1', kind: 'house', w: 8, d: 6, h: 2.9, home: true, windows: 2 } },
-      { type: 'adobe', x: 20, z: -15, yaw: -PI / 2, w: 6, d: 6, spec: { id: 'sm_house2', kind: 'house', w: 6, d: 6, h: 2.8, home: true, parapet: false, windows: 1 } },
+      { type: 'adobe', x: 8, z: 17, yaw: PI, w: 8, d: 6, spec: { id: 'sm_house1', kind: 'house', w: 8, d: 6, h: 2.9, home: true, windows: 2, interior: true } },
+      { type: 'adobe', x: 20, z: -15, yaw: -PI / 2, w: 6, d: 6, spec: { id: 'sm_house2', kind: 'house', w: 6, d: 6, h: 2.8, home: true, parapet: false, windows: 1, interior: true } },
       { type: 'adobe', x: 15.5, z: 2, yaw: -PI / 2, w: 5, d: 4.5, porch: 0.5, spec: { id: 'sm_stable', kind: 'stable', w: 5, d: 4.5, h: 2.7, sign: 'stable', shop: 'sm_stable', counterOut: true, ramada: false, parapet: false, windows: 0 } },
       decor(27, 5, 2, (B, x, y, z, yaw) => { t.spots.corral = corral(B, x, y, z, yaw, 14, 12, R).setY(y); }),
       decor(0, 1, 1.4, (B, x, y, z, yaw) => { well(B, x, y, z, yaw); t.spots.well = V(x, z).setY(y).add(V(1.8, 0)); }),
@@ -458,6 +469,12 @@ export default class TownSystem extends System {
     if (a?.extra.bath) this.interactions.push(g.interact.register({ position: a.extra.bath, radius: 1.8, label: () => g.get('shops')?.labelFor?.('bath') || 'Take a bath', onInteract: () => g.get('shops')?.service?.('bath', shop) }));
     if (a?.extra.bed) this.interactions.push(g.interact.register({ position: a.extra.bed, radius: 1.8, label: () => g.get('shops')?.labelFor?.('room') || 'Sleep', onInteract: () => g.get('shops')?.service?.('room', shop) }));
     if (a?.extra.board) { this.interactions.push(g.interact.register({ position: a.extra.board, radius: 1.6, label: 'Read the bounty board', onInteract: () => g.get('shops')?.openBoard?.(t.id) })); }
+    // Part 21: things to do inside (sit, search, pray, bank, papers, shows, portraits…: town/Activities.js)
+    for (const ac of a?.activities || []) {
+      const ctx = { ...ac, town: t.id, shop };
+      this.interactions.push(g.interact.register({ position: ac.pos, radius: ac.radius || 1.3, priority: 0.3,
+        label: () => g.get('activities')?.label?.(ac.kind, ctx) || '', onInteract: () => g.get('activities')?.run?.(ac.kind, ctx) }));
+    }
   }
 
   // ---------------------------------------------------------------- doors
@@ -582,6 +599,8 @@ export default class TownSystem extends System {
     const n = TUNING.lights[this.game.quality?.name] ?? 2;
     this.lights = [];
     for (let i = 0; i < n; i++) { const L2 = new THREE.PointLight(0xffb060, 0, TUNING.lightRange, 2); L2.castShadow = false; this.group.add(L2); this.lights.push(L2); }
+    // Part 21: lamplight filling a room after dark while Eli is indoors (every quality tier; the point lights above are extra)
+    if (!this.fill) { this.fill = new THREE.AmbientLight(0xffc68a, 0); this.group.add(this.fill); }
   }
   _defineEffects() {
     const vfx = this.game.sys('vfx');
@@ -654,6 +673,9 @@ export default class TownSystem extends System {
     const lit = day < TUNING.duskDaylight;
     const k = Math.max(0, Math.min(1, (TUNING.duskDaylight - day) / 0.2));
     this.kit.materials.glass.emissiveIntensity = TUNING.windowGlow * k;
+    const gi = this.kit.materials.glassIn; // Part 21: windows seen from inside follow the daylight
+    if (gi) { const d = Math.max(0, Math.min(1, day / 0.6)); gi.emissive.copy(_night).lerp(_day, d); gi.emissiveIntensity = 0.25 + TUNING.windowDay * d; }
+    if (this.fill) { const want = this.zone?.interior ? TUNING.interiorFill * Math.max(0, Math.min(1, (TUNING.duskDaylight + 0.1 - day) / 0.3)) : 0; this.fill.intensity += (want - this.fill.intensity) * Math.min(1, dt * 3); }
     this.kit.materials.lamp.emissiveIntensity = 0.15 + TUNING.lampGlow * k;
     if (lit !== this.lit) this._setLit(lit);
     // effects near the camera; interiors only when close

@@ -53,6 +53,21 @@ export const SHOPS = {
     welcome: ['Mind the pins. What are we making you?', 'A man is half his hat, Mr. Hale.', 'Good cloth, honest seams. Have a look.'] },
   cb_barber: { name: "Sal's Barber & Bathhouse", keeperName: 'Sal Moretti', keeperRole: 'townsman', hours: [7, 20], sells: {}, buys: [], services: ['barber', 'bath'], rumors: true,
     welcome: ['Sit, sit. Hot towel?', 'You look like a man who slept on the trail.', 'Shave and a haircut, two bits!'] },
+  // Added in Part 21: the bank, the newspaper, the opera house, the undertaker, the photographer, the carriage and engine works
+  cb_bank: { name: 'Copperbell Bank', keeperName: 'Cyrus Pell', keeperRole: 'gentleman', hours: [9, 16], sells: {}, buys: ['valuable'], services: ['bank'],
+    welcome: ['Good day. Deposits on the left, withdrawals on the right.', 'Mind the bars, sir. Habit.'] },
+  cb_courier: { name: 'The Copperbell Courier', keeperName: 'Amos Whitlock', keeperRole: 'townsman', hours: [7, 18], sells: {}, buys: [], services: ['newspaper'], rumors: true,
+    welcome: ["Got a story? I'll print it. Got a nickel? I'll sell you one.", 'Ink still wet. Mind your cuffs.'] },
+  cb_opera: { name: 'Copperbell Opera House', keeperName: 'Mrs. Delacroix', keeperRole: 'townswoman', hours: [16, 24], sells: { Food: ['coffee', 'chocolate_bar'] }, buys: [], services: ['show'],
+    welcome: ['Curtain at six, sir.', 'Gentlemen will remove their hats in the house.'] },
+  cb_undertaker: { name: 'E. Hollow, Undertaker', keeperName: 'Ezekiel Hollow', keeperRole: 'gentleman', hours: [8, 20], sells: {}, buys: [], services: ['register'],
+    welcome: ['Measured you with my eyes the moment you walked in. Habit.', 'Business is steady. Sadly.'] },
+  cb_photo: { name: 'Lumière Photographic Studio', keeperName: 'Oscar Lind', keeperRole: 'gentleman', hours: [9, 18], sells: {}, buys: [], services: ['portrait'],
+    welcome: ['Hold still and think of something pleasant.', 'Ten seconds, no blinking.'] },
+  cb_carriage: { name: 'Copperbell Carriage Works', keeperName: 'Lars Nyberg', keeperRole: 'worker', hours: [7, 19], sells: { Horse: ['horse_brush', 'hay'] }, buys: ['material'], services: ['carriage'],
+    welcome: ['Wheels, axles, paint. What are we fixing?', 'Mind the varnish.'] },
+  ih_engine: { name: 'Ironhorn Engine Works', keeperName: 'Hamish Doyle', keeperRole: 'worker', hours: [7, 19], sells: {}, buys: ['material'], services: ['engine'],
+    welcome: ['Steam or nothing, friend.', "If it's got a boiler, we can mend it."] },
   cb_doctor: { name: 'Dr. Abernathy, Physician', keeperName: 'Dr. Silas Abernathy', keeperRole: 'gentleman', hours: [8, 18], sells: { Tonics: DOCTOR_TONICS }, buys: [], services: ['doctor'] },
   sm_store: { name: 'Saltmesa Trading Post', keeperName: 'Rosa Ibarra', keeperRole: 'ranchwoman', hours: [7, 20], sells: { Food: SM_PANTRY, Tonics: STORE_TONICS, Ammunition: ALL_AMMO, Horse: HORSE_CARE }, buys: ['valuable', 'pelt'] },
   sm_butcher: { name: 'Saltmesa Butcher', keeperName: 'Tomas Reyes', keeperRole: 'worker', hours: [6, 18], sells: { Food: ['meat_small_cooked'] }, buys: ['pelt', 'material'] },
@@ -372,6 +387,14 @@ export default class Shops extends System {
         const sv = S.services || [];
         if (sv.includes('tailor')) prev.append(ui.button('Dye and alter your clothes', () => ui.openScreen('tailor'), { primary: true }), ui.button('Your wardrobe (what you own)', () => ui.openScreen('wardrobe')));
         if (sv.includes('barber')) prev.append(ui.button("Sit in the barber's chair", () => ui.openScreen('barber'), { primary: true }));
+        // Part 21: the new buildings' counters
+        const A = g.get('activities');
+        if (sv.includes('bank')) prev.append(ui.button('Deposit or withdraw', () => A?.run('bank'), { primary: true }));
+        if (sv.includes('newspaper')) prev.append(ui.button('Buy the Courier ($0.05)', () => A?.run('newspaper'), { primary: true }));
+        if (sv.includes('show')) prev.append(ui.button(A?.label('show') || 'The show', () => { ui.closeScreen(); A?.run('show'); }, { primary: true }));
+        if (sv.includes('register')) prev.append(ui.button('Read the register of the dead', () => A?.run('register'), { primary: true }));
+        if (sv.includes('portrait')) prev.append(ui.button('Sit for a portrait ($1.00)', () => { ui.closeAll(); A?.run('portrait'); }, { primary: true }));
+        if (sv.includes('carriage') || sv.includes('engine')) prev.append(ui.button(sv.includes('engine') ? 'The engine shop' : 'The workshop', () => { ui.closeScreen(); g.get('garage')?.open?.(sv.includes('engine') ? 'engine' : 'carriage') ?? ui.notify('The works are busy. Come back soon.'); }, { primary: true }));
         if (sv.includes('bath')) prev.append(ui.button('Take a bath ($0.75)', () => this.service('bath')));
         if (sv.includes('room')) prev.append(ui.button('Rent a room and sleep ($1.00)', () => this.service('room')));
         if (sv.includes('doctor')) prev.append(ui.button(`See the doctor ($2.00) · health ${Math.round(g.player.health)}`, () => this.service('doctor')));

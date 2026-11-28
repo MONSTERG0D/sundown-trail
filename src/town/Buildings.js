@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { createKit, mapsOf } from '../world/props/Kit.js';
 import { paintTile } from '../render/TextureDetail.js';
 import { signGeometry } from './Signs.js';
+import { applyBaked } from '../render/BakedMaps.js';
+import { TOWN_BAKED } from '../data/bakedMaterials.js';
 
 /**
  * The western architecture kit (Part 9): painted plank walls with corner posts and trim bands, framed glass
@@ -80,17 +82,33 @@ export function createTownKit(seed, signTex, posterTex) {
   add('chili', canvasTex((x, R, S) => { x.fillStyle = '#9a1c12'; x.fillRect(0, 0, S, S); for (let i = 0; i < 300; i++) { x.fillStyle = `rgba(${R() < 0.5 ? '60,8,5' : '220,70,40'},${R() * 0.4})`; x.fillRect(R() * S, R() * S, 4, 10); } }, seed + 44, 0.3, 256, { small: true }), { roughness: 0.5 });
   add('tent', canvasTex((x, R, S) => { x.fillStyle = '#d6ccb2'; x.fillRect(0, 0, S, S); for (let i = 0; i < S; i += 6) { x.fillStyle = 'rgba(0,0,0,0.05)'; x.fillRect(i, 0, 2, S); } for (let i = 0; i < 160; i++) { x.fillStyle = `rgba(90,70,40,${R() * 0.15})`; x.fillRect(R() * S, R() * S, 4 + R() * 30, 3 + R() * 20); } }, seed + 45, 2, 256, { small: true }), { side: THREE.DoubleSide, roughness: 1 });
   add('sawdust', canvasTex((x, R, S) => { x.fillStyle = '#c7a066'; x.fillRect(0, 0, S, S); for (let i = 0; i < 3000; i++) { x.fillStyle = `rgba(${R() < 0.5 ? '120,85,45' : '240,210,160'},${R() * 0.4})`; x.fillRect(R() * S, R() * S, 1 + R() * 3, 1 + R() * 2); } }, seed + 46, 1, 256, { small: true }), { roughness: 1 });
-  add('paintTeal', canvasTex(siding('#3f7f80', '#1f4040', '#8fc0bc'), seed + 47, 1.2, 256, { normalStrength: 0.6 }));
+  add('paintTeal', canvasTex(siding('#3f7f80', '#1f4040', '#8fc0bc'), seed + 47, 1.6, 256, { normalStrength: 0.6 })); // 1.6 m like every paint (Part 21: they share one baked siding)
   add('logEnd', canvasTex((x, R, S) => { x.fillStyle = '#c49a64'; x.fillRect(0, 0, S, S); for (let r = 8; r < S; r += 6 + R() * 4) { x.strokeStyle = `rgba(110,70,35,${0.3 + R() * 0.3})`; x.lineWidth = 1.5; x.beginPath(); x.arc(S / 2, S / 2, r, 0, 7); x.stroke(); } }, seed + 48, 0.7, 256, { small: true }));
   kit.materials.glass = new THREE.MeshStandardMaterial({ color: 0x2a3036, roughness: 0.08, metalness: 0.6, envMapIntensity: 1.2, emissive: 0xffb060, emissiveIntensity: 0 });
+  // Part 21: a window seen from inside shows the light outside (the town sets its colour from the daylight)
+  kit.materials.glassIn = new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 1, metalness: 0, emissive: 0xcfdbe2, emissiveIntensity: 1 });
   kit.materials.lamp = new THREE.MeshStandardMaterial({ color: 0xffe2a8, roughness: 0.3, emissive: 0xffb35a, emissiveIntensity: 0.15 });
   kit.materials.water = new THREE.MeshStandardMaterial({ color: 0x3a4a48, roughness: 0.05, metalness: 0.3 });
   kit.materials.signs = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.85, envMapIntensity: 0.4 });
   if (posterTex) kit.materials.posters = new THREE.MeshStandardMaterial({ map: posterTex, roughness: 0.95, envMapIntensity: 0.3 });
   kit.materials.bottle = new THREE.MeshStandardMaterial({ color: 0x3e5a2a, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.85 });
-  for (const k of ['glass', 'lamp', 'water', 'signs', 'posters', 'bottle']) if (!kit.tex[k]) kit.tex[k] = { userData: { metres: 1 } };
+  // Added in Part 21: interior finishes (the painted fallbacks; the baked sets replace them when loaded)
+  add('wallpaper', canvasTex((x, R, S) => {
+    x.fillStyle = '#7a6a4a'; x.fillRect(0, 0, S, S);
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) { const cx = (i + 0.5) * S / 6, cy = (j + 0.5) * S / 6; x.fillStyle = 'rgba(190,168,120,0.6)'; x.beginPath(); x.moveTo(cx, cy - 16); x.lineTo(cx + 12, cy); x.lineTo(cx, cy + 16); x.lineTo(cx - 12, cy); x.closePath(); x.fill(); }
+    for (let k = 0; k < 12; k++) { x.fillStyle = 'rgba(60,50,30,0.35)'; x.fillRect(k * S / 12, 0, 1, S); }
+  }, seed + 50, 1.0, 256, { small: true }), { roughness: 0.85 });
+  add('plaster', canvasTex((x, R, S) => { x.fillStyle = '#d6d0c2'; x.fillRect(0, 0, S, S); for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(${R() < 0.5 ? '150,140,125' : '245,240,230'},${R() * 0.18})`; x.fillRect(R() * S, R() * S, 4 + R() * 26, 3 + R() * 12); } }, seed + 51, 2.0, 256, { small: true }), { roughness: 0.92 });
+  add('floorboards', canvasTex((x, R, S) => { for (let i = 0; i < 6; i++) { const l = 70 + R() * 30; x.fillStyle = `rgb(${l * 1.2},${l * 0.85},${l * 0.55})`; x.fillRect(i * S / 6, 0, S / 6 - 2, S); x.fillStyle = 'rgba(20,12,6,0.8)'; x.fillRect(i * S / 6 + S / 6 - 2, 0, 2, S); } }, seed + 52, 1.2, 256, { small: true }), { roughness: 0.7 });
+  // Part 21: walls, roofs, trim, brick and interiors wear the Blender-baked sets when they're loaded; the siding is
+  // one white bake tinted per paint
+  for (const [k, [name, paint]] of Object.entries(TOWN_BAKED)) applyBaked(kit.materials[k], name, paint ? { paint } : {});
+  for (const k of ['glass', 'glassIn', 'lamp', 'water', 'signs', 'posters', 'bottle']) if (!kit.tex[k]) kit.tex[k] = { userData: { metres: 1 } };
   return kit;
 }
+/** Part 21: what the inside walls are finished in, by kind of building (plaster where nothing is listed). */
+export const INNER = { saloon: 'wallpaper', hotel: 'wallpaper', house: 'wallpaper', bank: 'wallpaper', tailor: 'wallpaper', barber: 'wallpaper',
+  opera: 'wallpaper', undertaker: 'wallpaper', photographer: 'wallpaper', doctor: 'plaster', general: 'plaster', gunsmith: 'plaster' };
 
 const _m = new THREE.Matrix4(), _v = new THREE.Vector3(), _q = new THREE.Quaternion();
 
@@ -143,6 +161,8 @@ export function buildBuilding(B, spec, signs) {
     const ch = Math.min(H, S.storey + 0.2);
     L.box('wood', w - 2 * T, 0.1, d - 2 * T, 0, F + ch, 0); L.col(w, 0.3, d, 0, F + ch + 0.1, 0);
     info.inside = { w: w - 2 * T, d: d - 2 * T, h: ch, y: F };
+    // Part 21: floorboards, and the inside walls in wallpaper or plaster with a skirting board
+    interiorFinish(L, w - 2 * T, d - 2 * T, ch, F, spec.inner || INNER[spec.kind] || 'plaster', door);
     info.doors.push({ hinge: L.world(door.x - door.w / 2, F, d / 2 - T / 2), yaw: spec.yaw, w: door.w, h: dh, batwing: !!door.batwing, local: { x: door.x, z: d / 2 } });
   } else {
     L.solid(paint, w, H, d, 0, F + H / 2, 0);
@@ -161,11 +181,15 @@ export function buildBuilding(B, spec, signs) {
     const t = { ry };
     const off = (dx, dy, dz) => { const c = Math.cos(ry), s2 = Math.sin(ry); return [lx + dx * c + dz * s2, ly + dy, lz - dx * s2 + dz * c]; };
     L.box('glass', ww, wh, 0.03, ...off(0, 0, 0.02), t);
-    if (spec.interior) L.box('glass', ww, wh, 0.03, ...off(0, 0, -T - 0.02), t);
+    if (spec.interior) { // Part 21: from inside, daylight through the panes, the muntins and a sill
+      L.box('glassIn', ww, wh, 0.02, ...off(0, 0, -T - 0.02), t);
+      L.box('trim', 0.05, wh, 0.03, ...off(0, 0, -T - 0.045), t); L.box('trim', ww, 0.05, 0.03, ...off(0, 0, -T - 0.045), t);
+      L.box('trim', ww + 0.2, 0.05, 0.14, ...off(0, -wh / 2 - 0.03, -T - 0.07), t);
+    }
     L.box('trim', ww + 0.2, 0.1, 0.1, ...off(0, wh / 2 + 0.05, 0.05), t); L.box('trim', ww + 0.3, 0.08, 0.16, ...off(0, -wh / 2 - 0.04, 0.07), t);
     for (const s of [-1, 1]) L.box('trim', 0.08, wh, 0.08, ...off(s * (ww / 2 + 0.04), 0, 0.05), t);
     L.box('trim', 0.05, wh, 0.04, ...off(0, 0, 0.04), t); L.box('trim', ww, 0.05, 0.04, ...off(0, 0, 0.04), t); // muntins
-    info.windows.push(L.world(lx, ly, lz));
+    info.windows.push(L.world(lx, ly, lz)); (info.winLocal || (info.winLocal = [])).push([lx, lz]); // local spots too (Part 21: furniture keeps clear)
   };
   const nFront = spec.windows ?? Math.max(1, Math.floor((w - door.w - 1) / 2.6));
   for (let k = 0; k < st; k++) {
@@ -267,6 +291,24 @@ export function buildBuilding(B, spec, signs) {
   B.objects++;
   return info;
 }
+/**
+ * Part 21: an interior's floor and wall finish inside walls of inner size iw × id (local frame, front at +z), with the
+ * door opening at door.x (width door.w, 2.45 m high) left open in the front wall. Skirting boards along the bottom.
+ */
+export function interiorFinish(L, iw, id, ih, F, inner, door = { x: 0, w: 1.3 }, dh = 2.45) {
+  const lt = 0.012, y = F + ih / 2;
+  L.box('floorboards', iw, 0.012, id, 0, F + 0.006, 0);
+  L.box(inner, iw, ih, lt, 0, y, -id / 2 + lt / 2);
+  for (const s of [-1, 1]) L.box(inner, lt, ih, id, s * (iw / 2 - lt / 2), y, 0);
+  const a = door.x - door.w / 2, b = door.x + door.w / 2, z = id / 2 - lt / 2;
+  if (a + iw / 2 > 0.05) L.box(inner, a + iw / 2, ih, lt, (-iw / 2 + a) / 2, y, z);
+  if (iw / 2 - b > 0.05) L.box(inner, iw / 2 - b, ih, lt, (b + iw / 2) / 2, y, z);
+  if (ih > dh) L.box(inner, door.w, ih - dh, lt, door.x, F + dh + (ih - dh) / 2, z);
+  // skirting
+  L.box('trim', iw, 0.14, 0.02, 0, F + 0.07, -id / 2 + lt + 0.01);
+  for (const s of [-1, 1]) L.box('trim', 0.02, 0.14, id, s * (iw / 2 - lt - 0.01), F + 0.07, 0);
+}
+
 /** Side wall under a shed roof: high at the back. `side` +1 is the +x wall (its local +x points to the front). */
 const triShape = (d, rise, side) => { const s = new THREE.Shape(), hx = side > 0 ? d / 2 : -d / 2; s.moveTo(-d / 2, 0); s.lineTo(d / 2, 0); s.lineTo(hx, rise); s.closePath(); return s; };
 export function hash(s) { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; }
@@ -355,7 +397,16 @@ export function buildCourthouse(B, spec, signs) {
   const L = frame(B, spec.x, spec.y, spec.z, spec.yaw), w = spec.w, d = spec.d, H = 7.4, F = 0.6;
   const info = { id: spec.id, kind: spec.kind, spec, local: L, doors: [], lamps: [], chimneys: [], windows: [], front: L.world(0, 0, d / 2) };
   L.solid('stone', w, F, d, 0, F / 2, 0);
-  L.solid('stone', w, H, d, 0, F + H / 2, 0);
+  // Part 21: hollow stone walls round a double-height courtroom (the upper storey is the judge's chambers, closed)
+  const T = 0.45, dw = 1.6, dh = 2.8, ch = 4.6, wy = F + H / 2;
+  L.solid('stone', w, H, T, 0, wy, -d / 2 + T / 2);
+  for (const sx of [-1, 1]) L.solid('stone', T, H, d, sx * (w / 2 - T / 2), wy, 0);
+  for (const sx of [-1, 1]) L.solid('stone', (w - dw) / 2, H, T, sx * (dw / 2 + (w - dw) / 4), wy, d / 2 - T / 2);
+  L.solid('stone', dw, H - dh, T, 0, F + dh + (H - dh) / 2, d / 2 - T / 2);
+  L.box('wood', w - 2 * T, 0.12, d - 2 * T, 0, F + ch, 0); L.col(w, 0.3, d, 0, F + ch + 0.12, 0);
+  interiorFinish(L, w - 2 * T, d - 2 * T, ch, F, 'plaster', { x: 0, w: dw }, dh);
+  info.inside = { w: w - 2 * T, d: d - 2 * T, h: ch, y: F };
+  info.doors.push({ hinge: L.world(-dw / 2, F, d / 2 - T / 2), yaw: spec.yaw, w: dw, h: dh, floor: F, local: { x: 0, z: d / 2 } });
   for (let i = 0; i < 3; i++) L.solid('stone', w * 0.6, 0.2, 0.6, 0, 0.1 + i * 0.2, d / 2 + 2.6 - i * 0.6); // steps
   L.box('stone', w * 0.7, 0.3, 2.4, 0, F - 0.15, d / 2 + 1.2); L.col(w * 0.7, F, 2.4, 0, F / 2, d / 2 + 1.2);
   for (let i = 0; i < 4; i++) { const cx = -w * 0.3 + i * w * 0.2; L.cyl('paintWhite', 0.32, 0.28, H - 0.3, cx, F, d / 2 + 2.1, {}, 12); L.col(0.6, H, 0.6, cx, F + H / 2, d / 2 + 2.1); }
@@ -366,7 +417,6 @@ export function buildCourthouse(B, spec, signs) {
   L.box('trim', w + 0.4, 0.35, d + 0.4, 0, F + H + 0.18, 0); // cornice
   L.box('stone', 2.4, 1.6, 2.4, 0, F + H + 1.1, 0); L.cyl('tin', 1.5, 0.05, 1.4, 0, F + H + 1.9, 0, {}, 8); // cupola
   L.cyl('iron', 0.03, 0.03, 3, 0, F + H + 3.2, 0, {}, 4); L.box('cloth', 1.0, 0.6, 0.02, 0.52, F + H + 5.8, 0);
-  L.box('wood', 1.6, 2.8, 0.08, 0, F + 1.4, d / 2 + 0.04); // great door
   for (let k = 0; k < 2; k++) for (let i = 0; i < 5; i++) { if (k === 0 && i === 2) continue; const x = -w / 2 + (i + 0.5) * w / 5, y = F + 1.8 + k * 3.3; L.box('glass', 1, 1.8, 0.04, x, y, d / 2 + 0.03); L.box('stone', 1.3, 0.18, 0.2, x, y + 1.0, d / 2 + 0.08); }
   if (spec.sign && signs) L.geo('signs', signGeometry(signs.uv(spec.sign), 4.2, 0.55, 0.06), 0, F + H - 0.05, d / 2 + 2.75);
   for (const s of [-1, 1]) { lantern(L, s * 1.3, F + 2.6, d / 2 + 0.25); info.lamps.push(L.world(s * 1.3, F + 2.6, d / 2 + 0.25)); }
@@ -377,16 +427,22 @@ export function buildCourthouse(B, spec, signs) {
 
 /** The church: white clapboard, steep gable, a steeple with a bell and a cross over the door. */
 export function buildChurch(B, spec, signs) {
-  const info = buildBuilding(B, { ...spec, roof: 'gable', falseFront: false, porch: false, interior: false, windows: 0, paint: 'paintWhite', chimney: false }, signs);
-  const L = info.local, d = spec.d, top = info.top;
-  L.solid('paintWhite', 2.4, top + 1.6, 2.4, 0, (top + 1.6) / 2, d / 2 + 1.0);
+  // Part 21: the nave is open inside (pews, altar); you walk in through the tower's door and an archway
+  const info = buildBuilding(B, { ...spec, roof: 'gable', falseFront: false, porch: false, interior: true, windows: 0, paint: 'paintWhite', chimney: false, door: { x: 0, w: 1.3 }, inner: 'plaster' }, signs);
+  const L = info.local, d = spec.d, top = info.top, tw = 2.4, tt = 0.16, tz = d / 2 + 1.0, th = top + 1.6, dw = 1.2, dh = 2.3;
+  info.doors.length = 0; // the nave's doorway is an open arch; the door hangs in the tower
+  for (const sx of [-1, 1]) L.solid('paintWhite', tt, th, tw - 0.2, sx * (tw / 2 - tt / 2), th / 2, tz + 0.1);
+  for (const sx of [-1, 1]) L.solid('paintWhite', (tw - dw) / 2, th, tt, sx * (dw / 2 + (tw - dw) / 4), th / 2, tz + tw / 2 - tt / 2);
+  L.solid('paintWhite', dw, th - dh - 0.3, tt, 0, 0.3 + dh + (th - dh - 0.3) / 2, tz + tw / 2 - tt / 2);
+  L.solid('wood', tw - 2 * tt, 0.3, tw - tt, 0, 0.15, tz + 0.1); L.box('wood', tw - 2 * tt, 0.1, tw - tt, 0, top - 0.2, tz + 0.1);
+  info.doors.push({ hinge: L.world(-dw / 2, 0.3, tz + tw / 2 - tt / 2), yaw: spec.yaw, w: dw, h: dh, floor: 0.3, local: { x: 0, z: tz + tw / 2 } });
   L.box('trim', 2.6, 0.2, 2.6, 0, top + 1.7, d / 2 + 1.0);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) L.box('paintWhite', 0.2, 1.6, 0.2, sx * 1.0, top + 2.6, d / 2 + 1.0 + sz * 1.0);
   L.cyl('iron', 0.35, 0.2, 0.5, 0, top + 2.1, d / 2 + 1.0, {}, 10); // bell
   L.box('trim', 2.6, 0.2, 2.6, 0, top + 3.5, d / 2 + 1.0);
   L.cyl('shingle', 1.7, 0.02, 3.8, 0, top + 3.6, d / 2 + 1.0, {}, 4);
   L.box('trim', 0.1, 1.0, 0.1, 0, top + 7.8, d / 2 + 1.0); L.box('trim', 0.6, 0.1, 0.1, 0, top + 8.0, d / 2 + 1.0);
-  L.box('wood', 1.2, 2.3, 0.06, 0, 1.45, d / 2 + 2.23); L.box('trim', 0.2, 0.9, 0.1, 0, 3.1, d / 2 + 2.24); L.box('trim', 0.6, 0.12, 0.1, 0, 3.3, d / 2 + 2.24);
+  L.box('trim', 0.2, 0.9, 0.1, 0, 3.1, d / 2 + 2.24); L.box('trim', 0.6, 0.12, 0.1, 0, 3.3, d / 2 + 2.24); // a cross over the door
   for (let i = 0; i < 3; i++) for (const s of [-1, 1]) { const z = -d / 2 + 2 + i * (d - 3) / 2; L.box('glass', 0.05, 2.0, 0.8, s * (spec.w / 2 + 0.02), 1.9, z); L.cyl('trim', 0.42, 0.42, 0.05, s * (spec.w / 2 + 0.03), 2.9, z, { rz: Math.PI / 2 }, 10); }
   info.height = top + 8.5;
   return info;

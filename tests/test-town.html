@@ -63,7 +63,7 @@
     const $ = (id) => document.getElementById(id);
     const game = new Game({ canvas: $('game-canvas'), uiRoot: $('ui-root'), touchRoot: $('touch-root'), debug: true });
     await game.initCore();
-    const want = new Set(['sky', 'weather', 'characters', 'player', 'horses', 'combat', 'focus', 'npcs', 'law', 'honor', 'dialogue', 'social', 'towns', 'shops', 'vfx', 'postfx']);
+    const want = new Set(['sky', 'weather', 'characters', 'player', 'horses', 'combat', 'focus', 'npcs', 'law', 'honor', 'dialogue', 'social', 'towns', 'shops', 'activities', 'wardrobe', 'vfx', 'postfx']); // Part 21: activities (Part 20: wardrobe)
     const manifest = MODULES.filter((m) => want.has(m.id));
     const t0 = performance.now();
     const report = await loadModules(game, manifest);

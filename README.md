@@ -2,7 +2,7 @@
 
 An original open-world western for Android, iOS and desktop browsers, inspired by the feel of Red Dead Redemption 2, built part by part. Everything (models, animation, effects, sound, music) is generated in code.
 
-**Status:** Part 20, clothes and physics. Everyone has a wardrobe now: coats (duster, frock, jacket, sheepskin), vests, bandanas, shawls and aprons come on and off, eight hat styles (flat, cattleman, stetson, bowler, gambler, slouch, top hat, bonnet) are one shared set sized to each head, and five beard styles plus stubble that grows by the day. Eli changes at the ranch wardrobe and at Pemberton Tailoring & Hats in Copperbell (buy, wear, dye), and Sal's Barber & Bathhouse shaves and trims him. Ponytails and braids swing on their own bones, coat tails and skirts whip and flutter, and the dead fall as a physics ragdoll onto the ground. Before that, Part 19, real people. Everyone in the territory is now a Blender-made person (MakeHuman bodies, dressed and baked in Blender): Eli, Mae, Hollis, June, Abel, Marshal Okafor, Judge Crane, Silas Vane and Sheriff Pruitt each have their own face and clothes; the townsfolk come from eight models that every NPC re-colours, re-shapes (face, size, hat, beard) by seed. Faces blink, talk and show expressions (smile, sad, angry, surprise, pain) on their own and in dialogue. Kiku Morimoto, an original anime-style swordswoman from Japan, waits at Ironhorn Junction, teaches a little Japanese and tells stories with nods to films, games and anime; a white wolf roams the high snow. Part 18 before it brought the railroad, two steam trains, stagecoaches and wagons, the traction engine and the paddle steamer, Ironhorn Junction, the mine and the homesteads, plus Blender-baked materials and hair (18g). Everything from Parts 1–17 is still there: the story (Homecoming to the reckoning with Judge Crane), jobs, bounties, strangers, encounters, the ranch, photo mode and the Android app.
+**Status:** Part 21, buildings. Every building in the territory opens now (homes, the bank, the church, the courthouse, the post and telegraph offices, the doctor's, the butcher's, the boarding house, the section house), each furnished and with something to do: sit, search the drawers, pray, bank and earn interest, wire home, read the docket, buy the Courier, watch a show, help at the school, sit for a portrait. Copperbell gains the Copperbell Courier, an opera house, the undertaker's, a schoolhouse, a photographer and the carriage works, and Ironhorn the engine works. Walls, roofs, trim, brick, stone, adobe, wallpaper, plaster and floors are new Blender-baked textures (one siding tinted into every paint colour), and the map stamps every building once you zoom in on a town. Before that, Part 20, clothes and physics. Everyone has a wardrobe now: coats (duster, frock, jacket, sheepskin), vests, bandanas, shawls and aprons come on and off, eight hat styles (flat, cattleman, stetson, bowler, gambler, slouch, top hat, bonnet) are one shared set sized to each head, and five beard styles plus stubble that grows by the day. Eli changes at the ranch wardrobe and at Pemberton Tailoring & Hats in Copperbell (buy, wear, dye), and Sal's Barber & Bathhouse shaves and trims him. Ponytails and braids swing on their own bones, coat tails and skirts whip and flutter, and the dead fall as a physics ragdoll onto the ground. Before that, Part 19, real people. Everyone in the territory is now a Blender-made person (MakeHuman bodies, dressed and baked in Blender): Eli, Mae, Hollis, June, Abel, Marshal Okafor, Judge Crane, Silas Vane and Sheriff Pruitt each have their own face and clothes; the townsfolk come from eight models that every NPC re-colours, re-shapes (face, size, hat, beard) by seed. Faces blink, talk and show expressions (smile, sad, angry, surprise, pain) on their own and in dialogue. Kiku Morimoto, an original anime-style swordswoman from Japan, waits at Ironhorn Junction, teaches a little Japanese and tells stories with nods to films, games and anime; a white wolf roams the high snow. Part 18 before it brought the railroad, two steam trains, stagecoaches and wagons, the traction engine and the paddle steamer, Ironhorn Junction, the mine and the homesteads, plus Blender-baked materials and hair (18g). Everything from Parts 1–17 is still there: the story (Homecoming to the reckoning with Judge Crane), jobs, bounties, strangers, encounters, the ranch, photo mode and the Android app.
 
 ## Run it
 
@@ -114,6 +114,17 @@ ns["cleanup"]()
 
 It writes `assets/materials/<name>_albedo|normal|orm.webp` and `assets/hair/<name>_albedo|normal.webp`. Each material takes about 3 s on a GPU (Cycles uses the GPU if one is set up in Blender's preferences). If you change a material's tile size in `MATS`, change it in `src/data/bakedMaterials.js` too (`npm test` checks they match).
 
+The town's walls, roofs and floors (Part 21) come from `tools/blender/building_materials.py`, built on the same baker:
+
+```python
+ns = {"__file__": r"E:/sundown-trail/tools/blender/building_materials.py"}
+exec(open(ns["__file__"], encoding="utf-8").read(), ns)
+ns["bake_buildings"]()                       # all ten at 2048 px, about 10 s each on a GPU
+ns["bake_buildings"](names=["siding"])       # one (the siding also bakes its paint mask into the albedo's alpha)
+```
+
+It writes `assets/materials/` sets for `siding` (clapboard baked in white paint; the game tints it into every paint colour by the alpha mask), `shingles`, `tin_roof`, `trim_paint`, `brick_red`, `stone_ashlar`, `adobe`, `wallpaper`, `plaster` and `floorboards`. Their tile sizes in `BUILDING_MATS` must match `BUILDING_MATERIALS` in `src/data/bakedMaterials.js`, and the painted fallbacks in `src/town/Buildings.js` use the same metres (`npm test` checks all three).
+
 The people (Part 19) come from `tools/blender/people.py`, which needs the MPFB add-on (MakeHuman for Blender, with its CC0 asset packs) in Blender 4.2 or newer. Each character in its `CAST` table is built, re-posed to the game's rest pose, dressed, given its expressions (and, for the townsfolk models, face shapes), baked and exported in about 40 s:
 
 ```python
@@ -143,7 +154,7 @@ src/data/                 world layout, items, weapons, economy, honor (from GAM
 src/world/Terrain.js      terrain system: generation in a worker, cache, chunked LOD rendering, terrain API
 src/world/terrain/        height field, river/lake/pad/road carving, biome and splat maps, chunks, splat shader, horizon
 assets/terrain/           ground textures baked in Blender (colour + normal/roughness WebP); optional
-assets/materials/         paint, metal, board and coach-panel materials baked in Blender (albedo, normal, ORM WebP); optional
+assets/materials/         paint, metal, board and coach-panel materials, and the town's walls, roofs and floors (Part 21), baked in Blender (albedo, normal, ORM WebP); optional
 assets/hair/              hair swatches rendered from Blender hair strands (people, horse manes); optional
 assets/people/            the Blender-made people (Part 19): people.json, one .sdm mesh and albedo/normal/ORM per person, hair_atlas.webp, the shared hats (hats.sdm, Part 20); optional
 tools/blender/            Blender scripts that make everything in assets/
@@ -155,7 +166,7 @@ src/data/references.js    the nods to films, games and anime (and to Aamir), wit
 src/horse/                horses: HorseSystem (riding, whistle, bonding, cameras), HorseRig, HorseAnimator, HorseController
 src/horse/rig/, anim/     horse skeleton, body and tack, coats and breeds, atlas; gait tables and action clips
 src/combat/               guns, aiming, ballistics, effects, Focus, weapon wheel, fists and knife, lasso, combat HUD
-src/town/                 towns: building kit, Copperbell and the outposts, interiors, doors, lamps, signs and posters, shops and services
+src/town/                 towns: building kit, Copperbell and the outposts, interiors, doors, lamps, signs and posters, shops and services, things to do inside (Activities.js, Part 21)
 src/social/               honor, the social menu (greet, antagonize, defuse, rob), phrase banks, voices, dialogue trees (dialogues/)
 src/wildlife/             animals: Wildlife (spawning, gunshots, predator bites), Animals (species table, pelt quality), AnimalRig/AnimalBody (skinned bodies, gaits), AnimalAI (senses, prey, predators, birds), Hunting (tracks, vitals, skinning, pelts on the horse)
 src/survival/             Survival (cores, food, buffs, satchel), Camp (tent, fire, sleep), Cooking

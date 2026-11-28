@@ -2063,3 +2063,44 @@ Everyone in the territory now has a wardrobe, Eli can change, dye and groom, lon
 - **tests/test-people.html:** all 17 people and the hats load (1.4 s) with no failures; the cast dressed in frock coats and top hats, sheepskins and bowlers, shawls and aprons, and bare-headed in shirtsleeves; a crowd of townsfolk in their own coats, vests and hats; everyone dropped as ragdolls and lay on the ground.
 - **The game:** Copperbell places the tailor and the barber (nothing skipped); Eli starts in his duster, vest, bandana and flat hat with a short beard and stubble.
 - **All 22 pages (the game and 21 test pages):** load headless with no errors.
+
+## Part 21: buildings (28 Nov 2026)
+
+Every building in the territory opens now, each furnished with something to do inside; Copperbell and Ironhorn gain seven new buildings; walls, roofs and floors are Blender-baked; and the map stamps every building once you zoom in on a town.
+
+**Every building opens** (src/town/Buildings.js, Interiors.js, TownSystem.js, NewPlaces.js)
+- Copperbell's post office, butcher, bank, doctor's, the six homes, the church and the courthouse now have doors and rooms (joining the saloon, store, gunsmith, sheriff, hotel, tailor and barber); the butcher and the doctor serve across their counters inside instead of on the porch. The courthouse's stone walls are hollow and its great door is a real door; the church's nave and bell tower open. In Ironhorn the telegraph office, the boarding house, the four homes and the railroad section house open, and so do Saltmesa's homes and the homestead houses. Only the open-fronted stables, the smithies and the sawmills have no door: you walk straight in.
+- Inside every room: floorboards, walls in wallpaper or whitewashed plaster (by kind of building) with a skirting board, a rug by the door, lanterns, and windows that show the daylight from inside (with their muntins and a sill) and go dark at night. After dark, lamplight fills the room while you're indoors, on every quality setting.
+- New rooms: a home (bed, stove, table and chairs, drawers and shelves), the bank (tellers behind brass bars, the vault door, the customers' bench), the post office (counter, pigeonholes, the telegraph key, mail sacks), the doctor's (examination table, medicine cabinet, a screen), the church (pews either side of the aisle, the altar and its cross, the pulpit, a harmonium, the poor box) and the courthouse (the judge's bench under the flag, the witness stand, counsel tables, the gallery, and a jury box of twelve chairs, ready for Part 23).
+
+**Things to do inside** (src/town/Activities.js, new system)
+- Sit on chairs, pews and benches (move or jump to stand); search drawers and shelves once a day (taking from somebody's home where people can see is theft: honor and the law); lie down a while in a home's bed when nobody's about.
+- Pray at the altar once a day (a little honor, full stamina) and leave a dollar in the poor box (honor).
+- The Copperbell Bank: deposit and withdraw; deposits earn 1% a week, compounding.
+- Wire home from the post or telegraph office (Mae, Hollis, Abel or June, 25 cents); the answer comes by next morning.
+- Read the court docket on the courthouse wall (one case is a youth of the Flats on trial for murder, twelve men to decide).
+- Buy the Copperbell Courier (5 cents): a front page made from what has happened (a price on Eli's head, the jobs he's seen through, the weather, the opera bill, beef prices).
+- Watch tonight's show at the opera house (evenings from six, 50 cents, two hours pass): five acts in rotation, from a ventriloquist to an abridged Hamlet to a courtroom drama about one holdout juror.
+- The undertaker's register lists everyone buried this season (the dead are logged as they fall). Help with the lesson at the schoolhouse once a day (honor). Sit for a portrait at the photographer's (photo mode opens in sepia).
+
+**New buildings** (each with its sign, keeper, hours and interior)
+- The Copperbell Courier (Amos Whitlock): the press, type cases, the editor's desk, bundles of papers.
+- Copperbell Opera House (Mrs. Delacroix), two storeys: the stage with its curtain, footlights, rows of seats; coffee and chocolate at the door.
+- E. Hollow, Undertaker (Ezekiel Hollow): coffins standing and on trestles, the counter, the register.
+- The schoolhouse: rows of desks, the teacher's desk, the blackboard, the stove.
+- Lumière Photographic Studio (Oscar Lind): a painted backdrop, the posing chair, the camera on its tripod, portraits hung between the windows.
+- Copperbell Carriage Works (Lars Nyberg): a buggy on blocks, wheels on the wall, a lathe, paint pots; and the Ironhorn Engine Works (Hamish Doyle) in brick behind the telegraph office: a boiler on trestles, a wheel set, a steam hammer, a lathe and a chain hoist. Their workshops open in Part 22 (until then the keeper says the works are busy).
+- Big lots now search the whole street (and the rows behind it) for room on the town's flat ground, so nothing is skipped in the real terrain: the engine works keeps clear of the section house.
+
+**Building textures** (tools/blender/building_materials.py, src/render/BakedMaps.js)
+- Ten new Blender-baked sets at 2048 px, on the Part 18g baker: clapboard siding (laps about 14 mm thick with a clear shadow line under each, white paint chalking and peeling to grey wood, nails rusting down), cedar shingles, corrugated tin, painted trim, red brick, dressed sandstone, adobe plaster, damask wallpaper, lime plaster and oiled floorboards.
+- One siding bake serves every paint: its albedo's alpha marks where the paint is, and the game tints only that part into white, blue, green, ochre, red or teal (bare wood stays wood). The props kit's adobe and stone use the new sets too.
+- Sizes follow the texture setting (siding up to 2048 px on High, the rest 1024 px; 512 on Low and on phones). Each set covers the same metres as the painted tile it replaces, so every UV stays right (the teal paint was painted at a different size and now matches).
+
+**The map** (src/ui/MapScreen.js, BuildingIcons.js)
+- Zoomed in on a town you've been to, every building gets an inked stamp for what it is (a mug for the saloon, a star for the sheriff, a dollar for the bank, a coffin for the undertaker, a mask for the opera, a gear for the engine works...), and its name from its sign closer still (names that would overlap are left off). The legend switches to the building stamps while you're zoomed in, and clicking a stamp sets the waypoint at its door.
+
+**Tests:**
+- **Node:** 76 pass (3 new). Building materials: every set is on disk with the tile size its Blender recipe uses, the siding's albedo carries an alpha channel and the script marks it paint-masked, every town material wearing a set was painted at the same metres. Interiors: every lot you can enter in Copperbell and Ironhorn has a sign and shop that exist, is furnished, its things to do sit inside the room and answer with a prompt; homes, the bank, the post office, the church, the courthouse, the Courier, the opera house, the undertaker, the school and the photographer have their activities; the courthouse seats twelve jurors in twelve chairs; the bank compounds 1% a week; a wire is answered the next day; shows only in the evening; the lesson once a day; the Courier's front page; the register logs a death; save and load. Map stamps: every kind of building in the towns has a stamp and a name, names come from the signs. The node tests now load modules that use three.js addons (a stand-in for mergeGeometries), and a syntax error that only the browser would have caught was fixed.
+- **tests/test-town.html:** all 60 buildings placed, nothing skipped; every material wears its baked set and the six paints are tinted; interiors of the opera house, courthouse, church, bank, Courier, school, undertaker, photographer, carriage works, engine works and a home checked by screenshot, day and night.
+- **The game:** all 60 buildings placed in the real terrain (the engine works first fell off Ironhorn's pad; it now finds room behind the telegraph office); the map shows the stamps over Copperbell.
