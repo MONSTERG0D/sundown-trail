@@ -36,15 +36,17 @@ export const SURFACE = {
  * Builds { map, normalMap, ormMap } as CanvasTextures. `size` is the atlas edge in pixels.
  * Drawing happens in three canvases: luminance albedo, height (for normals) and roughness/metal.
  */
-export function buildHumanAtlas(size = TUNING.size) {
-  return buildAtlas({ size, regions: REGIONS, draw: DRAW, surface: SURFACE, seed: 'human-atlas' });
+export function buildHumanAtlas(size = TUNING.size, overrides = null) {
+  return buildAtlas({ size, regions: REGIONS, draw: DRAW, surface: SURFACE, seed: 'human-atlas', overrides });
 }
 
 /**
  * Generic 4 × 4 swatch atlas used by humans and horses.
- * @param {{size: number, regions: object, draw: object, surface: object, seed: string, normalStrength?: number}} o
+ * `overrides` (Part 18g) replaces a region's painting with ready images: { [region]: { albedo, normal, brightness? } }
+ * (ImageBitmaps or canvases, e.g. the Blender-rendered hair swatches from render/BakedMaps.js hairOverride()).
+ * @param {{size: number, regions: object, draw: object, surface: object, seed: string, normalStrength?: number, overrides?: object}} o
  */
-export function buildAtlas({ size, regions, draw, surface, seed, normalStrength = TUNING.normalStrength }) {
+export function buildAtlas({ size, regions, draw, surface, seed, normalStrength = TUNING.normalStrength, overrides = null }) {
   const cell = size / GRID, k = size > 1024 ? size / 1024 : 1; // Part 16: past 1024 px, paint in 1024-px space, scaled (sharper, same look)
   const mk = () => { const c = document.createElement('canvas'); c.width = c.height = size; return c; };
   const albedo = mk(), height = mk(), orm = mk();
@@ -57,12 +59,21 @@ export function buildAtlas({ size, regions, draw, surface, seed, normalStrength 
     const [rough, metal] = surface[name] || [0.85, 0];
     O.fillStyle = `rgb(255,${Math.round(rough * 255)},${Math.round(metal * 255)})`; O.fillRect(x0, y0, cell, cell);
     for (const ctx of [A, H, O]) { ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, cell, cell); ctx.clip(); ctx.translate(x0, y0); if (k !== 1) ctx.scale(k, k); }
-    draw[name]?.({ A, H, O, s: cell / k, rng: rng.fork(name) });
+    const ov = overrides?.[name], r2 = rng.fork(name);
+    if (ov?.albedo) { // a baked swatch: luminance straight in, flat height (its own normal map goes in below)
+      A.save(); A.imageSmoothingQuality = 'high'; if (ov.brightness && 'filter' in A) A.filter = `brightness(${ov.brightness})`;
+      A.drawImage(ov.albedo, 0, 0, cell / k, cell / k); A.restore();
+    } else draw[name]?.({ A, H, O, s: cell / k, rng: r2 });
     for (const ctx of [A, H, O]) ctx.restore();
   }
   // the relief was painted in 1024-px space, so past 1024 the normal map stays at 1024 (nothing finer to hold)
   let hsrc = height; if (k !== 1) { hsrc = document.createElement('canvas'); hsrc.width = hsrc.height = size / k; hsrc.getContext('2d').drawImage(height, 0, 0, size / k, size / k); }
   const normal = heightToNormal(hsrc, size / k, cell / k, normalStrength);
+  for (const [name, r] of Object.entries(regions)) { // baked swatches bring their own normals (real strand shapes, not a guess from height)
+    const nm = overrides?.[name]?.normal; if (!nm) continue;
+    const nc = normal.getContext('2d'), cs = cell / k; nc.imageSmoothingQuality = 'high';
+    nc.drawImage(nm, (r % GRID) * cs, ((r / GRID) | 0) * cs, cs, cs);
+  }
   if (k !== 1) { // a fine weave-and-pore grain at full resolution, the detail 1024 px couldn't hold
     const g = document.createElement('canvas'); g.width = g.height = 128; const gx = g.getContext('2d'), img = gx.createImageData(128, 128), gd = img.data, r = new RNG(`${seed}-grain`);
     for (let i = 0; i < gd.length; i += 4) { const v = 255 - Math.abs(r.next() + r.next() - 1) * 46; gd[i] = gd[i + 1] = gd[i + 2] = v; gd[i + 3] = 255; }

@@ -3,6 +3,7 @@ import System from '../core/System.js';
 import { EVENTS } from '../core/Events.js';
 import { WORLD } from '../data/world.js';
 import { buildHorseAtlas } from '../horse/rig/HorseTextures.js';
+import { hairOverride } from '../render/BakedMaps.js';
 import { SPECIES, Animal, TUNING as ANIMAL_TUNING } from './Animals.js';
 import { makeContext, thinkGround, thinkBird, moveGround, alarm, TUNING as AI } from './AnimalAI.js';
 import { showAnimalHitboxes } from './AnimalRig.js';
@@ -32,7 +33,7 @@ export default class Wildlife extends System {
   async init() {
     const g = this.game;
     this.terrain = g.sys('terrain'); this.bound = WORLD.wall - 25; this.water = WORLD.waterLevel;
-    const atlas = g.get('horses')?.atlas || (this._ownAtlas = buildHorseAtlas(g.quality?.name === 'high' ? 1024 : 512));
+    const atlas = g.get('horses')?.atlas || (this._ownAtlas = buildHorseAtlas(g.quality?.name === 'high' ? 1024 : 512, hairOverride('hair_coarse')));
     this.material = new THREE.MeshStandardMaterial({ map: atlas.map, normalMap: atlas.normalMap, roughnessMap: atlas.ormMap, metalnessMap: atlas.ormMap, vertexColors: true, roughness: 1, metalness: 1, envMapIntensity: 0.5 });
     this.material.normalScale.set(0.9, 0.9); this.material.name = 'animal';
     g.events.on(EVENTS.WEAPON_FIRED, (e) => this._onShot(e));

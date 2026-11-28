@@ -1050,5 +1050,22 @@ await test('traffic: every round trip follows the roads on the right-hand lane, 
   }
   assert.ok(new Set(ROUTES.map((r) => r.id)).size === ROUTES.length);
 });
+await test('baked materials (Part 18g): every set and hair swatch is on disk, and the game tiles them at the bake size', async () => {
+  const { BAKED_MATERIALS, BAKED_HAIR, KIT_BAKED, VEHICLE_BAKED } = await import('../../src/data/bakedMaterials.js');
+  const fs = await import('node:fs');
+  const root = new URL('../../', import.meta.url);
+  const webp = (rel) => { const b = fs.readFileSync(new URL(rel, root)); assert.ok(b.length > 4000, `${rel} has content`); assert.equal(b.toString('ascii', 0, 4), 'RIFF', `${rel} is RIFF`); assert.equal(b.toString('ascii', 8, 12), 'WEBP', `${rel} is WebP`); };
+  for (const name of Object.keys(BAKED_MATERIALS)) for (const k of ['albedo', 'normal', 'orm']) webp(`assets/materials/${name}_${k}.webp`);
+  for (const name of BAKED_HAIR) for (const k of ['albedo', 'normal']) webp(`assets/hair/${name}_${k}.webp`);
+  // the Blender script's tile sizes (MATS: name: (recipe, metres, ...)) must match the metres the game uses for UVs
+  const py = fs.readFileSync(new URL('tools/blender/vehicle_materials.py', root), 'utf8');
+  for (const [name, metres] of Object.entries(BAKED_MATERIALS)) {
+    const m = py.match(new RegExp(`'${name}': \\(\\w+, ([\\d.]+),`)); assert.ok(m, `${name} is in MATS`); assert.equal(Number(m[1]), metres, `${name} tile size`);
+  }
+  for (const name of [...Object.values(KIT_BAKED), ...Object.values(VEHICLE_BAKED)]) assert.ok(BAKED_MATERIALS[name], `${name} is baked`);
+  // the props kit paints its fallbacks at the same metres per repeat, so swapping in the baked set keeps every UV
+  const kit = fs.readFileSync(new URL('src/world/props/Kit.js', root), 'utf8');
+  for (const [key, name] of Object.entries(KIT_BAKED)) { const m = kit.match(new RegExp(`\\n    ${key}: canvasTexture\\([\\s\\S]*?seed \\+ \\d+, ([\\d.]+)`)); assert.ok(m, `kit ${key}`); assert.equal(Number(m[1]), BAKED_MATERIALS[name], `kit ${key} metres`); }
+});
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

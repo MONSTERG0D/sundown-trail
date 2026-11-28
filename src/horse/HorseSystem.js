@@ -8,6 +8,7 @@ import { HorseAnimator, TUNING as ANIM_TUNING } from './HorseAnimator.js';
 import { HorseController, TUNING as CTRL_TUNING } from './HorseController.js';
 import { resolveHorse } from './rig/Coats.js';
 import { buildHorseAtlas, TUNING as TEX } from './rig/HorseTextures.js';
+import { hairOverride } from '../render/BakedMaps.js';
 import { GAIT_NAMES } from './anim/Gaits.js';
 
 /**
@@ -105,7 +106,7 @@ export default class HorseSystem extends System {
 
   async init() {
     const g = this.game, t0 = performance.now();
-    this.atlas = buildHorseAtlas(sizeFor('horse')); // Part 16: by texture detail
+    this.atlas = buildHorseAtlas(sizeFor('horse'), hairOverride('hair_coarse')); // Part 16: by texture detail; Part 18g: baked mane and tail hair
     this.material = new THREE.MeshStandardMaterial({
       map: this.atlas.map, normalMap: this.atlas.normalMap, roughnessMap: this.atlas.ormMap, metalnessMap: this.atlas.ormMap,
       vertexColors: true, roughness: 1, metalness: 1, envMapIntensity: 0.6,

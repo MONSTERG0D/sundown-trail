@@ -86,6 +86,6 @@ const DRAW = {
 };
 
 /** Builds the horse atlas: { map, normalMap, ormMap }. */
-export function buildHorseAtlas(size = TUNING.size) {
-  return buildAtlas({ size, regions: HREGIONS, draw: DRAW, surface: SURFACE, seed: 'horse-atlas', normalStrength: TEX.normalStrength * 0.8 });
+export function buildHorseAtlas(size = TUNING.size, overrides = null) {
+  return buildAtlas({ size, regions: HREGIONS, draw: DRAW, surface: SURFACE, seed: 'horse-atlas', normalStrength: TEX.normalStrength * 0.8, overrides });
 }

@@ -2,7 +2,7 @@
 
 An original open-world western for Android, iOS and desktop browsers, inspired by the feel of Red Dead Redemption 2, built part by part. Everything (models, animation, effects, sound, music) is generated in code.
 
-**Status:** Part 18, steam and a busier world. The Ashwater & Southern railroad runs from the south edge to Ironhorn Junction and Copperbell Depot, with a branch over the river to Saltmesa Halt. Two steam trains keep a timetable: you can ride the Saltmesa Mixed for a dollar. Stagecoaches and freight wagons drawn by horse teams work the roads. You can drive a steam traction engine from the Ironhorn yard and take the paddle steamer round Mirror Lake. Ironhorn Junction, Copper Gulch Mine and three homesteads are new, with more people on daily routines, denser woods, more animals and props everywhere. Everything from Parts 1–17 is still there: the story (Homecoming to the reckoning with Judge Crane), jobs, bounties, strangers, encounters, the ranch, photo mode and the Android app.
+**Status:** Part 18, steam and a busier world, with Blender-baked materials and hair (18g). The Ashwater & Southern railroad runs from the south edge to Ironhorn Junction and Copperbell Depot, with a branch over the river to Saltmesa Halt. Two steam trains keep a timetable: you can ride the Saltmesa Mixed for a dollar. Stagecoaches and freight wagons drawn by horse teams work the roads. You can drive a steam traction engine from the Ironhorn yard and take the paddle steamer round Mirror Lake. Ironhorn Junction, Copper Gulch Mine and three homesteads are new, with more people on daily routines, denser woods, more animals and props everywhere. Everything from Parts 1–17 is still there: the story (Homecoming to the reckoning with Judge Crane), jobs, bounties, strangers, encounters, the ranch, photo mode and the Android app.
 
 ## Run it
 
@@ -101,6 +101,18 @@ ns["bake_layer"]("dirt")   # or ns["bake_all"](); then ns["cleanup"]()
 
 Each layer takes 5–30 s on the CPU. Then press Ctrl+F5 in the browser. Without `assets/`, the game falls back to textures painted in code; the terrain test page has a "Blender textures" switch to compare.
 
+The steam-era materials and the hair (Part 18g) come from `tools/blender/vehicle_materials.py` the same way:
+
+```python
+ns = {"__file__": r"E:/sundown-trail/tools/blender/vehicle_materials.py"}
+exec(open(ns["__file__"]).read(), ns)
+ns["bake_material"]("brass")    # or ns["bake_all"](); paints, metals, boards, coach panels
+ns["bake_hair"]("hair_fine")    # or "hair_coarse" for horse manes and tails
+ns["cleanup"]()
+```
+
+It writes `assets/materials/<name>_albedo|normal|orm.webp` and `assets/hair/<name>_albedo|normal.webp`. Each material takes about 3 s on a GPU (Cycles uses the GPU if one is set up in Blender's preferences). If you change a material's tile size in `MATS`, change it in `src/data/bakedMaterials.js` too (`npm test` checks they match).
+
 ## Developer checks
 
 Needs Node 20.6 or newer.
@@ -118,6 +130,8 @@ src/data/                 world layout, items, weapons, economy, honor (from GAM
 src/world/Terrain.js      terrain system: generation in a worker, cache, chunked LOD rendering, terrain API
 src/world/terrain/        height field, river/lake/pad/road carving, biome and splat maps, chunks, splat shader, horizon
 assets/terrain/           ground textures baked in Blender (colour + normal/roughness WebP); optional
+assets/materials/         paint, metal, board and coach-panel materials baked in Blender (albedo, normal, ORM WebP); optional
+assets/hair/              hair swatches rendered from Blender hair strands (people, horse manes); optional
 tools/blender/            Blender scripts that make everything in assets/
 src/characters/           people: CharacterFactory (createHuman), HumanRig (skinned body, LODs), HumanAnimator, Player (Eli)
 src/characters/rig/       skeleton, mesh kit, body, head and hats, texture atlas, outfits per role
@@ -137,6 +151,7 @@ src/world/Railroad.js     the railroad: track, ballast, ties and rails swept alo
 src/world/Density.js      the busier world: telegraph along the line, wayside camps, claims, graves, pastures; the wolf pack at the mine
 src/transport/            Track (rail lines, routes), Trains, RollingStock (4-4-0, tender, coaches, freight cars), Traffic and Routes (stage and wagons), Wagons and Vehicles (traction engine, paddle steamer), Ride (sitting in or on any of them)
 src/town/NewPlaces.js     Ironhorn Junction, Copper Gulch Mine and the three homesteads
+src/render/BakedMaps.js   loads the Blender-baked materials and hair before the world builds, and dresses kit and vehicle materials in them
 src/ai/                   NPCs (NPCSystem, NPC, Brain, Perception, Navigation, Tactics, Spawner) and the law (LawSystem: crimes, witnesses, bounties, wanted)
 android/                  the Android Studio project for Google Play (ANDROID_RELEASE.md is the guide)
 vendor/                   three.js and the Rye font, bundled for the offline Android app

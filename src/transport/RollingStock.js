@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { createKit, PropBuilder, mergeGeometries } from '../world/props/Kit.js';
 import { WORLD_SEED } from '../data/world.js';
+import { applyBaked } from '../render/BakedMaps.js';
+import { BAKED_MATERIALS, VEHICLE_BAKED } from '../data/bakedMaterials.js';
 
 /**
  * Rolling stock and machine parts (Part 18): materials shared by every steam-era vehicle, spoked wheels, and the
@@ -8,6 +10,7 @@ import { WORLD_SEED } from '../data/world.js';
  * the caboose. Every car is built in its own frame: +X forward (toward the front coupler), +Y up from the rail top,
  * +Z to the left. Static parts merge per material; wheels are returned as a list of axles so a train can draw all of
  * its wheels with one instanced mesh per wheel size, and the locomotive also returns its side and main rods.
+ * Part 18g: the paints, Russia iron, brass, steel, coach panels and boxcar boards use the Blender-baked sets when loaded.
  */
 export const RAIL_NAME = 'Ashwater & Southern';
 
@@ -35,6 +38,11 @@ export function vehicleKit() {
   Object.assign(base.tex, { coach, mail, boxcar: freight, stage: yellow }); // UV scale (metres per repeat)
   m.coach = std({ map: coach, roughness: 0.5 }); m.mail = std({ map: mail, roughness: 0.5 }); m.boxcar = std({ map: freight, roughness: 0.85 }); m.stage = std({ map: yellow, roughness: 0.5 });
   const textures = [coach, mail, freight, yellow];
+  // Part 18g: the Blender-baked paints, Russia iron, brass, steel, coach panels and boxcar boards, when they're loaded.
+  // Parts in a material with no painted texture get their UVs at the baked tile's metres (brass and steel repeat every 0.5 m).
+  for (const [key, name] of Object.entries(VEHICLE_BAKED)) {
+    if (applyBaked(m[key], name) && !base.tex[key]) base.tex[key] = { userData: { metres: BAKED_MATERIALS[name] } };
+  }
   const letters = new Map();
   _shared = {
     users: 1, tex: base.tex, materials: m,
@@ -80,15 +88,18 @@ function paintTex(base, line, boards = false) {
 }
 
 /** A spoked wheel with its axle stub and flange, axis along Z. r: tread radius. */
+/** Scales a primitive's 0..1 UVs to metres (Part 18g: baked paint and wood keep their real size on wheels). */
+const metricUV = (g, su, sv) => { const uv = g.getAttribute('uv'); for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); return g; };
+
 export function wheelGeometry(r, spokes = 12, spoked = r > 0.6, counterweight = r > 0.6) {
-  const parts = [];
-  const tread = new THREE.CylinderGeometry(r, r, 0.14, 20, 1, true); tread.rotateX(Math.PI / 2); parts.push(tread);
-  if (counterweight || !spoked || spokes > 0) { const flange = new THREE.CylinderGeometry(r + 0.035, r + 0.035, 0.03, 20, 1, true); flange.rotateX(Math.PI / 2); flange.translate(0, 0, 0.07); parts.push(flange); } // a band, not a disc: spokes show through
-  const rimIn = new THREE.TorusGeometry(r - 0.03, 0.035, 5, 20); parts.push(rimIn);
-  const hub = new THREE.CylinderGeometry(r * 0.18, r * 0.2, 0.2, 10); hub.rotateX(Math.PI / 2); parts.push(hub);
-  if (counterweight) { const cw = new THREE.CylinderGeometry(r * 0.55, r * 0.55, 0.08, 12, 1, false, -0.7, 1.4); cw.rotateX(Math.PI / 2); cw.translate(0, 0, 0.02); parts.push(cw); } // counterweight
-  if (!spoked) { const web = new THREE.CylinderGeometry(r * 0.85, r * 0.85, 0.05, 16); web.rotateX(Math.PI / 2); parts.push(web); }
-  for (let i = 0; i < (spoked ? spokes : 0); i++) { const sp = new THREE.BoxGeometry(0.05, r * 0.84, 0.06); sp.translate(0, r * 0.5, 0); sp.rotateZ((i / spokes) * Math.PI * 2); parts.push(sp); }
+  const parts = [], C = Math.PI * 2;
+  const tread = metricUV(new THREE.CylinderGeometry(r, r, 0.14, 20, 1, true), C * r, 0.14); tread.rotateX(Math.PI / 2); parts.push(tread);
+  if (counterweight || !spoked || spokes > 0) { const flange = metricUV(new THREE.CylinderGeometry(r + 0.035, r + 0.035, 0.03, 20, 1, true), C * (r + 0.035), 0.03); flange.rotateX(Math.PI / 2); flange.translate(0, 0, 0.07); parts.push(flange); } // a band, not a disc: spokes show through
+  const rimIn = metricUV(new THREE.TorusGeometry(r - 0.03, 0.035, 5, 20), C * (r - 0.03), C * 0.035); parts.push(rimIn);
+  const hub = metricUV(new THREE.CylinderGeometry(r * 0.18, r * 0.2, 0.2, 10), C * r * 0.2, 0.2); hub.rotateX(Math.PI / 2); parts.push(hub);
+  if (counterweight) { const cw = metricUV(new THREE.CylinderGeometry(r * 0.55, r * 0.55, 0.08, 12, 1, false, -0.7, 1.4), r * 0.77, 0.08); cw.rotateX(Math.PI / 2); cw.translate(0, 0, 0.02); parts.push(cw); } // counterweight
+  if (!spoked) { const web = metricUV(new THREE.CylinderGeometry(r * 0.85, r * 0.85, 0.05, 16), C * r * 0.85, 0.05); web.rotateX(Math.PI / 2); parts.push(web); }
+  for (let i = 0; i < (spoked ? spokes : 0); i++) { const sp = metricUV(new THREE.BoxGeometry(0.05, r * 0.84, 0.06), 0.06, r * 0.84); sp.translate(0, r * 0.5, 0); sp.rotateZ((i / spokes) * Math.PI * 2); parts.push(sp); }
   for (const g of parts) { for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(a)) g.deleteAttribute(a); if (g.index) continue; const n = g.getAttribute('position').count, idx = new Uint32Array(n); for (let i = 0; i < n; i++) idx[i] = i; g.setIndex(new THREE.BufferAttribute(idx, 1)); }
   const merged = mergeGeometries(parts, false); for (const g of parts) g.dispose();
   return merged;

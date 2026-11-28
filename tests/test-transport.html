@@ -155,6 +155,14 @@
       // traffic: every vehicle moves and reaches stops
       const reached = new Set(); for (let i = 0; i < 9000; i++) for (const v of traffic.list) { v.update(0.1, traffic.list); if (v.state === 'dwell') reached.add(v.id); }
       ok(traffic.list.length >= 2 && reached.size === traffic.list.length, `traffic: ${traffic.list.length} vehicles, all reached a stop`);
+      // Part 18g: Blender-baked materials on the rolling stock, the props kit and the hair
+      const { BAKED } = await import('../src/render/BakedMaps.js');
+      const vk = trains.kit?.materials || trains.list[0]?.kit?.materials, kitM = towns.kit?.materials;
+      const bakedOn = (m, name) => m?.userData?.baked === name && m.map?.isTexture && m.normalMap?.isTexture && m.roughnessMap === m.metalnessMap;
+      ok(BAKED.loaded && BAKED.sets.size === 15 && BAKED.hair.size === 2 && BAKED.stats.failed === 0, `baked: ${BAKED.sets.size} materials, ${BAKED.hair.size} hair swatches, ${BAKED.stats.files} files in ${BAKED.stats.ms} ms (${BAKED.tier})`);
+      ok(vk && ['black:enamel_black', 'jacket:russia_iron', 'brass:brass', 'steel:steel', 'coach:coach_maroon', 'boxcar:boards_oxide'].every((p) => { const [k, n] = p.split(':'); return bakedOn(vk[k], n); }), 'rolling stock wears the baked paint, Russia iron, brass, steel, coach panels and boxcar boards');
+      ok(kitM && ['wood', 'grey', 'barn', 'iron'].every((k) => bakedOn(kitM[k], k)), 'towns: wood, grey boards, barn paint and iron are baked');
+      ok(!!game.get('characters')?.atlas?.canvases && !!game.get('horses')?.atlas, 'people and horse atlases built with the hair swatches');
       // places and people
       ok(['ironhorn', 'mine', 'mccallHomestead', 'ortegaHomestead', 'vossHomestead'].every((id) => towns.towns.has(id)), `places: ${towns.stats.buildings} buildings in ${towns.towns.size} places`);
       ok(dens.stats.props > 40, `density: ${dens.stats.props} props, ${dens.stats.camps} camps, ${dens.stats.claims} claims, ${dens.stats.graves} graves`);

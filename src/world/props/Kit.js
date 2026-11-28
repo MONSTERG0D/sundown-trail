@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DETAIL, paintTile, tileMaterialMaps, segScale } from '../../render/TextureDetail.js';
+import { applyBaked } from '../../render/BakedMaps.js';
+import { KIT_BAKED } from '../../data/bakedMaterials.js';
 
 /**
  * Props kit: canvas-painted tiling materials (weathered wood, barn paint, charred wood, adobe, stone, hay, iron, rope)
@@ -8,6 +10,7 @@ import { DETAIL, paintTile, tileMaterialMaps, segScale } from '../../render/Text
  * material per group. UVs are in metres / texture scale, so planks and bricks keep their size on any box.
  * Part 16: textures are painted at the texture-detail tier's size (256 / 512 / 1024) with grain, normal and roughness
  * maps on Medium and High, and one kit per seed and tier is shared (Props, towns and the ranch used to paint three).
+ * Part 18g: wood, grey, barn and iron use the Blender-baked sets (render/BakedMaps.js) when they're loaded.
  */
 const S = 256;
 function prng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -77,6 +80,9 @@ export function createKit(seed = 1899) {
     hay: mat(tex.hay, { roughness: 1 }), iron: mat(tex.iron, { roughness: 0.6, metalness: 0.5 }), rope: mat(tex.rope), barkOak: mat(tex.barkOak), rock: mat(tex.rock, { roughness: 1 }),
     signs: null, foliage: null, // set by Props (sign atlas, vegetation atlas)
   };
+  // Part 18g: wood, weathered grey, barn paint and iron wear the Blender-baked sets when they're loaded (same metres per
+  // repeat as the painted tiles, so every existing UV stays right); the painted textures stay as the fallback
+  for (const [k, name] of Object.entries(KIT_BAKED)) applyBaked(materials[k], name);
   // shared by everyone who asks for this seed and tier; each caller gets its own handle (copies of the maps, so a
   // town kit can add materials) and the textures go when the last handle is disposed
   const entry = {

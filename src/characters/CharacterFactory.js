@@ -6,6 +6,7 @@ import { HumanAnimator } from './HumanAnimator.js';
 import { resolveLook } from './rig/Outfits.js';
 import { B } from './rig/Bones.js';
 import { buildHumanAtlas, TUNING as TEX_TUNING } from './rig/HumanTextures.js';
+import { hairOverride } from '../render/BakedMaps.js';
 
 /**
  * The 'characters' system (GAME_BIBLE §10–11): createHuman({ seed, role, outfit, hat, colors, scale }) → Human.
@@ -101,7 +102,7 @@ export default class CharacterFactory extends System {
     const g = this.game;
     const size = sizeFor('human'); // Part 16: 512 / 1024 / 2048 by texture detail (was 1024 on High, 512 elsewhere)
     const t0 = performance.now();
-    this.atlas = buildHumanAtlas(size);
+    this.atlas = buildHumanAtlas(size, hairOverride('hair_fine')); // Part 18g: Blender-rendered hair strands when loaded
     this.material = new THREE.MeshStandardMaterial({
       map: this.atlas.map, normalMap: this.atlas.normalMap, roughnessMap: this.atlas.ormMap, metalnessMap: this.atlas.ormMap,
       vertexColors: true, roughness: 1, metalness: 1, envMapIntensity: TUNING.envIntensity,

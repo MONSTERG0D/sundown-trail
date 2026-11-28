@@ -18,6 +18,7 @@ import { PRESETS, benchmark, isTouchDevice } from './Quality.js';
 import { WORLD } from '../data/world.js';
 import { START_KIT } from '../data/items.js';
 import { configureTextureDetail } from '../render/TextureDetail.js';
+import { preloadBakedMaps } from '../render/BakedMaps.js';
 
 /** Engine tuning: frame pacing, dynamic resolution, autosave. */
 export const TUNING = { dynamicResolution: true, dynResStep: 0.05, dynResEvery: 1, autosaveEvery: 300, pausedRenderFrames: 3 };
@@ -89,6 +90,7 @@ export class Game {
 
   /** Runs init() on every system, installs visual fallbacks for missing modules, warms up shaders. */
   async initModules(manifest = []) {
+    try { await preloadBakedMaps(); } catch (err) { console.warn('[game] baked materials skipped', err); } // Part 18g: Blender-baked tiles and hair, before anything builds
     for (const { id, system } of this._ordered) {
       if (typeof system.init !== 'function') continue;
       try { await system.init(); } catch (err) { console.error(`[game] ${id}.init failed`, err); }

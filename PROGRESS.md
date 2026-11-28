@@ -1974,3 +1974,31 @@ No performance limits this time: everything scales with the quality preset (Low 
   - Low, High and an Android phone layout (915×412, touch) all load with no errors.
   - At Ironhorn: Low 312 draw calls / 524k triangles; High 482 / 1.49 M triangles; JS heap 213 MB on Low and 369 MB on High.
 - **Saves:** save and reload bring back the trains' positions and the engine where it was parked.
+
+## Part 18g: Blender-baked materials and hair (28 Nov 2026)
+
+Everything on the trains, the road vehicles and the town boards now wears textures baked in Blender (5.2, on the GPU) instead of flat colours or canvas paint. People and horses get hair rendered from real strands.
+
+**The bake** (tools/blender/vehicle_materials.py)
+- 15 procedural Cycles materials, each tiling seamlessly (noise on a 4D torus, the node kit from terrain_materials.py):
+  - paints: gloss black (soot streaks, ash dust, boiler-water stains, oily patches, chips to primer and bare iron), coach green, red, the steamer's chalky white
+  - metals: planished Russia iron (the blue-grey boiler jacket), brass (polished, scratched, tarnished, a little verdigris), machined steel, black wrought iron (mill scale, hammer dents, pitting, rust)
+  - boards: natural weathered wood, sun-silvered grey boards, barn paint peeling to bare wood, boxcar siding in oxide red (grain, knots, checks, gaps, nails with rust runs)
+  - panels: maroon and green coach panels with gold-leaf lining and moulding, the stagecoach's road-dusty yellow with mud spatter
+- Colour, roughness, metalness and height go through an emission shader into float images. numpy turns the height into a normal map and a cavity term, and writes three 1024 px WebPs per material to assets/materials/: albedo, normal, ORM (cavity, roughness, metalness).
+- Each texture covers a fixed number of metres (wood 1.2 m, barn 1.5 m, brass 0.5 m, coach panels 1.4 m), so planks, chips and lining keep their real size on any part.
+- Hair: 4,700 strands (people) or 2,700 coarser ones (horse manes and tails), as Blender hair curves with clumps, waves and flyaways. Rendered top-down, orthographic, in nine wrapped copies so the swatch tiles. Two passes give assets/hair/: a luminance albedo (the game tints it) and the strands' real normals.
+- Each material bakes in about 3 s and each hair swatch renders in about 2 s on the RTX 5060.
+
+**In the game** (render/BakedMaps.js, data/bakedMaterials.js)
+- Game.initModules preloads every set before any system builds, about 0.8 s. Sizes by texture tier: phones and Medium 512 px, High 1024 px.
+- The props kit's wood, grey, barn and iron wear the baked sets, so every town, the ranch, the railroad and the wagons change at once.
+- The rolling stock and road vehicles: black, Russia iron, red, green, white, brass and steel paint and metal, the coach and mail-car panels, the boxcar boards and the stage body. Wheels get UVs in metres so the paint and wood don't stretch.
+- The people's and horses' texture atlases take the hair swatches in their hair cell: the strand albedo plus its own normal map.
+- Every file is optional: a missing set leaves that material on its painted texture.
+
+**Tests:**
+- **Node:** 67 pass (1 new): every set and hair swatch is on disk as WebP, the game's metres match the Blender script's tile sizes, and the kit's painted fallbacks use the same metres.
+- **tests/test-transport.html self-check: PASS** (4 new lines): 15 materials and 2 hair swatches loaded with no failures; the rolling stock and the town kit wear them; the people and horse atlases are built.
+- **All 20 test pages:** load headless with no errors.
+
