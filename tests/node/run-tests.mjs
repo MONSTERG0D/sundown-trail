@@ -1271,16 +1271,20 @@ await test('building materials (Part 21): every set is on disk at its Blender ti
     const m = py.match(new RegExp(`'${name}': \\((\\w+), ([\\d.]+),`)); assert.ok(m, `${name} is in BUILDING_MATS`); assert.equal(Number(m[2]), metres, `${name} tile size`);
     assert.ok(new RegExp(`\\n(def ${m[1]}\\(|${m[1]} = )`).test(py), `${name}'s recipe ${m[1]} exists`);
   }
-  // the paint mask: the siding's albedo is a WebP with alpha (VP8X, flag bit 4), and the bake script says so
-  const sid = fs.readFileSync(new URL('assets/materials/siding_albedo.webp', root));
-  assert.equal(sid.toString('ascii', 12, 16), 'VP8X', 'extended WebP'); assert.ok(sid[20] & 0x10, 'the siding albedo has an alpha channel (the paint mask)');
-  assert.match(py, /PAINT_MASKED = \('siding',\)/);
+  // the paint masks: the siding's and the white trim's albedos are WebPs with alpha (VP8X, flag bit 4), as the bake script says
+  for (const name of ['siding', 'trim_white']) {
+    const a = fs.readFileSync(new URL(`assets/materials/${name}_albedo.webp`, root));
+    assert.equal(a.toString('ascii', 12, 16), 'VP8X', `${name}: extended WebP`); assert.ok(a[20] & 0x10, `the ${name} albedo has an alpha channel (the paint mask)`);
+  }
+  assert.match(py, /PAINT_MASKED = \('siding', 'trim_white'\)/);
   // every town material that wears a baked set was painted at the same metres, so swapping it in keeps every UV
   const src = fs.readFileSync(new URL('src/town/Buildings.js', root), 'utf8');
   for (const [key, [name, paint]] of Object.entries(TOWN_BAKED)) {
     assert.ok(BUILDING_MATERIALS[name], `${key} → ${name} is baked`);
-    if (paint) { assert.equal(name, 'siding', 'only the siding is tinted'); assert.match(paint, /^#[0-9a-f]{6}$/, `${key} paint`); }
-    const m = src.match(new RegExp(`add\\('${key}', canvasTex\\([\\s\\S]*?seed \\+ \\d+, ([\\d.]+)`)); assert.ok(m, `town ${key}`); assert.equal(Number(m[1]), BUILDING_MATERIALS[name], `town ${key} metres`);
+    if (paint) { assert.ok(['siding', 'trim_white'].includes(name), 'only the paint-masked sets are tinted'); assert.match(paint, /^#[0-9a-f]{6}$/, `${key} paint`); }
+    const m = src.match(new RegExp(`add\\('${key}', canvasTex\\([\\s\\S]*?seed \\+ \\d+, ([\\d.]+)`)) || // the painted trims are added in one loop
+      src.match(new RegExp(`\\['${key}', '#[0-9a-f]{6}'\\][\\s\\S]*?seed \\+ 60 \\+ k\\.length, ([\\d.]+)`));
+    assert.ok(m, `town ${key}`); assert.equal(Number(m[1]), BUILDING_MATERIALS[name], `town ${key} metres`);
   }
   const { TUNING: BT } = await import('../../src/render/BakedMaps.js');
   for (const tier of ['low', 'medium', 'high']) { assert.ok(BT.buildingSize[tier] <= 2048 && BT.sharpSize[tier] >= BT.buildingSize[tier], tier); }
@@ -1353,6 +1357,39 @@ await test('map stamps (Part 21): every kind of building has a stamp and a name;
   assert.equal(buildingName({ kind: 'general', spec: { sign: 'mercantile' } }), 'Mehtab & Co. Mercantile');
   assert.equal(buildingName({ kind: 'house', spec: {} }), 'Home');
   assert.ok(MT.buildingsFrom > MT.startScale && MT.buildingLabelsFrom > MT.buildingsFrom && MT.buildingLabelsFrom <= MT.maxScale);
+});
+await test('building kit (Part 21b): the Blender parts load with two levels of detail, in the game\'s materials, at their nominal sizes, and every part the builders ask for exists', async () => {
+  const fs = await import('node:fs');
+  const { parseKit, KIT, hasPiece, placePiece } = await import('../../src/town/BuildingKit.js');
+  const buf = fs.readFileSync(new URL('../../assets/buildings/kit.sdk', import.meta.url));
+  const k = parseKit(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+  const mats = new Set(['trim', 'paint', 'glass', 'glassIn', 'wood', 'iron', 'brick', 'stone']);
+  for (const [name, P] of k.pieces) {
+    assert.equal(P.lods.length, 2, `${name}: two LODs`);
+    assert.ok(P.tris[1] <= P.tris[0], `${name}: LOD 1 is the lighter`); assert.ok(P.tris[0] < 2500, `${name}: ${P.tris[0]} triangles`);
+    for (const lod of P.lods) for (const g of lod) {
+      assert.ok(mats.has(g.mat), `${name}: material ${g.mat}`);
+      const pos = g.geometry.getAttribute('position').array, idx = g.geometry.index.array, n = pos.length / 3, nrm = g.geometry.getAttribute('normal').array;
+      let top = 0; for (const i of idx) if (i > top) top = i;
+      assert.ok(top < n && idx.length % 3 === 0, `${name}: triangles index real vertices`);
+      for (let i = 0; i < n; i += 5) { assert.ok(Number.isFinite(pos[i * 3]) && Number.isFinite(pos[i * 3 + 1]), name); const l = Math.hypot(nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2]); assert.ok(l > 0.9 && l < 1.1, `${name}: unit normals (${l.toFixed(2)})`); }
+    }
+  }
+  const b = (name) => k.pieces.get(name).bounds[0]; // [minx, miny, minz, maxx, maxy, maxz]
+  near(b('win')[0], -0.65, 0.05); near(b('win')[3], 0.65, 0.05); assert.ok(b('win')[2] >= -0.001 && b('win')[5] < 0.15, 'a window stands proud of its wall, not into it');
+  for (const n of ['leaf', 'batwing']) { const B = b(n); near(B[0], 0, 0.01); near(B[1], 0, 0.01); near(B[3], 1, 0.01); near(B[4], 1, 0.01); } // unit leaves, hinged at x = 0
+  near(b('post')[1], 0, 0.01); near(b('post')[4], 3.0, 0.01); near(b('cornice')[0], 0, 0.01); near(b('cornice')[3], 1.0, 0.01);
+  assert.ok(b('cornice')[4] > 0.65 && b('cornice')[4] < 0.75 && b('cornice')[5] > 0.25, 'a 0.7 m cornice projecting a quarter metre');
+  // every part the builders place exists in the kit (and the door leaves for the instanced doors)
+  const src = ['src/town/Buildings.js', 'src/town/TownSystem.js'].map((f) => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')).join('\n');
+  const used = new Set([...src.matchAll(/L\.piece\((?:[^'()]*\? )?'([a-z_0-9]+)'(?: : '([a-z_0-9]+)')?/g)].flatMap((m) => [m[1], m[2]]).filter(Boolean));
+  for (const m of src.matchAll(/'(post_[lr]|win6?|door_plain|ped_[a-z]+)'/g)) used.add(m[1]);
+  used.add('leaf'); used.add('batwing');
+  assert.ok(used.size >= 15, [...used].join(' '));
+  for (const n of used) assert.ok(k.pieces.has(n), `the kit has '${n}'`);
+  // without the kit loaded nothing is placed (the builders keep their boxes)
+  assert.equal(KIT.loaded, false); assert.equal(hasPiece('win'), false);
+  const B = {}; assert.equal(placePiece(B, { M: null }, 'win', 0, 0, 0), false); assert.equal(B.kitPieces, undefined);
 });
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

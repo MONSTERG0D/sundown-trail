@@ -19,13 +19,22 @@ export const BAKED_HAIR = Object.freeze(['hair_fine', 'hair_coarse']);
  */
 export const BUILDING_MATERIALS = Object.freeze({
   siding: 1.6, shingles: 2.0, tin_roof: 2.0, trim_paint: 0.8, brick_red: 1.2, stone_ashlar: 1.6, adobe: 2.0,
-  wallpaper: 1.0, plaster: 2.0, floorboards: 1.2,
+  wallpaper: 1.0, plaster: 2.0, floorboards: 1.2, trim_white: 0.8, // Part 21b: trim baked white and tinted like the siding
 });
 /** Town-kit materials → [baked set, paint colour]. The siding is baked in white; its albedo alpha marks the paint, which the game tints. */
 export const TOWN_BAKED = Object.freeze({
   paintWhite: ['siding', '#ece7dc'], paintBlue: ['siding', '#7f93a0'], paintGreen: ['siding', '#71806a'], paintOchre: ['siding', '#b8925a'],
   paintRed: ['siding', '#8a3b2a'], paintTeal: ['siding', '#3f7f80'], shingle: ['shingles'], tin: ['tin_roof'], trim: ['trim_paint'],
   brick: ['brick_red'], wallpaper: ['wallpaper'], plaster: ['plaster'], floorboards: ['floorboards'],
+  // Part 21b: painted trim in six colours, all from the one white-baked trim
+  trimWhite: ['trim_white', '#efeae0'], trimCream: ['trim_white', '#e0d2ac'], trimGreen: ['trim_white', '#3e5a45'], trimRed: ['trim_white', '#7a3226'],
+  trimBlack: ['trim_white', '#2c2925'], trimBrown: ['trim_white', '#5b4130'],
+});
+/** Part 21b: the trim colours a building of each paint may wear (picked per building). Others keep the stained 'trim'. */
+export const TRIM_FOR = Object.freeze({
+  paintWhite: ['trimGreen', 'trimBlack', 'trimBrown', 'trimRed'], paintBlue: ['trimWhite', 'trimCream'], paintGreen: ['trimCream', 'trimWhite'],
+  paintOchre: ['trimBrown', 'trimWhite', 'trimCream'], paintRed: ['trimWhite', 'trimCream'], paintTeal: ['trimWhite', 'trimCream'],
+  brick: ['trimCream', 'trimWhite', 'trimGreen'],
 });
 
 /** Props-kit materials (towns, ranch, railroad, wagons) that wear a baked set. Part 21 adds adobe and stone. */

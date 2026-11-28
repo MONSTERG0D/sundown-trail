@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DETAIL, paintTile, tileMaterialMaps, segScale } from '../../render/TextureDetail.js';
+import { buildKitMeshes } from '../../town/BuildingKit.js';
 import { applyBaked } from '../../render/BakedMaps.js';
 import { KIT_BAKED } from '../../data/bakedMaterials.js';
 
@@ -157,6 +158,7 @@ export class PropBuilder {
       tris += (merged.index ? merged.index.count : merged.getAttribute('position').count) / 3;
     }
     this.parts.clear();
+    tris += buildKitMeshes(this, group, this.kit); // Part 21b: the Blender-modelled building parts placed through this builder
     return tris;
   }
 }

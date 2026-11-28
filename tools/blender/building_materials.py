@@ -113,6 +113,18 @@ def tin_roof(g):
     height = g.add(g.mul(cor, 2.2), g.mul(rr, 0.12), g.mul(g.noise(30, 3, 0.6, seed=908), 0.05), g.mul(nails, 0.2), g.mul(nail_v, 0.0))
     return dict(color=col, rough=rough, metal=metal, height=height)
 
+def trim_white(g):
+    """Part 21b: the trim baked in white paint, its albedo's alpha marking the paint, so the game tints it into any
+    trim colour (white, cream, green, red, black, brown) the way it tints the siding."""
+    # one board per tile and hairline joints: on casings, posts and brackets a dark board gap would read as a crack
+    out = _boards(g, dict(boards=1, tile=0.8, gap=0.0015, lines=6, wood=[(0.38, '#4a4036'), (0.5, '#5e544a'), (0.62, '#72685c')],
+                          late='#2e2822', silverCol='#7c766c', silver=0.3, knot='#241e18', streakCol='#4a4036', gapCol='#7d776b', streak=0.1,
+                          paint=[(0.42, '#d4cec2'), (0.48, '#e0dbd0'), (0.53, '#e8e4da'), (0.6, '#f0ede6')], chalkCol='#f5f2eb', chalk=0.35,
+                          peelAt=0.74, paintGloss=0.5, nailsAt=(0.5,), rustRun=0.0, knotScale=8), 763)
+    out['mask'] = out.pop('painted', None)
+    return out
+
+
 def trim_paint(g):
     return _boards(g, dict(boards=2, tile=0.8, gap=0.03, lines=6, wood=[(0.38, '#4a4036'), (0.5, '#5e544a'), (0.62, '#72685c')],
                            late='#2e2822', silverCol='#7c766c', silver=0.3, knot='#241e18', streakCol='#241a12', gapCol='#140e0a',
@@ -244,7 +256,7 @@ BUILDING_MATS = {
     # name: (recipe, tile metres, height depth, cavity gain, cavity albedo, cavity radius)
     'siding': (siding, 1.6, 0.004, 1.4, 0.35, 0.004),
     'shingles': (shingles, 2.0, 0.006, 1.5, 0.4, 0.005), 'tin_roof': (tin_roof, 2.0, 0.006, 1.2, 0.3, 0.004),
-    'trim_paint': (trim_paint, 0.8, 0.003, 1.3, 0.3, 0.003), 'brick_red': (brick_red, 1.2, 0.006, 1.6, 0.45, 0.004),
+    'trim_paint': (trim_paint, 0.8, 0.003, 1.3, 0.3, 0.003), 'trim_white': (trim_white, 0.8, 0.003, 1.3, 0.3, 0.003), 'brick_red': (brick_red, 1.2, 0.006, 1.6, 0.45, 0.004),
     'stone_ashlar': (stone_ashlar, 1.6, 0.008, 1.6, 0.45, 0.006), 'adobe': (adobe, 2.0, 0.006, 1.4, 0.35, 0.006),
     'wallpaper': (wallpaper, 1.0, 0.0015, 1.0, 0.2, 0.003), 'plaster': (plaster, 2.0, 0.003, 1.2, 0.25, 0.005),
     'floorboards': (floorboards, 1.2, 0.003, 1.4, 0.35, 0.004),
@@ -259,7 +271,7 @@ def bake_buildings(size=SIZE, names=None):
         out.append(r)
     return out
 
-PAINT_MASKED = ('siding',)
+PAINT_MASKED = ('siding', 'trim_white')
 
 def bake_paint_mask(name, size=SIZE):
     """Bakes where the paint is (1) or bare wood (0) and writes it into the albedo's alpha (the game tints by it)."""

@@ -6,6 +6,8 @@ import { PropBuilder } from '../world/props/Kit.js';
 import { barrel, crate, haystack, wagon, fence, rng } from '../world/props/Builders.js';
 import { NavGraph, isBlocked } from '../ai/Navigation.js';
 import { createTownKit, buildBuilding, buildStable, buildSmithy, buildCourthouse, buildChurch, boardwalk, lampPost, frame, hash } from './Buildings.js';
+import { pieceGeometry } from './BuildingKit.js';
+import { TOWN_BAKED } from '../data/bakedMaterials.js';
 import { furnish } from './Interiors.js';
 import { adobeBuilding, well, windmill, horno, saguaro, adobeWall, corral, skullPost, laundry, pine, stump, logDeck, lumberStack, sawdustPile, waterTower, steamDonkey, tent, firewood, outhouse, logSled, flagpole } from './Outposts.js';
 import { createSignAtlas, createPosterAtlas, WANTED } from './Signs.js';
@@ -31,10 +33,11 @@ export const TUNING = {
   street: 12, boardwalk: 2.6, lampEvery: 15, lampDist: 13.4, interiorsDist: 150, lights: { low: 0, medium: 2, high: 4 },
   lightIntensity: 7, lightRange: 11, lightRefresh: 0.25, duskDaylight: 0.42, windowGlow: 0.85, lampGlow: 2.4,
   doorOpen: 1.55, doorSpeed: 4, doorAuto: 1.5, doorClose: 4, zoneEvery: 0.25,
-  windowDay: 0.75, // Part 21: how bright a window looks from inside at noon
+  windowDay: 0.55, // Part 21: how bright a window looks from inside at noon
   interiorFill: 0.9, // Part 21: warm lamplight fill indoors after dark
 };
 const _day = new THREE.Color(0xd8e2e8), _night = new THREE.Color(0x0c1420);
+const _c = new THREE.Color();
 
 const L = WORLD.locations;
 const V = (x, z) => new THREE.Vector3(x, 0, z);
@@ -141,6 +144,7 @@ export default class TownSystem extends System {
     return { B, done: () => {
       const grp = new THREE.Group(); grp.name = `${town.name} ${name}`;
       this.stats.tris += B.build(grp, `${town.id} ${name}`); this.stats.meshes += grp.children.length;
+
       for (const c of B.colliders) town.colliders.push(this.game.physics.addCollider(c));
       this.group.add(grp);
       return grp;
@@ -493,14 +497,25 @@ export default class TownSystem extends System {
     }
     if (locked) this._lockedDoors();
     if (!list.length) return made;
-    const geo = new THREE.BoxGeometry(1, 1, 0.05); geo.translate(0.5, 0.5, 0);
-    const mesh = new THREE.InstancedMesh(geo, this.kit.materials.trim, list.length);
-    mesh.castShadow = true; mesh.receiveShadow = true; mesh.name = 'Doors';
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.group.add(mesh); (this.doorMeshes ||= []).push(mesh);
+    // Part 21b: panelled leaves and louvred batwings from the Blender kit (a plain board without it), one instanced mesh each
+    const box = () => { const g = new THREE.BoxGeometry(1, 1, 0.05); g.translate(0.5, 0.5, 0); return g; };
+    const kinds = { leaf: [], batwing: [] };
+    for (const door of made) for (const lf of door.leaves) kinds[door.batwing ? 'batwing' : 'leaf'].push([door, lf]);
+    let mesh = null;
+    for (const [kind, leaves] of Object.entries(kinds)) {
+      if (!leaves.length) continue;
+      const kitDoor = pieceGeometry(kind), white = kitDoor && this.kit.materials.trimWhite;
+      const m = new THREE.InstancedMesh(kitDoor || box(), white || this.kit.materials.trim, leaves.length);
+      m.castShadow = true; m.receiveShadow = true; m.name = kind === 'leaf' ? 'Doors' : 'Batwings';
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      if (white) leaves.forEach(([door], i) => m.setColorAt(i, _c.set(TOWN_BAKED[door.building.trim]?.[1] || '#5b4130'))); // each door painted like its building's trim
+      this.group.add(m); (this.doorMeshes ||= []).push(m);
+      leaves.forEach(([, lf], i) => { lf.mesh = m; lf.index = i; });
+      mesh ||= m;
+    }
     if (!this.doorMesh) this.doorMesh = mesh;
     for (const door of made) {
-      door.mesh = mesh;
+      door.mesh = door.leaves[0]?.mesh || mesh;
       if (!door.batwing) this._doorCollider(door, true);
       this._poseDoor(door);
       const g = this.game;
@@ -527,8 +542,7 @@ export default class TownSystem extends System {
     for (const door of this.doors.filter((d) => d.building === building)) {
       this._doorCollider(door, false);
       if (door.handle) this.game.interact.unregister(door.handle);
-      for (const lf of door.leaves) { door.mesh.setMatrixAt(lf.index, new THREE.Matrix4().makeScale(0, 0, 0)); }
-      door.mesh.instanceMatrix.needsUpdate = true;
+      for (const lf of door.leaves) { const m = lf.mesh || door.mesh; m.setMatrixAt(lf.index, new THREE.Matrix4().makeScale(0, 0, 0)); m.instanceMatrix.needsUpdate = true; }
       door.def._built = false;
       this.doors.splice(this.doors.indexOf(door), 1);
     }
@@ -564,16 +578,16 @@ export default class TownSystem extends System {
     this.game.audio.play(open ? 'door_open' : 'door_close', { position: door.center });
   }
   _poseDoor(door) {
-    const m = door.mesh || this.doorMesh;
     for (const lf of door.leaves) {
+      const m = lf.mesh || door.mesh || this.doorMesh;
       const a = door.angle * TUNING.doorOpen * (door.batwing ? 0.75 : 1) * lf.sign * (door.swing || 1);
       _q.setFromAxisAngle(_up, door.yaw + (lf.sign < 0 ? Math.PI : 0) + a);
       const off = door.building.local.world(door.def.local.x - door.w / 2 + lf.x, door.batwing ? 0.85 : door.floor, door.def.local.z - 0.08, _p);
       _s.set(lf.w, door.batwing ? 1.25 : door.h, 1);
       _m.compose(off, _q, _s);
       m.setMatrixAt(lf.index, _m);
+      m.instanceMatrix.needsUpdate = true;
     }
-    m.instanceMatrix.needsUpdate = true;
   }
   _doorsTick(dt) {
     if (!this.doors.length) return;
