@@ -7,7 +7,7 @@
 export const maeIntro = {
   id: 'mae_intro', start: 'hello', speakerName: 'Mae Dorsey',
   nodes: {
-    hello: { speaker: 'npc', text: "Well, I'll be. Eli Rourke. So they finally opened that stockade gate. Six years, and you didn't write me but twice.", next: 'eli1' },
+    hello: { speaker: 'npc', face: 'surprise', text: "Well, I'll be. Eli Rourke. So they finally opened that stockade gate. Six years, and you didn't write me but twice.", next: 'eli1' },
     eli1: {
       speaker: 'eli', text: 'Mae.',
       choices: [
@@ -16,9 +16,9 @@ export const maeIntro = {
         { text: "I'm not here to be scolded.", next: 'scold' },
       ],
     },
-    sorry: { speaker: 'npc', text: "Sorry don't fix a roof. But it's a start. Come here, let me look at you. Thinner. Greyer. Meaner round the eyes.", next: 'ranch' },
+    sorry: { speaker: 'npc', face: 'smile', text: "Sorry don't fix a roof. But it's a start. Come here, let me look at you. Thinner. Greyer. Meaner round the eyes.", next: 'ranch' },
     waiting: { speaker: 'npc', text: "Somebody always waits. That's what home is, you fool. Even when it's falling down round their ears.", next: 'ranch' },
-    scold: { speaker: 'npc', text: "Then you came to the wrong porch. I've scolded better men than you, and fed 'em after. Sit down before you fall down.", next: 'ranch' },
+    scold: { speaker: 'npc', face: 'angry', text: "Then you came to the wrong porch. I've scolded better men than you, and fed 'em after. Sit down before you fall down.", next: 'ranch' },
     ranch: {
       speaker: 'eli', text: 'What happened to the place?',
       choices: [
@@ -27,9 +27,9 @@ export const maeIntro = {
         { text: "Doesn't matter. I'm only passing through.", next: 'passing', result: 'cold' },
       ],
     },
-    who: { speaker: 'npc', text: "Fire took the barn the winter your father passed. The rest, Blackstone took with paper: a deed with Judge Crane's name on it, saying your daddy sold. He never sold. Paper burns slower, but it burns.", next: 'crane' },
+    who: { speaker: 'npc', face: 'sad', text: "Fire took the barn the winter your father passed. The rest, Blackstone took with paper: a deed with Judge Crane's name on it, saying your daddy sold. He never sold. Paper burns slower, but it burns.", next: 'crane' },
     living: { speaker: 'npc', text: "Same as ever. Chickens, a garden, a shotgun for the coyotes and one for the lawyers. Can't say which gets more use.", next: 'crane' },
-    passing: { speaker: 'npc', text: "Passing through. Mm-hm. That's why the first place you rode from Fort Granger was these ashes. Sit. Eat. Lie to me tomorrow.", next: 'crane' },
+    passing: { speaker: 'npc', face: 'angry', text: "Passing through. Mm-hm. That's why the first place you rode from Fort Granger was these ashes. Sit. Eat. Lie to me tomorrow.", next: 'crane' },
     crane: {
       speaker: 'npc', text: "That deed's a forgery, Eli, sure as I'm standing here. Blackstone fences this land come spring unless somebody stands on it and proves it. That somebody's you.",
       choices: [

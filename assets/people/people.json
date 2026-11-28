@@ -1,0 +1,345 @@
+{
+ "format": "sundown-people",
+ "version": 1,
+ "hairAtlas": "hair_atlas.webp",
+ "models": [
+  {
+   "id": "abel",
+   "file": "abel.sdm",
+   "name": "Abel Hutchins",
+   "gender": "male",
+   "style": "real",
+   "roles": [],
+   "people": [
+    "abel-hutchins"
+   ],
+   "height": 1.919,
+   "tris": [
+    39228,
+    15160,
+    4901
+   ],
+   "bytes": 1551498,
+   "textures1k": true
+  },
+  {
+   "id": "cowboy_a",
+   "file": "cowboy_a.sdm",
+   "name": "Cowboy",
+   "gender": "male",
+   "style": "real",
+   "roles": [
+    "cowboy",
+    "rancher",
+    "lawman",
+    "farmer"
+   ],
+   "people": [],
+   "height": 1.791,
+   "tris": [
+    46924,
+    18326,
+    6010
+   ],
+   "bytes": 1941276,
+   "textures1k": true
+  },
+  {
+   "id": "crane",
+   "file": "crane.sdm",
+   "name": "Judge Thaddeus Crane",
+   "gender": "male",
+   "style": "real",
+   "roles": [],
+   "people": [
+    "crane"
+   ],
+   "height": 1.845,
+   "tris": [
+    60858,
+    23551,
+    7628
+   ],
+   "bytes": 2329002,
+   "textures1k": true
+  },
+  {
+   "id": "eli",
+   "file": "eli.sdm",
+   "name": "Eli Rourke",
+   "gender": "male",
+   "style": "real",
+   "roles": [],
+   "people": [
+    "eli"
+   ],
+   "height": 1.805,
+   "tris": [
+    63554,
+    24949,
+    8237
+   ],
+   "bytes": 2494330,
+   "textures1k": true
+  },
+  {
+   "id": "hollis",
+   "file": "hollis.sdm",
+   "name": "Hollis Grant",
+   "gender": "male",
+   "style": "real",
+   "roles": [],
+   "people": [
+    "hollis-grant"
+   ],
+   "height": 1.85,
+   "tris": [
+    58994,
+    22752,
+    7334
+   ],
+   "bytes": 2295128,
+   "textures1k": true
+  },
+  {
+   "id": "june",
+   "file": "june.sdm",
+   "name": "June Whitfield",
+   "gender": "female",
+   "style": "real",
+   "roles": [],
+   "people": [
+    "june-whitfield"
+   ],
+   "height": 1.674,
+   "tris": [
+    40502,
+    15866,
+    5223
+   ],
+   "bytes": 1585774,
+   "textures1k": true
+  },
+  {
+   "id": "kiku",
+   "file": "kiku.sdm",
+   "name": "Kiku Morimoto",
+   "gender": "female",
+   "style": "toon",
+   "roles": [],
+   "people": [
+    "kiku"
+   ],
+   "height": 1.52,
+   "tris": [
+    41900,
+    16016,
+    5099
+   ],
+   "bytes": 1657224,
+   "textures1k": true
+  },
+  {
+   "id": "mae",
+   "file": "mae.sdm",
+   "name": "Mae Dorsey",
+   "gender": "female",
+   "style": "real",
+   "roles": [],
+   "people": [
+    "mae-dorsey"
+   ],
+   "height": 1.595,
+   "tris": [
+    46362,
+    19151,
+    6736
+   ],
+   "bytes": 1842868,
+   "textures1k": true
+  },
+  {
+   "id": "okafor",
+   "file": "okafor.sdm",
+   "name": "Marshal Ruth Okafor",
+   "gender": "female",
+   "style": "real",
+   "roles": [],
+   "people": [
+    "okafor"
+   ],
+   "height": 1.786,
+   "tris": [
+    63456,
+    25114,
+    8380
+   ],
+   "bytes": 2517626,
+   "textures1k": true
+  },
+  {
+   "id": "outlaw_a",
+   "file": "outlaw_a.sdm",
+   "name": "Drifter",
+   "gender": "male",
+   "style": "real",
+   "roles": [
+    "outlaw",
+    "thug",
+    "cowboy"
+   ],
+   "people": [],
+   "height": 1.918,
+   "tris": [
+    54990,
+    21260,
+    6877
+   ],
+   "bytes": 2276472,
+   "textures1k": true
+  },
+  {
+   "id": "pruitt",
+   "file": "pruitt.sdm",
+   "name": "Sheriff Amos Pruitt",
+   "gender": "male",
+   "style": "real",
+   "roles": [],
+   "people": [
+    "pruitt"
+   ],
+   "height": 1.804,
+   "tris": [
+    46216,
+    17808,
+    5733
+   ],
+   "bytes": 1822858,
+   "textures1k": true
+  },
+  {
+   "id": "ranchwoman_a",
+   "file": "ranchwoman_a.sdm",
+   "name": "Ranch hand",
+   "gender": "female",
+   "style": "real",
+   "roles": [
+    "ranchwoman",
+    "marshal",
+    "townswoman"
+   ],
+   "people": [],
+   "height": 1.758,
+   "tris": [
+    44658,
+    18071,
+    6200
+   ],
+   "bytes": 1908884,
+   "textures1k": true
+  },
+  {
+   "id": "silas",
+   "file": "silas.sdm",
+   "name": "Silas Vane",
+   "gender": "male",
+   "style": "real",
+   "roles": [],
+   "people": [
+    "vane"
+   ],
+   "height": 1.938,
+   "tris": [
+    59716,
+    23030,
+    7424
+   ],
+   "bytes": 2293568,
+   "textures1k": true
+  },
+  {
+   "id": "townsman_a",
+   "file": "townsman_a.sdm",
+   "name": "Townsman",
+   "gender": "male",
+   "style": "real",
+   "roles": [
+    "townsman",
+    "gentleman",
+    "gambler",
+    "bartender",
+    "preacher",
+    "thug"
+   ],
+   "people": [],
+   "height": 1.802,
+   "tris": [
+    60282,
+    23813,
+    7929
+   ],
+   "bytes": 2579490,
+   "textures1k": true
+  },
+  {
+   "id": "townswoman_a",
+   "file": "townswoman_a.sdm",
+   "name": "Townswoman",
+   "gender": "female",
+   "style": "real",
+   "roles": [
+    "townswoman",
+    "ranchwoman"
+   ],
+   "people": [],
+   "height": 1.653,
+   "tris": [
+    43136,
+    17394,
+    5944
+   ],
+   "bytes": 1830960,
+   "textures1k": true
+  },
+  {
+   "id": "townswoman_b",
+   "file": "townswoman_b.sdm",
+   "name": "Seamstress",
+   "gender": "female",
+   "style": "real",
+   "roles": [
+    "townswoman"
+   ],
+   "people": [],
+   "height": 1.559,
+   "tris": [
+    43484,
+    17556,
+    6007
+   ],
+   "bytes": 1891434,
+   "textures1k": true
+  },
+  {
+   "id": "worker_a",
+   "file": "worker_a.sdm",
+   "name": "Railroad worker",
+   "gender": "male",
+   "style": "real",
+   "roles": [
+    "worker",
+    "farmer",
+    "townsman"
+   ],
+   "people": [],
+   "height": 1.615,
+   "tris": [
+    38602,
+    14936,
+    4835
+   ],
+   "bytes": 1633368,
+   "textures1k": true
+  }
+ ]
+}

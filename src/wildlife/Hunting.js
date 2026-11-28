@@ -15,8 +15,8 @@ export const TUNING = {
   focusRange: 150, studyRange: 90, skinRadius: 2.4, skinSeconds: 1.4, maxBigPelts: 3,
   printRange: 90, printLife: 150, bloodLife: 180, nearbyPrints: 22,
 };
-const BIG = new Set(['deer', 'elk', 'wolf', 'bear']);
-const PELT_COLORS = { deer: '#8f6a47', elk: '#a5835c', wolf: '#7a7672', bear: '#2a201c', coyote: '#a08868', rabbit: '#a08a70' };
+const BIG = new Set(['deer', 'elk', 'wolf', 'whiteWolf', 'bear']); // whiteWolf: Part 19
+const PELT_COLORS = { deer: '#8f6a47', elk: '#a5835c', wolf: '#7a7672', whiteWolf: '#ecebe6', bear: '#2a201c', coyote: '#a08868', rabbit: '#a08a70' };
 const _v = new THREE.Vector3(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 
 export default class Hunting extends System {

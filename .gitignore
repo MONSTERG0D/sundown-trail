@@ -3,3 +3,8 @@ website-update/
 sundown-trail-part17-android/
 .cache/
 __pycache__/
+
+# Part 19: Blender working files (tools/blender/people.py rebuilds everything in assets/people)
+blender/*.blend
+blender/*.blend1
+blender/*.blend@

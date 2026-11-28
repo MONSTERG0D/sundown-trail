@@ -96,6 +96,16 @@ export const SPECIES = {
       shape: { bird: true, height: 0.3, length: 0.36, width: 0.07, depth: 0.075, neck: 0.05, headSize: 0.035, beak: 0.04, wing: 0.32, chord: 0.15, fan: 0.06, tailLen: 0.15, legR: 0.006, flapRate: 1.3 } },
   },
 };
+
+// Added in Part 19: the white wolf of the high snow, a rare loner bigger than any dog (a nod to Aamir's love of wolves
+// and to the White Wolf of The Witcher; Kiku Morimoto has heard of it). Pelts sell as wolf pelts.
+SPECIES.whiteWolf = {
+  ...SPECIES.wolf, name: 'White wolf', health: 150, radius: 0.4, meat: ['meat_wild_raw', 3],
+  speeds: { walk: 1.6, trot: 4.3, run: 13.5 }, senses: { sight: 85, smell: 95, hearing: 1.4, fov: 280 },
+  group: [1, 1], biomes: { snow: 0.14, highland: 0.04 }, attack: { damage: 18, range: 1.8, cooldown: 1.2 },
+  look: { ...SPECIES.wolf.look, mask: false, tailTip: '#dcd8d0', colors: C('#e4e1da', '#efede7', '#fbfaf6', { face: '#f2f0ec', muzzle: '#b8b2a8', legs: '#eae8e2', tail: '#e2dfd8', tailUnder: '#ffffff' }),
+    shape: { ...SPECIES.wolf.look.shape, height: 0.95, length: 0.8, depth: 0.19, headSize: 0.112, mane: 0.85 } },
+};
 for (const [id, s] of Object.entries(SPECIES)) { s.id = id; s.look.key = id; }
 
 /** Weapon tier for a species: 3 (keeps a perfect pelt), 2 or 1 (ruins it). */

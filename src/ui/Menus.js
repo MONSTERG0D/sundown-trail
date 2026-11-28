@@ -161,6 +161,7 @@ export default class Menus extends System {
       gsel('maxParticles', 'Effects', [[400, 'Light'], [1500, 'Normal'], [5000, 'Rich']]);
       gsel('textures', 'Texture detail', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], 'Sharper wood, brick, people and plants; takes effect on the next load'); // Part 16
       gsel('scaleMax', 'Sharpest resolution', [[0.75, '75%'], [0.85, '85%'], [1, 'Full']], 'The game lowers it when frames run slow');
+      row('Real people', toggle('gfx.people'), 'Blender-made people with faces and expressions; off uses the lighter drawn ones. Takes effect on the next load'); // Part 19
       const bench = ui.button('Measure my device again', async () => { bench.disabled = true; const r = await g.detectQuality(true); ui.notify(r ? `Recommended quality: ${r}` : 'Measurement failed; quality unchanged'); bench.disabled = false; this._refresh('settings'); });
       body.append(bench, el('p', 'sd-hint', 'Anti-aliasing follows the preset and changes after a restart.'));
     } else if (this.page === 'controls') {

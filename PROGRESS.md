@@ -2002,3 +2002,35 @@ Everything on the trains, the road vehicles and the town boards now wears textur
 - **tests/test-transport.html self-check: PASS** (4 new lines): 15 materials and 2 hair swatches loaded with no failures; the rolling stock and the town kit wear them; the people and horse atlases are built.
 - **All 20 test pages:** load headless with no errors.
 
+
+## Part 19: real people (28 Nov 2026)
+
+The people of Ashwater County are now made in Blender: real bodies and faces from MakeHuman (the MPFB add-on and its CC0 assets), dressed in western clothes built on each body, baked into textures and exported for the game. They wear the game's 32-bone skeleton at their own proportions, so every clip, IK solve, attach point and hit box from Parts 4–18 still works. Their faces blink, talk and show expressions.
+
+**The cast** (tools/blender/people.py, 17 people)
+- Named: Eli (short beard, brown duster, flat hat), Mae Dorsey, Hollis Grant (white mutton chops, frock coat, stetson), June Whitfield, Abel Hutchins, Marshal Ruth Okafor (duster, tin star), Judge Crane (goatee, frock coat, bowler), Silas Vane (all black, mustache), Sheriff Pruitt (mustache, star), and Kiku Morimoto.
+- Townsfolk models: cowboy, drifter, railroad worker, townsman, townswoman, ranch hand, seamstress. Every NPC that uses one gets its own clothes colours (from its look), face (MakeHuman face shapes mixed by seed: nose, jaw, cheeks, lips, brow, age, weight), height, hat on or off and beard on or off.
+- Young, middle-aged and old men and women, with African, Asian and European skins and face shapes; ten hair styles, eight brows, three lash sets, eight eye colours; per-character face targets for the named people.
+- Kiku Morimoto is an original anime-style character: toon skin, big eyes, solid toon hair (cap, pointed bangs, side locks, a high ponytail with a red ribbon), kimono top, hakama, obi and a sheathed reverse-blade sword. The game draws her with toon shading and an outline.
+
+**How a person is built** (about 40 s each on the RTX 5060)
+- An MPFB human with the game_engine rig, re-posed to the game's rest pose (arms and legs straight down) and baked.
+- Clothes are cut from MakeHuman's tights and skirt helpers and fitted to the body: shirts, bodices (with a kimono V-neck option), trousers, stockings, boots, vests, coats and jackets, A-line skirts and coat tails on the coat bones, belts (a wide obi), bandanas with a hanging flap, a tin star, a cowboy hat sized to the head (cattleman, flat, bowler, stetson), the sword. Cloth spans the hollows of the body instead of following them; hair is pressed under hats; skin hidden by clothes is removed.
+- Beards: stubble painted into the skin, plus up to four hair shells (short, full, mustache, goatee, chops) in a procedural beard cell of the hair atlas.
+- Expressions: blink, mouthOpen, smile, sad, angry, surprise and pain, mixed from MakeHuman's expression units and carried over to the brows, lashes, beard and tongue.
+- One packed atlas per person (face 2.4× larger), baked in Cycles: albedo, a normal map with cloth folds where the body bends (elbows, knees, waist, boot tops), hanging folds on skirts, weave, and skin pores; ORM with short-range contact shadows (softer on skin). Clothes are baked grey so the game can tint them. Normals are clamped so creases can't render as black specks.
+- Three LODs (about 40–64k, 15–25k and 5–8k triangles). LOD0 is split into the face (the only part with morphs) and the body, which keeps morph data small.
+- Output: assets/people/<id>.sdm (binary: positions, normals, UVs, weights on the game bones, tint slots, morphs), albedo/normal/ORM WebPs at 2048 px plus 1024 px copies, a shared 4096 px hair atlas (hair, brows, lashes, beard), and people.json. 69 MB in all.
+
+**In the game** (src/characters/people/)
+- SDM.js reads the files; RealPeople.js loads them while the characters system starts (about 1.2 s), picks who wears what (named people by NPC seed, everyone else by role and gender, by seed), and builds each person's materials: the cloth slots are tinted in the shader, beards can be hidden, hats folded away.
+- HumanRig builds a real person's bones from the model's joints; HumanAnimator uses that person's leg lengths for foot IK, keeps seats and saddles at the old height, and drives the face: blinks, talking, and expressions chosen by itself (smile when talking or waving, angry when aiming or punching, pain when hit or sprinting hard, sad and surprised when cowering or tied, eyes closed asleep or dead). Human.setExpression(name, weight, seconds) holds one; dialogue nodes take a `face` (Mae and the strangers now show them).
+- Textures by tier: 512 / 1024 / 1024 px (Eli 1024 / 2048 / 2048). LOD0 is used within 4 / 9 / 12 m. Settings › Graphics › Real people switches back to the drawn people.
+- Kiku waits by the Ironhorn Junction depot. Her talk teaches arigatō, sayōnara, ganbatte and dō itashimashite (each with its reading and meaning) and tells stories with nods to Seven Samurai, Rurouni Kenshin, Trigun, Cowboy Bebop, Red Dead Redemption 2 and The Witcher. A rare white wolf now roams the high snow at night.
+- src/data/references.js lists every nod (and Part 18's: Tezpur the horse, the Grey Wolf saloon and locomotive) with where it lives.
+
+**Tests:**
+- **Node:** 69 pass (2 new): every model in people.json parses, carries the game's 32 bones in order with a standing skeleton (right hand at +X), three LODs getting lighter, weights summing to one, slots and indices in range, a face part with all seven expressions (the blink really moves the lids) and the townsfolk's face shapes, and every texture and its 1024 px copy; the named seeds (eli, mae-dorsey, hollis-grant, june-whitfield, abel-hutchins, okafor, crane, vane, pruitt, kiku) reach their models; every role finds a model of the right gender and never a named one; two cowboys get different colours and faces, named people keep theirs. References: every nod points at a file, string or dialogue node that exists; Kiku's talk has no dead ends and only known faces; she spawns with it; the white wolf walks alone.
+- **tests/test-people.html** (new): all 17 load in about 1.2 s with no failures; the cast and a crowd of townsfolk render with their LODs, faces and colours; smile, sad, angry and the rest show on the faces; Kiku draws toon-shaded with her outline.
+- **tests/test-transport.html self-check: PASS.** Kiku is at the Ironhorn depot with her own model, among townsfolk wearing theirs.
+- **All 21 test pages and the game:** load headless with no errors.

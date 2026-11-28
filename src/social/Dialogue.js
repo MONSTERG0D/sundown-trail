@@ -142,6 +142,8 @@ export default class Dialogue extends System {
     const h = isEli ? g.player.human : this.npc?.human;
     for (const hu of [g.player.human, this.npc?.human]) if (hu && hu !== h && hu.upperState === 'talk') { hu.stopUpper(0.3); hu.talking = false; }
     if (h) { h.setState('talk'); h.talking = true; }
+    // Part 19: a node's `face` ('smile' | 'sad' | 'angry' | 'surprise' | 'pain') shows on the speaker while the line plays
+    if (node.face && h?.setExpression) h.setExpression(node.face, node.faceWeight ?? 0.85, Math.max(2.5, text.length * TUNING.readPerChar + 1));
     this._focus = isEli ? 'eli' : 'npc';
   }
   _speakerName(node) {

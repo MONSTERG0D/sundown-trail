@@ -2,7 +2,7 @@
 
 An original open-world western for Android, iOS and desktop browsers, inspired by the feel of Red Dead Redemption 2, built part by part. Everything (models, animation, effects, sound, music) is generated in code.
 
-**Status:** Part 18, steam and a busier world, with Blender-baked materials and hair (18g). The Ashwater & Southern railroad runs from the south edge to Ironhorn Junction and Copperbell Depot, with a branch over the river to Saltmesa Halt. Two steam trains keep a timetable: you can ride the Saltmesa Mixed for a dollar. Stagecoaches and freight wagons drawn by horse teams work the roads. You can drive a steam traction engine from the Ironhorn yard and take the paddle steamer round Mirror Lake. Ironhorn Junction, Copper Gulch Mine and three homesteads are new, with more people on daily routines, denser woods, more animals and props everywhere. Everything from Parts 1–17 is still there: the story (Homecoming to the reckoning with Judge Crane), jobs, bounties, strangers, encounters, the ranch, photo mode and the Android app.
+**Status:** Part 19, real people. Everyone in the territory is now a Blender-made person (MakeHuman bodies, dressed and baked in Blender): Eli, Mae, Hollis, June, Abel, Marshal Okafor, Judge Crane, Silas Vane and Sheriff Pruitt each have their own face and clothes; the townsfolk come from eight models that every NPC re-colours, re-shapes (face, size, hat, beard) by seed. Faces blink, talk and show expressions (smile, sad, angry, surprise, pain) on their own and in dialogue. Kiku Morimoto, an original anime-style swordswoman from Japan, waits at Ironhorn Junction, teaches a little Japanese and tells stories with nods to films, games and anime; a white wolf roams the high snow. Part 18 before it brought the railroad, two steam trains, stagecoaches and wagons, the traction engine and the paddle steamer, Ironhorn Junction, the mine and the homesteads, plus Blender-baked materials and hair (18g). Everything from Parts 1–17 is still there: the story (Homecoming to the reckoning with Judge Crane), jobs, bounties, strangers, encounters, the ranch, photo mode and the Android app.
 
 ## Run it
 
@@ -26,6 +26,7 @@ Useful extras:
 - `http://localhost:8000/tests/test-combat.html` is the practice range: bottles, paper targets out to 200 m, swinging gongs and three walking dummies. There are buttons for every weapon, fists, ammo and reset, toggles for aim assist, target lock, kill cam and Focus level 2, and a live readout of spread, accuracy and Focus.
 - `http://localhost:8000/tests/test-ai.html` is the people lab: a Cinder camp with six bandits to assault and a street with townsfolk, the sheriff and a deputy. There are spawn buttons for every role (including a mounted rider), bounty hunters on demand, vision cones and brain-state labels, difficulty sliders and a live law readout (wanted level, witnesses, search circle).
 - `http://localhost:8000/tests/test-social.html` is the street: Mae, Earl the drunk, a preacher, a lost traveler, a card sharp, a thug, the sheriff and townsfolk to greet, antagonize, defuse and rob. There is an honor slider, buttons to draw a gun or get wanted, and a dialogue playground where you can paste your own tree as JSON.
+- `http://localhost:8000/tests/test-people.html` is the Part 19 lab: the whole Blender-made cast in a row (or a crowd of townsfolk with their own faces and colours). Pick one or all and press a state (walk, talk, aim, sit, death…) or a face (blink, mouthOpen, smile, sad, angry, surprise, pain); show skeletons or force a LOD. `__peopleCheck()` in the console reports every person's model, LODs, morphs and proportions.
 - `http://localhost:8000/tests/test-transport.html` is the Part 18 lab: the whole world with jumps to the depots, the trestle, Depot Street, the mine, a homestead, the lake landing and the engine yard; buttons to bring the train to you, board it, drive the engine, ride the steamer, catch the stage and fast-forward; a live readout of every train (signal block, speed, stop), the wagons and the steamer; and a self-check that runs it all and reports PASS or FAIL.
 - `http://localhost:8000/tests/test-town.html` walks Copperbell standalone: teleport to any building or outpost, scrub the time to dusk, add money or pelts, give yourself a bounty, and watch the townsfolk's routines (the saloon fills in the evening). The readout shows draw calls, the zone you're in and the shop log.
 - `http://localhost:8000/tests/test-hunting.html` is the hunting ground: a clearing in the pines with spawn buttons for every animal (single or a whole group), a wind arrow and wind slider, a pelt-quality and AI-state overlay, a hunting kit (bow, repeater, rolling-block, shotgun), make camp, empty the cores to test eating, and a time slider for wolves at night.
@@ -113,6 +114,18 @@ ns["cleanup"]()
 
 It writes `assets/materials/<name>_albedo|normal|orm.webp` and `assets/hair/<name>_albedo|normal.webp`. Each material takes about 3 s on a GPU (Cycles uses the GPU if one is set up in Blender's preferences). If you change a material's tile size in `MATS`, change it in `src/data/bakedMaterials.js` too (`npm test` checks they match).
 
+The people (Part 19) come from `tools/blender/people.py`, which needs the MPFB add-on (MakeHuman for Blender, with its CC0 asset packs) in Blender 4.2 or newer. Each character in its `CAST` table is built, re-posed to the game's rest pose, dressed, given its expressions (and, for the townsfolk models, face shapes), baked and exported in about 40 s:
+
+```python
+ns = {"__file__": r"E:/sundown-trail/tools/blender/people.py"}
+exec(open(ns["__file__"], encoding="utf-8").read(), ns)
+ns["build"]("eli")                        # one character
+ns["build_queue"](list(ns["CAST"]))       # all of them, one per timer tick (Blender stays usable in between)
+ns["preview_final"]("eli")                # renders the exported look to .cache/people/
+```
+
+It writes `assets/people/<id>.sdm` (meshes, weights on the game's 32 bones, morphs), `<id>_albedo|normal|orm.webp` (and `_1k` halves), `hair_atlas.webp` (`ns["build_hair_atlas"]()`) and `people.json`, the index the game reads. Finished characters stand in a row in the scene `SDP_People` of `blender/people.blend`. To add a person, add an entry to `CAST` (body, skin, hair, beard, face targets, outfit, colours, and the `roles` or named `people` it plays) and build it.
+
 ## Developer checks
 
 Needs Node 20.6 or newer.
@@ -132,10 +145,13 @@ src/world/terrain/        height field, river/lake/pad/road carving, biome and s
 assets/terrain/           ground textures baked in Blender (colour + normal/roughness WebP); optional
 assets/materials/         paint, metal, board and coach-panel materials baked in Blender (albedo, normal, ORM WebP); optional
 assets/hair/              hair swatches rendered from Blender hair strands (people, horse manes); optional
+assets/people/            the Blender-made people (Part 19): people.json, one .sdm mesh and albedo/normal/ORM per person, hair_atlas.webp; optional
 tools/blender/            Blender scripts that make everything in assets/
 src/characters/           people: CharacterFactory (createHuman), HumanRig (skinned body, LODs), HumanAnimator, Player (Eli)
 src/characters/rig/       skeleton, mesh kit, body, head and hats, texture atlas, outfits per role
 src/characters/anim/      quaternion maths, Hermite curves, IK, clips, procedural locomotion, springs and ragdoll
+src/characters/people/    real people (Part 19): SDM (the .sdm reader), RealPeople (loading, who wears which model, per-person colours, faces and materials)
+src/data/references.js    the nods to films, games and anime (and to Aamir), with where each one lives
 src/horse/                horses: HorseSystem (riding, whistle, bonding, cameras), HorseRig, HorseAnimator, HorseController
 src/horse/rig/, anim/     horse skeleton, body and tack, coats and breeds, atlas; gait tables and action clips
 src/combat/               guns, aiming, ballistics, effects, Focus, weapon wheel, fists and knife, lasso, combat HUD

@@ -21,7 +21,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // Added in Part 14: accessibility, HUD, touch layout, gamepad map and per-option graphics overrides ('auto' = the preset's value)
   subtitleSize: 1, subtitleBackdrop: false, colorblind: false, reduceMotion: false, aimToggle: false, minimap: 'on', hudFade: true,
   leftHanded: false, touchLayout: {}, touchScale: 1, touchOpacity: 1, padbinds: null,
-  gfx: { shadows: 'auto', shadowMapSize: 'auto', drawDistance: 'auto', grassRange: 'auto', maxParticles: 'auto', scaleMax: 'auto', textures: 'auto' }, // textures: Part 16
+  gfx: { shadows: 'auto', shadowMapSize: 'auto', drawDistance: 'auto', grassRange: 'auto', maxParticles: 'auto', scaleMax: 'auto', textures: 'auto', people: true }, // textures: Part 16; people (real people): Part 19
   volumes: { master: 0.9, music: 0.7, sfx: 0.9, ambience: 0.8, ui: 0.7 },
   keybinds: DEFAULT_KEYBINDS,
 });

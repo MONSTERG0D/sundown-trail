@@ -127,6 +127,11 @@ const AREAS = [
     id: 'mine', x: L.copperGulchMine.x, z: L.copperGulchMine.z, r: 35, count: (h) => (h >= 6 && h < 19 ? 6 : 2),
     def: (i) => ({ role: 'worker', faction: 'civilian', wanderRadius: 10, weapon: i === 0 ? ['repeater'] : [], schedule: placeSchedule('mine', i, { work: (s, k) => [s.adit, s.carts, s.mill, s.shaft][k % 4] || s.well, anim: (k) => (k % 3 === 0 ? 'cook' : 'stand') }) || undefined }),
   },
+  // Added in Part 19: Kiku Morimoto (an original anime-style swordswoman from Japan) waits by the junction depot
+  {
+    id: 'kiku', x: 178, z: 404, r: 10, persistent: true, count: () => 1,
+    def: () => ({ id: 'kiku', name: 'Kiku Morimoto', role: 'townswoman', seed: 'kiku', faction: 'civilian', persistent: true, dialogue: 'kiku_meet', wanderRadius: 4 }),
+  },
   { id: 'copperbellDepot', x: 168, z: 214, r: 12, count: (h) => (h >= 7 && h < 20 ? 2 : 0), def: () => ({ role: pick(['gentleman', 'townswoman', 'townsman']), faction: 'civilian', wanderRadius: 4 }) },
   { id: 'saltmesaHalt', x: L.saltmesaHalt.x, z: L.saltmesaHalt.z, r: 14, count: (h) => (h >= 8 && h < 19 ? 1 : 0), def: () => ({ role: pick(['farmer', 'ranchwoman', 'townsman']), faction: 'civilian', wanderRadius: 5 }) },
   homestead('mccallHomestead', ['farmer', 'ranchwoman']),

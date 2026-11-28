@@ -110,7 +110,7 @@ export default class Wildlife extends System {
     if (!this._populated && TUNING.startPopulation) { this._populated = true; for (let i = 0; i < Math.ceil(this.cap * 0.6); i++) this._trySpawn(true); }
     if ((this._spawnT -= dt) <= 0) { this._spawnT = TUNING.spawnEvery; if (this._live() < this.cap) this._trySpawn(false); }
     if ((this._chaseT -= dt) <= 0) { this._chaseT = AI.chaseEvery * (0.6 + Math.random() * 0.8); this._startChase(ctx); }
-    if (night && (this._howlT -= dt) <= 0) { this._howlT = TUNING.howlEvery[0] + Math.random() * (TUNING.howlEvery[1] - TUNING.howlEvery[0]); const w = this.list.find((a) => a.alive && a.species === 'wolf'); if (w) this.sound(w, 'howl'); }
+    if (night && (this._howlT -= dt) <= 0) { this._howlT = TUNING.howlEvery[0] + Math.random() * (TUNING.howlEvery[1] - TUNING.howlEvery[0]); const w = this.list.find((a) => a.alive && (a.species === 'wolf' || a.species === 'whiteWolf')); if (w) this.sound(w, 'howl'); }
     for (let i = this.list.length - 1; i >= 0; i--) {
       const a = this.list[i], d = a.position.distanceTo(pl);
       if ((a.alive && d > TUNING.despawn) || (!a.alive && (d > TUNING.carcassDespawn || a.deadT > (a.skinned ? ANIMAL_TUNING.skinnedLife : ANIMAL_TUNING.carcassLife)))) {
@@ -211,6 +211,7 @@ export default class Wildlife extends System {
       else if (S.hours === 'night') k *= night ? 2.4 : dawnDusk ? 1 : 0.35;
       else if (S.hours === 'day') k *= night ? (id === 'bear' ? 0.4 : 0) : 1;
       if (id === 'bear' && (cnt.bear || 0) >= 1) k = 0;
+      if (id === 'whiteWolf' && (cnt.whiteWolf || 0) >= 1) k = 0; // Part 19: there is only one
       if (S.attack && Object.keys(cnt).filter((s) => SPECIES[s].attack).reduce((n, s) => n + cnt[s], 0) >= Math.max(3, this.cap * 0.5)) k *= 0.2;
       if (k > 0) { total += k; w.push([id, k]); }
     }

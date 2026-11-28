@@ -7,6 +7,7 @@ import { resolveLook } from './rig/Outfits.js';
 import { B } from './rig/Bones.js';
 import { buildHumanAtlas, TUNING as TEX_TUNING } from './rig/HumanTextures.js';
 import { hairOverride } from '../render/BakedMaps.js';
+import { preloadPeople, pickModel, PEOPLE, TUNING as PEOPLE_TUNING } from './people/RealPeople.js';
 
 /**
  * The 'characters' system (GAME_BIBLE §10–11): createHuman({ seed, role, outfit, hat, colors, scale }) → Human.
@@ -31,7 +32,8 @@ export class Human {
     this.factory = factory;
     this.opts = { ...opts }; delete this.opts.parent;
     this.look = resolveLook(opts);
-    this.rig = new HumanRig(this.look, factory.material, { hero: opts.hero ?? this.look.role === 'eli' });
+    const model = factory.realPeople ? pickModel(opts, this.look) : null; // Part 19: a Blender-made person, or null
+    this.rig = new HumanRig(this.look, factory.material, { hero: opts.hero ?? this.look.role === 'eli', model, opts: this.opts });
     this.object3d = this.rig.object3d;
     this.object3d.userData.human = this;
     this.animator = new HumanAnimator(this.rig);
@@ -67,9 +69,17 @@ export class Human {
   setLook(overrides = {}) {
     this.opts = { ...this.opts, ...overrides };
     this.look = resolveLook(this.opts);
-    this.rig.setLook(this.look, this.opts.hero ?? this.look.role === 'eli');
+    this.rig.setLook(this.look, this.opts.hero ?? this.look.role === 'eli', this.opts);
     return this.look;
   }
+  /** Added in Part 19: the real person's model id (people/RealPeople.js), or null for a procedural body. */
+  get modelId() { return this.rig.model?.id || null; }
+  /**
+   * Added in Part 19: holds a facial expression — 'smile' | 'sad' | 'angry' | 'surprise' | 'pain' (or 'blink',
+   * 'mouthOpen') — at `weight` for `seconds` (0 = until cleared with null). Real people only; the animator also
+   * picks expressions by itself (talking, aiming, hurt, sleeping…).
+   */
+  setExpression(name, weight = 1, seconds = 0) { this.animator.setExpression(name, weight, seconds); }
   /** Added in Part 4: footstep callback (side 'L'|'R', speed m/s) for sounds and prints. */
   set onStep(fn) { this.animator.onStep = fn; }
   /** Added in Part 5: gait info from the horse being ridden ({ w, phase, speed }) or null. */
@@ -110,6 +120,12 @@ export default class CharacterFactory extends System {
     this.material.normalScale.set(TUNING.normalScale, TUNING.normalScale);
     this.material.name = 'human';
     this.atlasMs = performance.now() - t0;
+    // Part 19: the Blender-made people (optional; Settings › Graphics › Real people)
+    this.realPeople = false;
+    if (g.settings?.get?.('gfx.people') !== false && PEOPLE_TUNING.enabled) {
+      try { await preloadPeople(); this.realPeople = PEOPLE.models.size > 0; } catch (err) { console.warn('[characters] real people skipped', err); }
+    }
+    this.peopleStats = PEOPLE.stats;
     g.debug?.addTuning('Characters', TUNING);
     g.debug?.addTuning('Human LOD', RIG_TUNING);
   }

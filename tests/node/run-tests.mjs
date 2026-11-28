@@ -1067,5 +1067,89 @@ await test('baked materials (Part 18g): every set and hair swatch is on disk, an
   const kit = fs.readFileSync(new URL('src/world/props/Kit.js', root), 'utf8');
   for (const [key, name] of Object.entries(KIT_BAKED)) { const m = kit.match(new RegExp(`\\n    ${key}: canvasTexture\\([\\s\\S]*?seed \\+ \\d+, ([\\d.]+)`)); assert.ok(m, `kit ${key}`); assert.equal(Number(m[1]), BAKED_MATERIALS[name], `kit ${key} metres`); }
 });
+await test('real people (Part 19): every model parses, fits the skeleton, has its LODs, face morphs and textures; named people and roles resolve', async () => {
+  const fs = await import('node:fs');
+  const { parseSDM, skeletonFromJoints } = await import('../../src/characters/people/SDM.js');
+  const { PEOPLE, pickModel, personalize, EXPRESSIONS } = await import('../../src/characters/people/RealPeople.js');
+  const root = new URL('../../', import.meta.url), dir = new URL('assets/people/', root);
+  const index = JSON.parse(fs.readFileSync(new URL('people.json', dir), 'utf8'));
+  assert.equal(index.format, 'sundown-people');
+  const hair = fs.readFileSync(new URL(index.hairAtlas, dir)); assert.equal(hair.toString('ascii', 8, 12), 'WEBP', 'hair atlas');
+  const ids = index.models.map((m) => m.id);
+  for (const want of ['eli', 'kiku', 'mae', 'hollis', 'june', 'abel', 'okafor', 'crane', 'silas', 'pruitt']) assert.ok(ids.includes(want), `${want} exported`);
+  const stubs = new Map();
+  for (const e of index.models) {
+    const buf = fs.readFileSync(new URL(e.file, dir)), ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+    const sdm = parseSDM(ab), h = sdm.header;
+    assert.deepEqual(h.bones, BONES.map(([n]) => n), `${e.id}: the game's bones in order`);
+    const sk = skeletonFromJoints(h.joints, BONES);
+    const hipsY = sk.rest[BONE.hips * 3 + 1], headY = sk.rest[BONE.head * 3 + 1], footY = sk.rest[BONE.footR * 3 + 1];
+    assert.ok(hipsY > 0.75 && hipsY < 1.1 && headY > hipsY + 0.45 && footY > 0.03 && footY < 0.12, `${e.id}: a standing skeleton (hips ${hipsY.toFixed(2)})`);
+    assert.ok(sk.rest[BONE.handR * 3] > 0.1 && sk.rest[BONE.handL * 3] < -0.1, `${e.id}: right hand at +X`);
+    assert.equal(sdm.lods.length, 3, `${e.id}: three LODs`);
+    assert.ok(h.lods[0].tris > h.lods[1].tris && h.lods[1].tris > h.lods[2].tris, `${e.id}: LODs get lighter`);
+    assert.ok(h.lods[2].tris < 12000, `${e.id}: far LOD is light (${h.lods[2].tris})`);
+    for (const [li, parts] of sdm.lods.entries()) for (const p of parts) {
+      for (let i = 0; i < p.skinIndex.length; i++) assert.ok(p.skinIndex[i] < BONES.length, `${e.id}: bone index`);
+      for (let v = 0; v < p.count; v += 97) { const s = p.skinWeight[v * 4] + p.skinWeight[v * 4 + 1] + p.skinWeight[v * 4 + 2] + p.skinWeight[v * 4 + 3]; assert.ok(s >= 250 && s <= 260, `${e.id}: weights sum to 1`); }
+      for (let v = 0; v < p.count; v += 53) assert.ok(p.slot[v] < h.slots.length, `${e.id}: slot`);
+      let max = 0; for (let i = 0; i < p.index.length; i++) if (p.index[i] > max) max = p.index[i];
+      assert.ok(max < p.count, `${e.id} LOD${li} ${p.name}: indices in range`);
+      if (li > 0) assert.equal(p.morphs.length, 0, `${e.id}: morphs only on LOD0`);
+    }
+    const face = sdm.lods[0].find((p) => p.name === 'face');
+    assert.ok(face, `${e.id}: LOD0 has a face part`);
+    for (const x of EXPRESSIONS) assert.ok(face.morphs.some((m) => m.name === x), `${e.id}: ${x} morph`);
+    const body = sdm.lods[0].find((p) => p.name === 'body');
+    assert.ok(body && face.count < body.count, `${e.id}: the morphing face is the small part`);
+    const blink = face.morphs.find((m) => m.name === 'blink').delta; let mv = 0; for (let i = 0; i < blink.length; i++) mv = Math.max(mv, Math.abs(blink[i]));
+    assert.ok(mv > 0.004 && mv < 0.05, `${e.id}: blink moves the lids (${mv.toFixed(3)} m)`);
+    if (e.roles.length && !e.people.length) assert.ok(h.morphs.some((m) => m.startsWith('face.')), `${e.id}: townsfolk carry face shapes`);
+    for (const k of ['albedo', 'normal', 'orm']) for (const f of [h.textures[k], h.textures[k].replace('.webp', '_1k.webp')]) {
+      const b = fs.readFileSync(new URL(f, dir)); assert.equal(b.toString('ascii', 8, 12), 'WEBP', `${f}`);
+    }
+    stubs.set(e.id, { id: e.id, header: h, roles: e.roles, people: e.people, gender: h.gender, slots: h.slots, faceMorphs: h.morphs.filter((m) => m.startsWith('face.')) });
+  }
+  // who wears what
+  PEOPLE.models.clear(); for (const [k, v] of stubs) PEOPLE.models.set(k, v);
+  for (const [seed, id] of Object.entries({ eli: 'eli', 'mae-dorsey': 'mae', 'hollis-grant': 'hollis', 'june-whitfield': 'june', 'abel-hutchins': 'abel', okafor: 'okafor', crane: 'crane', vane: 'silas', pruitt: 'pruitt', kiku: 'kiku' })) {
+    assert.equal(pickModel({ seed }, resolveLook({ seed, role: 'townsman' }))?.id, id, `seed ${seed}`);
+  }
+  for (const role of ['cowboy', 'rancher', 'lawman', 'outlaw', 'thug', 'gentleman', 'gambler', 'townsman', 'worker', 'bartender', 'preacher', 'farmer', 'townswoman', 'ranchwoman', 'marshal']) {
+    const look = resolveLook({ seed: `t-${role}`, role }), m = pickModel({ seed: `t-${role}` }, look);
+    assert.ok(m, `${role} has a model`); assert.equal(m.gender, look.sex === 'f' ? 'female' : 'male', `${role}: gender`); assert.ok(!m.people.length, `${role}: never a named character`);
+  }
+  assert.equal(pickModel({ seed: 'x', model: false }, resolveLook({ role: 'cowboy' })), null, 'opt out');
+  // per-person: tints follow the look, faces differ by seed, named people keep their colours
+  const cow = stubs.get('cowboy_a'), lookA = resolveLook({ seed: 'a', role: 'cowboy' }), lookB = resolveLook({ seed: 'b', role: 'cowboy' });
+  const pa = personalize(cow, lookA, { seed: 'a' }), pb = personalize(cow, lookB, { seed: 'b' });
+  assert.notDeepEqual(Array.from(pa.tints), Array.from(pb.tints), 'two cowboys, two outfits');
+  assert.notDeepEqual(pa.face, pb.face, 'two cowboys, two faces');
+  for (const v of Object.values(pa.face)) assert.ok(v >= -0.8 && v <= 1, 'face shapes in range');
+  const eli = stubs.get('eli'), pe = personalize(eli, resolveLook({ seed: 'eli', role: 'eli' }), { seed: 'eli' });
+  assert.deepEqual(pe.face, {}, 'named people keep their own face'); assert.equal(pe.scale, 1);
+  PEOPLE.models.clear();
+});
+await test('references (Part 19): every nod points at something that exists; Kiku waits at the junction; the white wolf is alone', async () => {
+  const fs = await import('node:fs');
+  const { REFERENCES } = await import('../../src/data/references.js');
+  const { DIALOGUES } = await import('../../src/social/dialogues/index.js');
+  const { SPECIES } = await import('../../src/wildlife/Animals.js');
+  const root = new URL('../../', import.meta.url);
+  for (const r of REFERENCES) {
+    const text = fs.readFileSync(new URL(r.where, root), 'utf8');
+    if (r.check) assert.ok(text.includes(r.check), `${r.nod}: "${r.check}" in ${r.where}`);
+    if (r.dialogue) { const t = DIALOGUES.find((d) => d.id === r.dialogue[0]); assert.ok(t?.nodes[r.dialogue[1]], `${r.nod}: dialogue ${r.dialogue.join('.')}`); }
+  }
+  const kiku = DIALOGUES.find((d) => d.id === 'kiku_meet');
+  for (const [id, n] of Object.entries(kiku.nodes)) {
+    for (const c of n.choices || []) assert.ok(c.next === null || kiku.nodes[c.next], `kiku ${id} → ${c.next}`);
+    if (n.next) assert.ok(kiku.nodes[n.next], `kiku ${id} → ${n.next}`);
+    if (n.face) assert.ok(['smile', 'sad', 'angry', 'surprise', 'pain'].includes(n.face), `kiku ${id}: face ${n.face}`);
+  }
+  const spawner = fs.readFileSync(new URL('src/ai/Spawner.js', root), 'utf8');
+  assert.match(spawner, /id: 'kiku'[^\n]*\n[^\n]*dialogue: 'kiku_meet'/, 'Kiku spawns with her talk');
+  assert.equal(SPECIES.whiteWolf.group[1], 1, 'the white wolf walks alone'); assert.equal(SPECIES.whiteWolf.pelt, 'wolf');
+});
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

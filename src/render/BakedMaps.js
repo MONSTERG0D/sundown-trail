@@ -23,14 +23,16 @@ const _sets = new Map(), _hair = new Map();
 /** Load state and stats, for the test pages and the debug panel. */
 export const BAKED = { loaded: false, tier: null, stats: { files: 0, failed: 0, ms: 0 }, sets: _sets, hair: _hair };
 
-async function bitmap(url, size, flip) {
+/** Fetches an image and decodes it at `size` px (flipped for WebGL when `flip`). Shared with the people loader (Part 19). */
+export async function bitmap(url, size, flip) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url} (${res.status})`);
   const blob = await res.blob();
   return createImageBitmap(blob, { imageOrientation: flip ? 'flipY' : 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none', resizeWidth: size, resizeHeight: size, resizeQuality: 'high' });
 }
 
-function texture(bmp, srgb, aniso) {
+/** A mipmapped THREE.Texture from a decoded ImageBitmap. */
+export function texture(bmp, srgb, aniso) {
   const t = new THREE.Texture(bmp);
   t.flipY = false; // the bitmap was flipped while decoding (WebGL ignores flipY for ImageBitmap)
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;

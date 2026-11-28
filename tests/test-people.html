@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Part 19 test: real people</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap">
+  <link rel="stylesheet" href="../style.css">
+  <script type="importmap">
+  { "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  } }
+  </script>
+  <style>
+    .tc-help { position: fixed; left: calc(12px + var(--safe-left)); top: calc(12px + var(--safe-top)); z-index: 55; width: min(370px, 84vw); padding: 12px 14px; font-size: 13px; line-height: 1.35; max-height: calc(100vh - 24px); overflow: auto; }
+    .tc-help h2 { font-size: 19px; margin-bottom: 4px; }
+    .tc-help p { margin: 2px 0 6px; }
+    .tc-row { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; align-items: center; }
+    .tc-row .sd-button { min-height: 40px; padding: 4px 8px; font-size: 12px; width: auto; flex: 1 1 auto; }
+    .tc-states .sd-button { min-height: 36px; flex: 0 1 auto; }
+    .tc-row label { display: flex; gap: 6px; align-items: center; min-height: 34px; }
+    .tc-slider { display: grid; grid-template-columns: 92px 1fr 44px; gap: 6px; align-items: center; margin: 2px 0; min-height: 30px; }
+    .tc-slider input { width: 100%; }
+    .tc-stats { position: fixed; right: calc(12px + var(--safe-right)); top: calc(12px + var(--safe-top)); z-index: 55; padding: 8px 10px; font: 11px/1.35 ui-monospace, Consolas, monospace; white-space: pre; }
+    .tc-blend { position: fixed; right: calc(12px + var(--safe-right)); bottom: calc(12px + var(--safe-bottom)); z-index: 55; padding: 8px 10px; width: 230px; font: 11px/1.3 ui-monospace, Consolas, monospace; }
+    .tc-bar { display: grid; grid-template-columns: 74px 1fr 34px; gap: 6px; align-items: center; margin: 2px 0; }
+    .tc-bar i { display: block; height: 8px; background: var(--rust, #8a3b1e); border-radius: 2px; transition: width 0.08s linear; }
+    .tc-bar b { display: block; background: rgba(0,0,0,0.15); border-radius: 2px; }
+    .tc-wait { position: fixed; inset: 0; display: grid; place-items: center; z-index: 80; background: rgba(29, 22, 16, 0.6); color: #efe2c2; font: 20px Rye, Georgia, serif; }
+    .tc-show { position: fixed; left: calc(12px + var(--safe-left)); bottom: calc(12px + var(--safe-bottom)); z-index: 55; min-height: 48px; width: auto; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="ui-root"></div>
+  <div id="touch-root"></div>
+  <aside class="sd-panel tc-help" id="help">
+    <h2 class="sd-title">Part 19 test: real people</h2>
+    <p>The Blender-made cast (tools/blender/people.py) in a row: every named character and every townsfolk model. Pick one (or All), then a state or a face. "Townsfolk" spawns a crowd of generic people (same models, their own faces, colours, hats and beards). F1: every TUNING value.</p>
+    <div class="tc-row">
+      <select id="who" aria-label="Which person"></select>
+      <button class="sd-button" type="button" id="crowd">Townsfolk</button>
+      <button class="sd-button" type="button" id="cast">The cast</button>
+    </div>
+    <div class="tc-row tc-states" id="faces"></div>
+    <div class="tc-row tc-states" id="states"></div>
+    <div class="tc-slider"><span>Walk speed</span><input type="range" id="speed" min="0" max="7" step="0.1" value="0"><span id="speedOut">0</span></div>
+    <div class="tc-row">
+      <label><input type="checkbox" id="look" checked> Look at Eli</label>
+      <label><input type="checkbox" id="skel"> Skeleton</label>
+      <label>LOD <select id="lod"><option value="">auto</option><option>0</option><option>1</option><option>2</option></select></label>
+      <button class="sd-button" type="button" id="hide">Hide</button>
+    </div>
+  </aside>
+  <button class="sd-button tc-show" type="button" id="show" hidden>Controls</button>
+  <pre class="sd-panel tc-stats" id="stats">loading…</pre>
+  <div class="tc-wait" id="wait">Calling the cast…</div>
+  <script type="module">
+    import * as THREE from 'three';
+    import { Game } from '../src/core/Game.js';
+    import { loadModules } from '../src/core/ModuleLoader.js';
+    import { MODULES } from '../src/core/modules.js';
+    import { ALL_STATES } from '../src/characters/anim/Clips.js';
+    import { PEOPLE, EXPRESSIONS } from '../src/characters/people/RealPeople.js';
+
+    const $ = (id) => document.getElementById(id);
+    const game = new Game({ canvas: $('game-canvas'), uiRoot: $('ui-root'), touchRoot: $('touch-root'), debug: true });
+    await game.initCore();
+    const want = new Set(['sky', 'weather', 'characters', 'player', 'vfx', 'postfx']);
+    const manifest = MODULES.filter((m) => want.has(m.id));
+    const t0 = performance.now();
+    const report = await loadModules(game, manifest);
+    await game.initModules(manifest.concat(MODULES.filter((m) => m.id === 'terrain')));
+    const loadMs = performance.now() - t0;
+    const chars = game.get('characters'), player = game.player, sky = game.sys('sky');
+    sky.setTime?.(15.5);
+    try { (await import('../src/world/Sky.js')).TUNING.freezeTime = true; (await import('../src/world/Weather.js')).TUNING.auto = false; } catch {}
+    game.start();
+    game.setState('playing');
+    player.teleport(0, 4);
+    player.yaw = Math.PI; game.cameraRig.yaw = Math.PI; game.cameraRig.pitch = -0.08;
+    $('wait').remove();
+
+    // ---------- the cast in a row (named characters first)
+    const ROLE_OF = { eli: 'eli', mae: 'ranchwoman', hollis: 'gentleman', june: 'townswoman', abel: 'rancher', okafor: 'marshal', crane: 'gentleman', silas: 'gentleman', pruitt: 'lawman', kiku: 'townswoman' };
+    const SEED_OF = { eli: 'eli', mae: 'mae-dorsey', hollis: 'hollis-grant', june: 'june-whitfield', abel: 'abel-hutchins', okafor: 'okafor', crane: 'crane', silas: 'vane', pruitt: 'pruitt', kiku: 'kiku' };
+    let people = [];
+    const place = (list) => {
+      for (const n of people) n.h.dispose();
+      people = list.map((spec, i) => {
+        const h = chars.createHuman(spec);
+        const x = (i - (list.length - 1) / 2) * 1.6;
+        h.object3d.position.set(x, 0, 12); h.object3d.rotation.y = 0;
+        return { h, label: spec.label, home: new THREE.Vector3(x, 0, 12), angle: Math.random() * 6.28, dir: i % 2 ? 1 : -1 };
+      });
+      const sel = $('who'); sel.innerHTML = ''; sel.append(new Option('All', 'all'));
+      people.forEach((n, i) => sel.append(new Option(`${i + 1}. ${n.label}`, String(i))));
+    };
+    const castList = () => [...PEOPLE.models.values()].sort((a, b) => (b.people.length - a.people.length) || (a.id < b.id ? -1 : 1))
+      .filter((m) => m.id !== 'eli')
+      .map((m) => ({ model: m.id, seed: SEED_OF[m.id] || `cast-${m.id}`, role: ROLE_OF[m.id] || m.roles[0] || 'townsman', label: m.name }));
+    const crowdList = () => ['cowboy', 'rancher', 'outlaw', 'thug', 'gentleman', 'townsman', 'worker', 'farmer', 'townswoman', 'ranchwoman', 'townswoman', 'cowboy']
+      .map((role, i) => ({ seed: `crowd-${i}-${Math.floor(Math.random() * 1e6)}`, role, label: role }));
+    place(castList());
+    $('cast').addEventListener('click', () => place(castList()));
+    $('crowd').addEventListener('click', () => place(crowdList()));
+    const targets = () => { const v = $('who').value; return v === 'all' ? people.map((n) => n.h) : [people[Number(v)]?.h].filter(Boolean); };
+
+    // ---------- faces and states
+    for (const e of [...EXPRESSIONS, 'clear']) {
+      const b = document.createElement('button'); b.className = 'sd-button'; b.type = 'button'; b.textContent = e;
+      b.addEventListener('click', () => targets().forEach((h) => (e === 'clear' ? h.setExpression(null) : h.setExpression(e, 1, 4))));
+      $('faces').append(b);
+    }
+    for (const s of ALL_STATES) {
+      const b = document.createElement('button'); b.className = 'sd-button'; b.type = 'button'; b.textContent = s;
+      b.addEventListener('click', () => targets().forEach((h) => {
+        const opts = {};
+        if (s === 'hit') { const a = Math.random() * 6.28; opts.direction = { x: Math.cos(a), z: Math.sin(a) }; }
+        if (s === 'death') { const a = Math.random() * 6.28; opts.impulse = { x: Math.cos(a) * 2, y: 0, z: Math.sin(a) * 2 }; }
+        if (s.startsWith('aim')) h.aimAt(player.position.clone().add(new THREE.Vector3(0, 1.4, 0)));
+        h.setState(s, opts);
+      }));
+      $('states').append(b);
+    }
+    let walkSpeed = 0;
+    $('speed').addEventListener('input', (e) => { $('speedOut').textContent = e.target.value; walkSpeed = Number(e.target.value); });
+    let skel = null;
+    $('skel').addEventListener('change', (e) => { skel?.removeFromParent(); skel = null; const h = targets()[0]; if (e.target.checked && h) { skel = new THREE.SkeletonHelper(h.object3d); game.scene.add(skel); } });
+    $('lod').addEventListener('change', (e) => { const v = e.target.value; for (const n of people) n.h.forceLOD = v === '' ? undefined : Number(v); });
+    $('hide').addEventListener('click', () => { $('help').hidden = true; $('show').hidden = false; });
+    $('show').addEventListener('click', () => { $('help').hidden = false; $('show').hidden = true; });
+    const head = new THREE.Vector3();
+    const tick = (dt) => {
+      head.copy(player.position); head.y += 1.6;
+      for (const n of people) {
+        const o = n.h.object3d;
+        if (walkSpeed > 0.01 && ['idle', 'walk', 'run', 'sprint'].includes(n.h.state)) {
+          n.angle += (walkSpeed * dt / 3) * n.dir;
+          o.position.set(n.home.x + Math.cos(n.angle) * 3 - 3, 0, n.home.z + Math.sin(n.angle) * 3);
+          const tx = -Math.sin(n.angle) * n.dir, tz = Math.cos(n.angle) * n.dir;
+          o.rotation.y = Math.atan2(-tx, -tz);
+          n.h.setState(walkSpeed < 2.9 ? 'walk' : walkSpeed < 5.5 ? 'run' : 'sprint');
+        }
+        n.h.lookAt($('look').checked && n.h.alive !== false ? head : null);
+      }
+    };
+    const preUpdate = player.update.bind(player);
+    player.update = (dt, raw) => { preUpdate(dt, raw); tick(dt); };
+    let k = 0;
+    const loop = () => {
+      requestAnimationFrame(loop);
+      if ((k = (k + 1) % 6)) return;
+      const info = game.renderer.info.render, s = chars.stats, P = PEOPLE.stats;
+      $('stats').textContent = [
+        `${game.fps.toFixed(0)} fps · cpu ${game.frameMs.toFixed(1)} ms · ${info.calls} calls · ${(info.triangles / 1000).toFixed(0)}k tris · ${game.quality.name} · tier ${PEOPLE.tier}`,
+        `people models ${P.models} (failed ${P.failed}) · ${(P.bytes / 1048576).toFixed(1)} MB meshes · loaded in ${(P.ms / 1000).toFixed(1)} s`,
+        `humans ${s.humans} (visible ${s.visible}) · anim ${s.animMs.toFixed(2)} ms · body tris ${(s.tris / 1000).toFixed(1)}k`,
+        `Eli: ${player.human?.modelId || 'procedural'} · LODs ${player.human?.rig.tris.join(' / ')}`,
+        `load ${(loadMs / 1000).toFixed(1)} s · missing: ${report.missing.join(', ') || 'none'}`,
+      ].join('\n');
+    };
+    loop();
+    // ---------- self-check (the harness calls it; also handy in the console)
+    window.__peopleCheck = () => {
+      const r = { models: PEOPLE.models.size, failed: PEOPLE.stats.failed, hair: !!PEOPLE.hair, eli: player.human?.modelId || null, people: [] };
+      for (const n of people) {
+        const h = n.h, rig = h.rig, f = rig.faceMeshes[0];
+        r.people.push({ label: n.label, model: h.modelId, lods: rig.tris, faceMorphs: f ? Object.keys(f.morphTargetDictionary || {}).length : 0,
+          hips: rig.skel ? +rig.skel.rest[3 * 1 + 1].toFixed(3) : null, skirt: h.animator.hasSkirt, scale: +h.object3d.scale.x.toFixed(3),
+          expr: Array.from(h.animator.expr).map((v) => +v.toFixed(2)) });
+      }
+      return r;
+    };
+    window.__people = () => people;
+    window.__tick = (n = 1) => { for (let i = 0; i < n; i++) { game._lastRender -= 1000; game._last = performance.now() - 33; game._tick(performance.now()); } };
+    const rigUpdate = game.cameraRig.lateUpdate.bind(game.cameraRig);
+    game.cameraRig.lateUpdate = (dt, raw) => {
+      const c = window.__cam; if (!c) return rigUpdate(dt, raw);
+      game.camera.position.set(...c.p); game.camera.lookAt(...c.t);
+      if (game.camera.fov !== c.fov) { game.camera.fov = c.fov; game.camera.updateProjectionMatrix(); }
+    };
+    window.__view = (p, t, fov = 40) => { window.__cam = p ? { p, t, fov } : null; window.__tick(2); };
+  </script>
+</body>
+</html>

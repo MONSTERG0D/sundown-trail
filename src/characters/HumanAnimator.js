@@ -5,6 +5,7 @@ import { qFromEuler, qMul, qSlerp, qIdentity, qInvert, qRotate, qAxisAngle } fro
 import { solveTwoBone } from './anim/IK.js';
 import { Locomotion, TUNING as LOCO } from './anim/Locomotion.js';
 import { CoatSprings, Kick, HitReaction, Ragdoll, TUNING as SEC } from './anim/Secondary.js';
+import { EXPRESSIONS } from './people/RealPeople.js';
 
 /**
  * Drives a HumanRig's 32 bones. Layers, in order:
@@ -22,6 +23,9 @@ export const TUNING = {
   lean: { gain: 1.1, max: 14, rate: 6 },
   breath: { rate: 0.23, rateExert: 0.6, amp: 1.1, ampExert: 2.6, rise: 1.6, fall: 0.22 },
   blink: { min: 1.8, max: 5.5, duration: 0.16, angle: -56 },
+  // Part 19: facial expressions of the real people (morphs): how fast they change, and the automatic ones
+  face: { rate: 7, talkSmile: 0.25, aimAngry: 0.55, hitPain: 1, hitHold: 0.7, sprintPain: 0.3, waveSmile: 0.85, coverSad: 0.6, coverSurprise: 0.55,
+    deadEyes: 0.75, deadMouth: 0.25, mood: 0.18 },
   landKick: 1.6, landRate: 10, reachMargin: 0.985, groundClamp: 0.45, footSmoothing: 22, pelvisSmoothing: 16,
   fade: { loco: 0.25, revive: 0.35 },
 };
@@ -29,6 +33,9 @@ export const TUNING = {
 const N = BONES.length, DEG = Math.PI / 180, RAD = 180 / Math.PI;
 const LEGS = [[B.thighR, B.shinR, B.footR, 1], [B.thighL, B.shinL, B.footL, -1]];
 const THIGH_LEN = Math.abs(OFFSET[B.shinR * 3 + 1]), SHIN_LEN = Math.abs(OFFSET[B.footR * 3 + 1]);
+/** The procedural skeleton's proportions; real people (Part 19) bring their own (HumanRig.skel). */
+const DEFAULT_SKEL = { offset: OFFSET, rest: REST, thighLen: THIGH_LEN, shinLen: SHIN_LEN, ankle: null };
+const EXPR = Object.fromEntries(EXPRESSIONS.map((n, i) => [n, i]));
 const CLEAR_UPPER = new Set(['sleep', 'hogtied', 'skin', 'cook', 'mount', 'dismount']);
 const LIMP = {
   spine: [4, 0, 0], chest: [3, 0, 0], neck: [-6, 0, 0], head: [0, 28, 6],
@@ -38,6 +45,7 @@ const LIMP = {
 };
 
 // scratch (allocation-free hot path)
+const _expr = new Float32Array(EXPRESSIONS.length);
 const _q = new Float32Array(4), _q2 = new Float32Array(4), _q3 = new Float32Array(4), _hipsM = new Float32Array(4);
 const _thM = new Float32Array(4), _shM = new Float32Array(4), _ftM = new Float32Array(4), _inv = new Float32Array(4);
 const _v = [0, 0, 0], _A = [0, 0, 0], _T = [0, 0, 0], _pole = [0, 0, 0], _knee = [0, 0, 0], _end = [0, 0, 0], _hp = [0, 0, 0], _w2 = [0, 0];
@@ -47,7 +55,14 @@ export class HumanAnimator {
   /** @param {{bones: THREE.Bone[], look: object}} rig */
   constructor(rig) {
     this.rig = rig; this.bones = rig.bones;
-    this.hasSkirt = !!(rig.look?.dress || (rig.look?.coat && (rig.look.coat.style === 'duster' || rig.look.coat.style === 'frock')));
+    this.hasSkirt = rig.model ? rig.model.skirt : !!(rig.look?.dress || (rig.look?.coat && (rig.look.coat.style === 'duster' || rig.look.coat.style === 'frock')));
+    // Part 19: proportions (real people differ from the 1.80 m procedural rest) and the face morphs
+    this.sk = rig.skel || DEFAULT_SKEL;
+    this.hipsDiff = REST[B.hips * 3 + 1] - this.sk.rest[B.hips * 3 + 1]; // seats and saddles were posed for the procedural hips
+    this.faceMorphs = (rig.faceMeshes || []).map((m) => ({ inf: m.morphTargetInfluences, idx: EXPRESSIONS.map((n) => m.morphTargetDictionary?.[n] ?? -1) }))
+      .filter((f) => f.inf && f.idx.some((i) => i >= 0));
+    this.expr = new Float32Array(EXPRESSIONS.length); this.exprHold = new Map(); this.painT = 0;
+    this.mood = rig.model ? ((rig.object3d.id * 0.61803) % 1) * TUNING.face.mood : 0; // some people just look happier
     this.Q = new Float32Array(N * 4); this.OUT = new Float32Array(N * 4); this.DELTA = new Float32Array(N * 4);
     this.EU = new Float32Array(N * 3); this.UEU = new Float32Array(N * 3); this.UQ = new Float32Array(N * 4);
     for (let i = 0; i < N; i++) { qIdentity(this.Q, i * 4); qIdentity(this.OUT, i * 4); qIdentity(this.DELTA, i * 4); }
@@ -117,6 +132,7 @@ export class HumanAnimator {
   hit({ direction = null, zone = 'torso', strength = 1 } = {}) {
     const d = this._dirToLocal(direction, [0, 0, 1]);
     this.hitR.hit(d, zone, strength);
+    this.painT = TUNING.face.hitHold * Math.min(1.5, strength);
   }
   /** Topple in the direction of `impulse` (world {x, y, z}); null falls backwards. */
   ragdoll(impulse, strength = 1) {
@@ -135,6 +151,13 @@ export class HumanAnimator {
   setRideMotion(m) { this.rideMotion = m; }
   /** Call after teleporting the object: resets planted feet and motion history. */
   teleported() { this._last = null; this.loco.reset(); }
+  /** Part 19: holds an expression (see Human.setExpression); name null clears every hold. */
+  setExpression(name, weight = 1, seconds = 0) {
+    if (name == null) { this.exprHold.clear(); return; }
+    if (EXPR[name] === undefined) return;
+    if (!(weight > 0)) { this.exprHold.delete(name); return; }
+    this.exprHold.set(name, { w: Math.min(1, weight), t: seconds > 0 ? seconds : Infinity });
+  }
 
   _dirToLocal(dir, fallback) {
     if (!dir || !(Math.abs(dir.x) + Math.abs(dir.z) > 1e-6)) return fallback;
@@ -183,6 +206,7 @@ export class HumanAnimator {
       this._sample(c, Math.min(1, this.base.t), EU, true);
       feet = c.feet; eyes = c.eyes;
       if (feet === 'plant') this.pelvis[1] += this.loco.pelvis[1];
+      else if (feet === 'fk') this.pelvis[1] += this.hipsDiff; // Part 19: a shorter or taller person still sits on the seat
     }
     for (let i = 0; i < N; i++) qFromEuler(this.Q, i * 4, EU[i * 3], EU[i * 3 + 1], EU[i * 3 + 2]);
     // ---------- 2. upper layer
@@ -394,16 +418,17 @@ export class HumanAnimator {
       this.footGround[i] += (g - this.footGround[i]) * k; this.footSlope[i] += (slope - this.footSlope[i]) * k;
     }
     // pelvis: low enough that both ankles are reachable
-    const hipsRest = REST[B.hips * 3 + 1];
-    const maxLeg = (THIGH_LEN + SHIN_LEN) * T.reachMargin;
+    const SK = this.sk, OFF = SK.offset, RST = SK.rest;
+    const hipsRest = RST[B.hips * 3 + 1];
+    const maxLeg = (SK.thighLen + SK.shinLen) * T.reachMargin;
     let allowed = Infinity;
     for (let i = 0; i < 2; i++) {
       const [th] = LEGS[i], t = loco.target[i];
       const ay = this._ankleY(i);
-      const hx = OFFSET[th * 3] + this.pelvis[0], hz = OFFSET[th * 3 + 2] + this.pelvis[2];
+      const hx = OFF[th * 3] + this.pelvis[0], hz = OFF[th * 3 + 2] + this.pelvis[2];
       const d2 = (t[0] - hx) ** 2 + (t[2] - hz) ** 2;
       const reach = d2 < maxLeg * maxLeg ? Math.sqrt(maxLeg * maxLeg - d2) : 0;
-      allowed = Math.min(allowed, ay + reach - (hipsRest + OFFSET[th * 3 + 1]));
+      allowed = Math.min(allowed, ay + reach - (hipsRest + OFF[th * 3 + 1]));
     }
     const want = Math.min(this.pelvis[1], allowed);
     this.pelvisAdj += (want - this.pelvis[1] - this.pelvisAdj) * (1 - Math.exp(-T.pelvisSmoothing * dt));
@@ -411,17 +436,17 @@ export class HumanAnimator {
     this.pelvis[1] += this.pelvisAdj;
     // hips in model space (root is identity whenever IK runs)
     qCopy4(_hipsM, Q, B.hips * 4);
-    _hp[0] = REST[B.hips * 3] + this.pelvis[0]; _hp[1] = hipsRest + this.pelvis[1]; _hp[2] = REST[B.hips * 3 + 2] + this.pelvis[2];
+    _hp[0] = RST[B.hips * 3] + this.pelvis[0]; _hp[1] = hipsRest + this.pelvis[1]; _hp[2] = RST[B.hips * 3 + 2] + this.pelvis[2];
     qInvert(_inv, 0, _hipsM, 0);
     for (let i = 0; i < 2; i++) {
       const [th, sh, ft, side] = LEGS[i], t = loco.target[i];
-      _v[0] = OFFSET[th * 3]; _v[1] = OFFSET[th * 3 + 1]; _v[2] = OFFSET[th * 3 + 2];
+      _v[0] = OFF[th * 3]; _v[1] = OFF[th * 3 + 1]; _v[2] = OFF[th * 3 + 2];
       qRotate(_v, _hipsM, 0, _v);
       _A[0] = _hp[0] + _v[0]; _A[1] = _hp[1] + _v[1]; _A[2] = _hp[2] + _v[2];
       _T[0] = t[0]; _T[1] = this._ankleY(i); _T[2] = t[2];
       const fy = loco.footYaw[i];
       _pole[0] = -Math.sin(fy) + side * 0.12; _pole[1] = 0.05; _pole[2] = -Math.cos(fy);
-      solveTwoBone(_A, _T, THIGH_LEN, SHIN_LEN, _pole, _knee, _end, _thM, 0, _shM, 0);
+      solveTwoBone(_A, _T, SK.thighLen, SK.shinLen, _pole, _knee, _end, _thM, 0, _shM, 0);
       // thigh local = inv(hipsModel) · thighModel
       qMul(_q, 0, _inv, 0, _thM, 0); qSlerp(Q, th * 4, Q, th * 4, _q, 0, this.ikW);
       qInvert(_q2, 0, _thM, 0); qMul(_q, 0, _q2, 0, _shM, 0); qSlerp(Q, sh * 4, Q, sh * 4, _q, 0, this.ikW);
@@ -435,7 +460,7 @@ export class HumanAnimator {
   _ankleY(i) {
     const loco = this.loco, p = loco.footPitch[i];
     const roll = p < 0 ? LOCO.toeLever * Math.sin(-p) : LOCO.heelLever * Math.sin(p);
-    return this.footGround[i] + LOCO.ankleHeight + loco.lift[i] + roll;
+    return this.footGround[i] + (this.sk.ankle ?? LOCO.ankleHeight) + loco.lift[i] + roll;
   }
 
   _coat(dt, env) {
@@ -474,6 +499,33 @@ export class HumanAnimator {
     const t = this._time, open = this.talk * (3 + 5 * Math.max(0, Math.sin(t * 13) * Math.sin(t * 7.3 + 1) + 0.3 * Math.sin(t * 21)));
     qFromEuler(this.Q, B.jaw * 4, -open, 0, 0);
     qFromEuler(this.Q, B.brows * 4, 0, 0, 0);
+    if (this.faceMorphs.length) this._expressions(dt, lid / T.angle, open / 8);
+  }
+
+  /** Part 19: blink, talk and the expressions as morph weights on the real person's face (LOD0). */
+  _expressions(dt, blink, mouth) {
+    const F = TUNING.face, want = _expr;
+    want.fill(0);
+    const up = this.upperName || '', st = this.state, dead = this.rag.active;
+    want[EXPR.blink] = blink; want[EXPR.mouthOpen] = mouth;
+    if (dead) { want[EXPR.blink] = Math.max(blink, F.deadEyes); want[EXPR.mouthOpen] = F.deadMouth; }
+    else {
+      want[EXPR.smile] = this.mood + (this.talk > 0.05 ? F.talkSmile * this.talk : 0) + (up.startsWith('wave') ? F.waveSmile : 0);
+      if (up.startsWith('aim') || up === 'punch' || up === 'punchL' || Math.abs(this.recoil.value) > 1) want[EXPR.angry] = F.aimAngry;
+      if (st === 'cower' || up === 'cower' || st === 'hogtied' || up === 'surrender' || st === 'surrender') { want[EXPR.sad] = F.coverSad; want[EXPR.surprise] = F.coverSurprise; }
+      if (st === 'fall') want[EXPR.surprise] = 0.7;
+      if (this.painT > 0) { this.painT -= dt; want[EXPR.pain] = F.hitPain; want[EXPR.smile] = 0; }
+      else if (this.exert > 0.6) want[EXPR.pain] = F.sprintPain * (this.exert - 0.6) / 0.4;
+      if (st === 'sleep') want[EXPR.blink] = 1;
+    }
+    for (const [name, h] of this.exprHold) { // held expressions (dialogue, cutscenes) win
+      want[EXPR[name]] = h.w;
+      if (name !== 'smile' && EXPR[name] > EXPR.mouthOpen) want[EXPR.smile] = Math.min(want[EXPR.smile], 0.1);
+      h.t -= dt; if (h.t <= 0) this.exprHold.delete(name);
+    }
+    const k = 1 - Math.exp(-F.rate * dt), e = this.expr;
+    for (let i = 0; i < e.length; i++) e[i] = i <= EXPR.mouthOpen ? want[i] : e[i] + (Math.min(1, want[i]) - e[i]) * k; // blink and talk are already smooth
+    for (const f of this.faceMorphs) for (let i = 0; i < f.idx.length; i++) if (f.idx[i] >= 0) f.inf[f.idx[i]] = e[i];
   }
 
   _blendOut(dt) {
@@ -505,7 +557,8 @@ export class HumanAnimator {
     const r = bones[B.root], h = bones[B.hips], oq = this.outRootQ;
     r.quaternion.set(oq[0], oq[1], oq[2], oq[3]);
     r.position.set(this.outRootPos[0], this.outRootPos[1], this.outRootPos[2]);
-    h.position.set(OFFSET[B.hips * 3] + this.outPelvis[0], OFFSET[B.hips * 3 + 1] + this.outPelvis[1], OFFSET[B.hips * 3 + 2] + this.outPelvis[2]);
+    const OFF = this.sk.offset;
+    h.position.set(OFF[B.hips * 3] + this.outPelvis[0], OFF[B.hips * 3 + 1] + this.outPelvis[1], OFF[B.hips * 3 + 2] + this.outPelvis[2]);
   }
 }
 

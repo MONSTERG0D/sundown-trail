@@ -17,7 +17,7 @@ export const lostTraveler = {
         { text: 'Head north. Up into the mountains.', next: 'misled', honor: -1, result: 'misled' },
       ],
     },
-    thanks: { speaker: 'npc', text: "South past the ford. Bless you. If you're ever through Saltmesa, I'll stand you a meal.", next: null },
+    thanks: { speaker: 'npc', face: 'smile', text: "South past the ford. Bless you. If you're ever through Saltmesa, I'll stand you a meal.", next: null },
     pay: {
       speaker: 'npc', text: "A dollar? For pointing? ...Fine. Here. Times being what they are.",
       onEnter: (g) => g.sys('wallet').add(1, 'directions'),
@@ -42,10 +42,10 @@ export const preacher = {
         { text: 'Maybe God should fix His own roof.', next: 'mock', honor: -1, result: 'mocked' },
       ],
     },
-    thanks: { speaker: 'npc', text: 'Five dollars! That is a shingle and a half. You will be remembered in my prayers, brother.', next: null },
+    thanks: { speaker: 'npc', face: 'smile', text: 'Five dollars! That is a shingle and a half. You will be remembered in my prayers, brother.', next: null },
     small: { speaker: 'npc', text: "The widow's mite counts as much as the rich man's purse. Thank you.", next: null },
     no: { speaker: 'npc', text: 'Another time, then. The door is always open. The roof, sadly, also.', next: null },
-    mock: { speaker: 'npc', text: "He did, brother. He sent you. You simply declined the work. Good day.", next: null },
+    mock: { speaker: 'npc', face: 'sad', text: "He did, brother. He sent you. You simply declined the work. Good day.", next: null },
   },
 };
 
