@@ -7,7 +7,7 @@ import { bitmap, texture } from '../../render/BakedMaps.js';
 /**
  * Real people (Part 19): MakeHuman bodies built, dressed and baked in Blender by tools/blender/people.py, loaded
  * from assets/people/ (people.json, one .sdm mesh file and an albedo / normal / ORM texture set per model, and one
- * shared hair atlas). They wear the same 32-bone skeleton as the procedural humans, at their own proportions, so
+ * shared hair atlas). They wear the same 34-bone skeleton as the procedural humans, at their own proportions, so
  * every clip, IK solve, attach point and hit box keeps working.
  *
  * Who gets which model: named characters by NPC seed (Eli, Mae, Hollis, June, Abel, Okafor, Crane, Vane, Pruitt,
@@ -15,6 +15,11 @@ import { bitmap, texture } from '../../render/BakedMaps.js';
  * Each person then gets their own clothes colours (the baked cloth is grey and tinted per slot in the shader), face
  * (the generic models carry MakeHuman face-shape morphs, mixed by seed), size, hat on or off and beard on or off.
  * Facial expressions are morphs on the face part of LOD0 (HumanAnimator drives them).
+ *
+ * Part 20, the wardrobe: every vertex belongs to a piece (header.pieces: coats and their tails, vest, bandana, shawl,
+ * apron, hair with or without a hat, beard styles). A person draws only the pieces they wear: index subsets of the
+ * shared buffers, cached per mask. Hats are one shared model (hats.sdm) placed on each head (header.hatSeat), and
+ * stubble is a mask in the ORM texture's blue channel, shaded per person (it grows, the barber shaves it).
  *
  * Optional, like the baked materials: if people.json or a model is missing, those people stay procedural.
  */
@@ -30,12 +35,23 @@ export const TUNING = {
   faceVariety: 0.45,     // spread of the per-person face shapes (generic models)
   outline: 0.0035,       // toon outline width (metres)
   timeoutMs: 45000,
+  // Part 20: stubble shade by beard style (the rest of the face is shaved around a mustache, goatee or chops)
+  stubble: { none: 0.06, stubble: 0.55, short: 0.68, full: 0.72, mustache: 0.18, goatee: 0.2, chops: 0.22 },
+  stubbleGrow: 0.45,     // extra stubble at full growth (look.beard.grow 0..1)
+  stubbleColor: 0.8,     // × the beard colour
+  fleece: '#ddd0b4',     // a sheepskin coat's collar and cuffs
 };
+
+/** Part 20: coat styles → the pieces they are made of. */
+export const COAT_PIECES = Object.freeze({ duster: ['coat', 'tailsShin'], frock: ['coat', 'tailsKnee'], jacket: ['coat', 'tailsHip'],
+  sheepskin: ['coat', 'tailsHip', 'fleece'] });
+const COAT_OF = { duster: 'duster', poncho: 'duster', frock: 'frock', jacket: 'jacket', sheepskin: 'sheepskin' };
+export const HAT_STYLES = ['flat', 'cattleman', 'stetson', 'bowler', 'gambler', 'slouch', 'top', 'bonnet'];
 
 const DIR = new URL('../../../assets/people/', import.meta.url);
 const _models = new Map();
 /** Load state, models and stats (tests and the debug panel read it). */
-export const PEOPLE = { loaded: false, tier: null, index: null, hair: null, models: _models, slots: null,
+export const PEOPLE = { loaded: false, tier: null, index: null, hair: null, hats: null, models: _models, slots: null,
   stats: { models: 0, failed: 0, ms: 0, bytes: 0, tris: 0 } };
 
 const EXPRESSIONS = ['blink', 'mouthOpen', 'smile', 'sad', 'angry', 'surprise', 'pain'];
@@ -88,13 +104,15 @@ async function loadModel(entry, tier, aniso) {
   const tex = { map: texture(a, true, aniso), normalMap: texture(n, false, aniso), ormMap: texture(o, false, aniso) };
   for (const t of Object.values(tex)) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   const height = h.height || 1.8;
-  const lods = sdm.lods.map((parts) => parts.map((p) => ({ name: p.name, material: p.material, geo: geometry(p, height), morphs: p.morphs.map((m) => m.name) })));
+  const lods = sdm.lods.map((parts) => parts.map((p) => ({ name: p.name, material: p.material, geo: geometry(p, height), morphs: p.morphs.map((m) => m.name),
+    piece: p.piece, subsets: new Map() })));
   const j = h.joints, len = (a, b) => Math.hypot(j[a][0] - j[b][0], j[a][1] - j[b][1], j[a][2] - j[b][2]);
   const model = {
     id: h.id, name: h.name, entry, header: h, style: h.style || 'real', gender: h.gender, roles: entry.roles || [], people: entry.people || [],
     skel: { offset, rest, thighLen: (len('thighR', 'shinR') + len('thighL', 'shinL')) / 2, shinLen: (len('shinR', 'footR') + len('shinL', 'footL')) / 2,
       ankle: (j.footR[1] + j.footL[1]) / 2, hipsDiff: 0 },
-    lods, tex, height, skirt: !!h.skirt, tris: h.lods.map((l) => l.tris), slots: h.slots,
+    lods, tex, height, skirt: !!h.skirt, tris: h.lods.map((l) => l.tris), slots: h.slots, pieces: h.pieces || null,
+    wardrobe: h.wardrobe || null, defaults: h.defaults || null, hatSeat: h.hatSeat || null, hairSwing: !!h.hairSwing,
     faceMorphs: (h.morphs || []).filter((m) => m.startsWith('face.')),
     bytes: sdm.bytes,
   };
@@ -124,6 +142,8 @@ export async function preloadPeople() {
   const jobs = [bitmap(new URL(index.hairAtlas || 'hair_atlas.webp', DIR).href, TUNING.hairSize[tier] || 1024, true)
     .then((bmp) => { PEOPLE.hair?.dispose(); PEOPLE.hair = texture(bmp, true, aniso); PEOPLE.hair.wrapS = PEOPLE.hair.wrapT = THREE.ClampToEdgeWrapping; })
     .catch((err) => { st.failed++; console.info(`[people] hair atlas unavailable (${err.message || err})`); })];
+  if (index.hats) jobs.push(loadHats(index.hats, tier, aniso).then((h) => { PEOPLE.hats?.dispose(); PEOPLE.hats = h; })
+    .catch((err) => { st.failed++; console.info(`[people] hats unavailable (${err.message || err})`); }));
   for (const entry of index.models || []) {
     jobs.push(loadModel(entry, tier, aniso).then((m) => {
       _models.get(m.id)?.dispose?.();
@@ -139,6 +159,77 @@ export async function preloadPeople() {
   if (!PEOPLE.hair && _models.size) { console.info('[people] hair atlas missing; real people disabled'); _models.clear(); }
   PEOPLE.loaded = true; st.ms = Math.round(performance.now() - t0);
   return PEOPLE;
+}
+
+/** Part 20: the shared hats (one rigid mesh per style and LOD, its own texture set). */
+async function loadHats(file, tier, aniso) {
+  const res = await fetch(new URL(file, DIR).href);
+  if (!res.ok) throw new Error(`${file} (${res.status})`);
+  const sdm = parseSDM(await res.arrayBuffer(), { morphs: () => false }), h = sdm.header;
+  const size = tier === 'low' ? 512 : 1024;
+  const [a, n, o] = await Promise.all(['albedo', 'normal', 'orm'].map((k) => bitmap(new URL(h.textures[k], DIR).href, size, true)));
+  const tex = { map: texture(a, true, aniso), normalMap: texture(n, false, aniso), ormMap: texture(o, false, aniso) };
+  for (const t of Object.values(tex)) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  const styles = new Map();
+  sdm.lods.forEach((parts, li) => parts.forEach((p) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(p.position, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(p.normal, 3, true));
+    g.setAttribute('uv', new THREE.BufferAttribute(p.uv, 2, true));
+    g.setAttribute('slot', new THREE.BufferAttribute(p.slot, 1));
+    g.setIndex(new THREE.BufferAttribute(p.index, 1)); g.computeBoundingSphere(); g.name = `hat:${p.name}:${li}`;
+    if (!styles.has(p.name)) styles.set(p.name, []);
+    styles.get(p.name)[li] = g;
+  }));
+  return { ref: h.ref || [0.0915, 0.1075], styles, tex, bytes: sdm.bytes,
+    dispose() { for (const t of Object.values(tex)) t.dispose(); for (const l of styles.values()) for (const g of l) g?.dispose(); } };
+}
+
+/** The hat geometry for a style at a LOD (falls back to LOD0 and to the flat brim). */
+export function hatGeometry(style, lod = 0) {
+  const H = PEOPLE.hats; if (!H) return null;
+  const l = H.styles.get(style) || H.styles.get('flat'); if (!l) return null;
+  return l[Math.min(lod, l.length - 1)] || l[0];
+}
+
+// ---------------------------------------------------------------- wardrobe subsets (Part 20)
+/** Bit mask of the pieces named in `names` (header.pieces order). */
+export function pieceMask(model, names) {
+  const P = model.pieces; if (!P) return -1;
+  let m = 0;
+  for (const n of names) { const i = P.indexOf(n); if (i >= 0) m |= 1 << i; }
+  return m;
+}
+/** A part's geometry with only the pieces in `mask` (shared buffers, own index; cached and counted). */
+export function acquireSubset(part, mask) {
+  if (!part.piece || mask === -1) return part.geo;
+  let e = part.subsets.get(mask);
+  if (!e) {
+    const src = part.geo.index.array, pc = part.piece, out = new src.constructor(src.length);
+    let n = 0;
+    for (let t = 0; t < src.length; t += 3) {
+      if (mask & (1 << pc[src[t]])) { out[n] = src[t]; out[n + 1] = src[t + 1]; out[n + 2] = src[t + 2]; n += 3; }
+    }
+    const g = new THREE.BufferGeometry();
+    for (const [k, a] of Object.entries(part.geo.attributes)) g.setAttribute(k, a);
+    g.morphAttributes = part.geo.morphAttributes; g.morphTargetsRelative = part.geo.morphTargetsRelative;
+    g.setIndex(new THREE.BufferAttribute(out.slice(0, n), 1));
+    g.boundingSphere = part.geo.boundingSphere; g.boundingBox = part.geo.boundingBox; g.name = `${part.geo.name}:${mask.toString(16)}`;
+    e = { geo: g, refs: 0, tris: n / 3 };
+    part.subsets.set(mask, e);
+  }
+  e.refs++;
+  return e.geo;
+}
+export function releaseSubset(part, geo) {
+  if (!geo || geo === part.geo) return;
+  for (const [mask, e] of part.subsets) {
+    if (e.geo !== geo) continue;
+    if (--e.refs <= 0) { // only the index is this subset's own: detach the shared buffers before disposing
+      e.geo.attributes = {}; e.geo.morphAttributes = {}; e.geo.dispose(); part.subsets.delete(mask);
+    }
+    return;
+  }
 }
 
 export const modelById = (id) => _models.get(id) || null;
@@ -181,10 +272,12 @@ export function personalize(model, look, opts = {}) {
   const slots = model.slots, n = slots.length;
   const tints = new Float32Array(n * 3).fill(1), vis = new Float32Array(n).fill(1);
   const d = model.header.tints || {}, named = model.people.length > 0, c = opts.colors || {};
-  const L = named ? {} : {
+  const dyn = !named || model.id === 'eli'; // Eli dresses from his look (wardrobe, tailor) like the townsfolk
+  const L = !dyn ? {} : {
     shirt: look.shirt?.color, vest: look.vest?.color, coat: look.coat?.color, trousers: look.pants?.color, boots: look.boots?.color,
     hat: look.hat?.color, band: look.hat?.band, bandana: look.bandana?.color, belt: look.belt?.color,
     dress: look.dress?.color || look.shirt?.color, skirt: look.dress?.color,
+    shawl: look.shawl?.color, apron: look.apron?.color, fleece: look.coat?.fleece || TUNING.fleece,
   };
   const pick = (slot) => c[slot] || L[slot] || d[slot] || (slot === 'skirt' ? d.dress : null);
   const h = model.header, rnd = hash32(`${opts.seed ?? ''}|${model.id}|skin`) / 4294967296;
@@ -201,9 +294,9 @@ export function personalize(model, look, opts = {}) {
     else { const hex = pick(slot); if (hex) v = linear(hex).map((x) => Math.min(1.6, x / TUNING.clothBase)); }
     if (v) tints.set(v, i * 3);
   });
-  // beard on or off (generic models only; the stubble stays painted in the skin)
+  // beard on or off for files without wardrobe pieces (Part 19 builds: the stubble is painted in the skin)
   const bi = slots.indexOf('beard');
-  if (bi >= 0 && !named && look.beard && (look.beard.style === 'none' || look.sex === 'f')) vis[bi] = 0;
+  if (!model.pieces && bi >= 0 && !named && look.beard && (look.beard.style === 'none' || look.sex === 'f')) vis[bi] = 0;
   // the face: generic models mix MakeHuman face shapes by seed (age and build from the look)
   const face = {};
   if (!named && model.faceMorphs.length) {
@@ -217,24 +310,70 @@ export function personalize(model, look, opts = {}) {
     if ('face.fat' in face) face['face.fat'] = Math.max(-0.5, Math.min(1, ((look.build ?? 1) - 1) * 6));
   }
   // hat off when the look has none (townsfolk, and Eli when he takes his off); other named people keep theirs
-  const hatOff = !!((!named || model.id === 'eli') && look.hat && look.hat.style === 'none' && model.header.outfit?.hat);
-  return { tints, vis, face, hatOff, scale: named ? 1 : (look.height || 1) };
+  const hatOff = !!(dyn && look.hat && look.hat.style === 'none' && model.header.outfit?.hat);
+  const wear = wearOf(model, look, opts, dyn);
+  const beardHex = c.hair || (named ? h.beardColor : look.beard?.color || look.hair?.color || h.beardColor);
+  const stubble = new Float32Array([...linear(beardHex, '#3a281a').map((x) => x * TUNING.stubbleColor), wear ? wear.stubble : 0]);
+  return { tints, vis, face, hatOff: wear ? !wear.hat : hatOff, wear, mask: wear ? wear.mask : -1, stubble, scale: named ? 1 : (look.height || 1) };
+}
+
+/**
+ * Part 20: what a person wears from their model's wardrobe — { coat, vest, bandana, shawl, apron, hat, beard, stubble,
+ * tails (coat bones swing), mask } — from the look (townsfolk and Eli) or the model's defaults (other named people);
+ * opts.wear overrides (story scenes). null for Part 19 files (everything they have is always on).
+ */
+export function wearOf(model, look, opts = {}, dyn = true) {
+  if (!model.pieces) return null;
+  const W = model.wardrobe || {}, D = model.defaults || {}, female = model.gender === 'female';
+  const w = dyn ? {
+    coat: look.coat?.style ? COAT_OF[look.coat.style] || null : null,
+    vest: !!look.vest, bandana: !!look.bandana, shawl: !!look.shawl, apron: !!look.apron,
+    hat: look.hat?.style && look.hat.style !== 'none' ? look.hat.style : null,
+    beard: female ? 'none' : (look.beard?.style || 'none'), grow: look.beard?.grow ?? 0,
+  } : { coat: D.coat || null, vest: !!D.vest, bandana: !!D.bandana, shawl: !!D.shawl, apron: !!D.apron, hat: D.hat || null,
+    beard: D.beard || (model.header.stubble > 0 ? 'stubble' : 'none'), grow: 0 };
+  if (opts.wear) Object.assign(w, opts.wear);
+  const coats = W.coats || [];
+  if (w.coat && !coats.includes(w.coat)) w.coat = coats.includes('jacket') ? 'jacket' : coats[0] || null;
+  if (!W.vest) w.vest = false;
+  if (!W.bandana) w.bandana = false;
+  if (!W.shawl) w.shawl = false;
+  if (!W.apron) w.apron = false;
+  if (!W.hats || !PEOPLE.hats) w.hat = null;
+  else if (w.hat && !HAT_STYLES.includes(w.hat)) w.hat = 'flat';
+  const shells = (W.beards || []).includes(w.beard) ? `beard_${w.beard}` : null;
+  w.stubble = female ? 0 : Math.min(1, (TUNING.stubble[w.beard] ?? TUNING.stubble.none) + TUNING.stubbleGrow * Math.max(0, Math.min(1, w.grow || 0)));
+  const names = ['base', w.hat ? 'hairHat' : 'hairFull'];
+  if (w.coat) names.push(...COAT_PIECES[w.coat]);
+  for (const k of ['vest', 'bandana', 'shawl', 'apron']) if (w[k]) names.push(k);
+  if (shells) names.push(shells);
+  w.tails = !!w.coat;
+  w.mask = pieceMask(model, names);
+  if (!model.pieces.includes('hairHat')) w.mask |= pieceMask(model, ['hairFull']);
+  return w;
 }
 
 // ---------------------------------------------------------------- materials (one per person: shared program and textures)
-function tinted(mat, key, tints, vis) {
+function tinted(mat, key, tints, vis, stubble = null) {
   mat.userData.sdTints = { value: tints }; mat.userData.sdVis = { value: vis };
+  if (stubble) mat.userData.sdBeard = { value: stubble };
   const n = tints.length / 3;
+  // Part 20: stubble from the ORM texture's blue channel (the beard area), shaded by amount in the beard colour
+  const beard = stubble ? `
+#ifdef USE_ROUGHNESSMAP
+{ float sdS = clamp( texture2D( roughnessMap, vRoughnessMapUv ).b * sdBeard.w, 0.0, 1.0 ); diffuseColor.rgb = mix( diffuseColor.rgb, sdBeard.xyz, sdS ); }
+#endif` : '';
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.sdTints = mat.userData.sdTints; sh.uniforms.sdVis = mat.userData.sdVis;
+    if (stubble) sh.uniforms.sdBeard = mat.userData.sdBeard;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\nattribute float slot;\nuniform vec3 sdTints[${n}];\nuniform float sdVis[${n}];\nvarying vec4 vSdTint;`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n{ int si = int(slot + 0.5); vSdTint = vec4(sdTints[si], sdVis[si]); }');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec4 vSdTint;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= vSdTint.rgb;\ndiffuseColor.a *= vSdTint.a;');
+      .replace('#include <common>', `#include <common>\nvarying vec4 vSdTint;${stubble ? '\nuniform vec4 sdBeard;' : ''}`)
+      .replace('#include <map_fragment>', `#include <map_fragment>\ndiffuseColor.rgb *= vSdTint.rgb;\ndiffuseColor.a *= vSdTint.a;${beard}`);
   };
-  mat.customProgramCacheKey = () => `sdp-people-${key}-${n}`;
+  mat.customProgramCacheKey = () => `sdp-people-${key}-${n}${stubble ? '-beard' : ''}`;
   return mat;
 }
 
@@ -249,7 +388,7 @@ export function personMaterials(model, p) {
       aoMapIntensity: TUNING.aoIntensity, roughness: 1, metalness: 0, envMapIntensity: TUNING.envIntensity });
     body.normalScale.set(TUNING.normalScale, TUNING.normalScale);
   }
-  tinted(body, `body-${model.style}`, p.tints, p.vis);
+  tinted(body, `body-${model.style}`, p.tints, p.vis, model.style === 'toon' || !model.pieces ? null : p.stubble);
   const hair = tinted(new THREE.MeshStandardMaterial({ map: PEOPLE.hair, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.6, metalness: 0,
     envMapIntensity: TUNING.envIntensity * 0.6 }), 'hair', p.tints, p.vis);
   let outline = null;
@@ -260,13 +399,20 @@ export function personMaterials(model, p) {
     };
     outline.customProgramCacheKey = () => 'sdp-people-outline';
   }
+  let hat = null;
+  if (PEOPLE.hats) {
+    const H = PEOPLE.hats.tex;
+    hat = new THREE.MeshStandardMaterial({ map: H.map, normalMap: H.normalMap, roughnessMap: H.ormMap, aoMap: H.ormMap, aoMapIntensity: TUNING.aoIntensity,
+      roughness: 1, metalness: 0, envMapIntensity: TUNING.envIntensity });
+    tinted(hat, 'hat', p.tints, p.vis); hat.name = `person-hat:${model.id}`;
+  }
   body.name = `person:${model.id}`; hair.name = `person-hair:${model.id}`;
-  return { body, hair, outline };
+  return { body, hair, outline, hat };
 }
 
 export function disposePeople() {
   for (const m of _models.values()) m.dispose?.();
-  _models.clear(); PEOPLE.hair?.dispose(); PEOPLE.hair = null; PEOPLE.loaded = false;
+  _models.clear(); PEOPLE.hair?.dispose(); PEOPLE.hair = null; PEOPLE.hats?.dispose(); PEOPLE.hats = null; PEOPLE.loaded = false;
 }
 
 export { EXPRESSIONS };

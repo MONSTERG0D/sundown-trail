@@ -6,7 +6,8 @@
  * offsets into the blob:
  *   position f32×3 (game space: −Z forward, +X the character's right, Y up, metres), normal i8×3 (normalized),
  *   uv u16×2 (normalized, Blender's bottom-left origin), skinIndex u8×4 (game bone indices, Bones.js order),
- *   skinWeight u8×4 (normalized), slot u8 (tint slot, header.slots), index u16|u32,
+ *   skinWeight u8×4 (normalized), slot u8 (tint slot, header.slots), piece u8 (version 2: wardrobe piece, header.pieces),
+ *   index u16|u32,
  *   morphs: [{ name, count, index u32[count], delta f32×3[count] }] (sparse; position deltas only).
  * The header also carries the model's joints (model-space rest positions of the 32 game bones), its default tints,
  * textures, height, outfit and style. Pure JS (no Three.js) so the node tests can read real files.
@@ -44,6 +45,7 @@ export function parseSDM(buffer, { morphs = null } = {}) {
       skinIndex: view(Uint8Array, p.skinIndex, n * 4),
       skinWeight: view(Uint8Array, p.skinWeight, n * 4),
       slot: view(Uint8Array, p.slot, n),
+      piece: p.piece !== undefined ? view(Uint8Array, p.piece, n) : null, // Part 20: wardrobe piece per vertex (header.pieces)
       index: p.indexType === 'u32' ? view(Uint32Array, p.index, p.indexCount) : view(Uint16Array, p.index, p.indexCount),
       morphs: [],
     };
@@ -67,12 +69,15 @@ export function parseSDM(buffer, { morphs = null } = {}) {
  * rest positions, both Float32Array(3 × bones). `bones` is [[name, parent], ...] in parent-before-child order.
  */
 export function skeletonFromJoints(joints, bones) {
-  const n = bones.length, offset = new Float32Array(n * 3), rest = new Float32Array(n * 3);
-  bones.forEach(([name, parent], i) => {
-    const j = joints[name];
-    if (!j) throw new Error(`sdm: no joint for ${name}`);
-    rest.set(j, i * 3);
-    const p = parent ? joints[parent] : [0, 0, 0];
+  const n = bones.length, offset = new Float32Array(n * 3), rest = new Float32Array(n * 3), at = {};
+  bones.forEach(([name, parent, def], i) => {
+    const p = parent ? at[parent] : [0, 0, 0];
+    let j = joints[name];
+    if (!j) { // a bone added after the model was built (e.g. the hair bones): its default offset from the parent
+      if (!def || !p) throw new Error(`sdm: no joint for ${name}`);
+      j = [p[0] + def[0], p[1] + def[1], p[2] + def[2]];
+    }
+    at[name] = j; rest.set(j, i * 3);
     for (let k = 0; k < 3; k++) offset[i * 3 + k] = j[k] - p[k];
   });
   return { offset, rest };

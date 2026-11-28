@@ -47,3 +47,12 @@ export class Vector4 { constructor(x = 0, y = 0, z = 0, w = 0) { this.x = x; thi
 export class Quaternion { constructor(x = 0, y = 0, z = 0, w = 1) { this.x = x; this.y = y; this.z = z; this.w = w; } setFromEuler() { return this; } copy(q) { Object.assign(this, q); return this; } }
 export class Euler { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; } set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } }
 export class Matrix4 { constructor() { this.elements = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]; } copy() { return this; } multiplyMatrices() { return this; } invert() { return this; } } // Part 16: PostFX's module scope
+// Part 20: geometry containers (the wardrobe's index subsets share buffers)
+export class BufferAttribute { constructor(array, itemSize, normalized = false) { this.array = array; this.itemSize = itemSize; this.normalized = normalized; this.count = array.length / itemSize; } }
+export class BufferGeometry {
+  constructor() { this.attributes = {}; this.morphAttributes = {}; this.index = null; this.boundingSphere = null; this.boundingBox = null; this.name = ''; this.morphTargetsRelative = false; this.disposed = false; }
+  setAttribute(n, a) { this.attributes[n] = a; return this; }
+  getAttribute(n) { return this.attributes[n]; }
+  setIndex(i) { this.index = Array.isArray(i) ? new BufferAttribute(new Uint32Array(i), 1) : i; return this; }
+  dispose() { this.disposed = true; }
+}

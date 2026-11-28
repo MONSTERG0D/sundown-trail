@@ -55,6 +55,9 @@ const COPPERBELL = [
   { id: 'house4', kind: 'house', at: 22, side: 1, back: 20, w: 7, d: 8, paint: 'paintGreen', roof: 'gableSide', chimney: true, porch: false },
   { id: 'house5', kind: 'house', at: 50, side: -1, back: 18, w: 7, d: 7, paint: 'paintWhite', roof: 'gableSide', chimney: true, porch: false },
   { id: 'house6', kind: 'house', at: 75, side: 1, back: 16, w: 8, d: 8, paint: 'paintRed', roof: 'gableSide', chimney: true, porch: false, search: true },
+  // Added in Part 20: the tailor (clothes, dyes) and the barber (shaves, trims, baths)
+  { id: 'tailor', kind: 'tailor', at: 84, side: -1, w: 8, d: 10, interior: true, paint: 'paintWhite', sign: 'tailor', falseFront: true, awning: true, shop: 'cb_tailor', search: true },
+  { id: 'barber', kind: 'barber', at: 82, side: 1, w: 8, d: 10, interior: true, paint: 'paintBlue', sign: 'barber', falseFront: true, shop: 'cb_barber', search: true },
 ];
 
 export default class TownSystem extends System {

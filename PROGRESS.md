@@ -2034,3 +2034,32 @@ The people of Ashwater County are now made in Blender: real bodies and faces fro
 - **tests/test-people.html** (new): all 17 load in about 1.2 s with no failures; the cast and a crowd of townsfolk render with their LODs, faces and colours; smile, sad, angry and the rest show on the faces; Kiku draws toon-shaded with her outline.
 - **tests/test-transport.html self-check: PASS.** Kiku is at the Ironhorn depot with her own model, among townsfolk wearing theirs.
 - **All 21 test pages and the game:** load headless with no errors.
+
+## Part 20: clothes and physics (28 Nov 2026)
+
+Everyone in the territory now has a wardrobe, Eli can change, dye and groom, long hair and coat tails move like cloth and hair, and the dead fall as physics ragdolls.
+
+**The wardrobe** (tools/blender/people.py, src/characters/people/RealPeople.js)
+- Every vertex of a person belongs to a piece: the base clothes they always wear, then coats (one coat body with hip, knee and shin-length tails: jacket, frock and duster; a sheepskin is the jacket plus a fleece collar and cuffs), a vest, a bandana with its flap, a shawl and an apron for women in dresses, hair as it falls and hair pressed for a hat, and five beard styles (short, full, mustache, goatee, chops). The game draws only the pieces a person wears: index subsets of the same GPU buffers, cached per combination and freed when nobody wears it, so a change of clothes costs no new vertices and no extra draw calls.
+- What each model has: Eli and the four townsmen have every coat, the vest, the bandana and every beard; the townswomen and Mae and June have the shawl and apron; the ranch hand (trousers) has the jacket, duster and sheepskin. The other named people keep their own outfits as pieces (Hollis's frock coat, Okafor's duster and star).
+- Ambient occlusion is baked in passes so a piece never darkens what it covers: the shirt under a duster stays clean when the duster comes off.
+- Hats are one shared model (assets/people/hats.sdm, one texture set): flat brim, cattleman, stetson, bowler, gambler, slouch, top hat and bonnet. Each person's file carries their hat seat (where the band sits and the head's size there); the game hangs the hat on the hat bone, scaled to the head, and swaps in the pressed hair under it.
+- Stubble is no longer painted into the skin: the beard area is a mask in the ORM texture's blue channel, and the game shades it per person in their beard colour, from a clean shave to a few days' growth.
+- NPCs dress from their look: the role tables already chose coats, vests, bandanas, shawls, aprons, hats and beards; now the real people wear them.
+
+**Eli's clothes** (src/characters/Wardrobe.js, new system)
+- The ranch wardrobe now lists every hat and coat he owns (his own flat-brim and duster, plus what he bought), the vest and the bandana on or off, and his beard.
+- Pemberton Tailoring & Hats in Copperbell (new building, sign, interior with a cutting table, dress form, hats on stands and a long mirror) sells every hat and coat, and dyes any garment (coat, vest, shirt, trousers, bandana, hat, hat band) in sixteen colours for $1.50; Restore puts Eli's own colour back.
+- Sal's Barber & Bathhouse (new building: two barber chairs, the mirror, a basin, a waiting bench, a tub behind a screen) shaves him clean or to stubble ($0.25), trims him to any of the five beard styles ($0.50), and has a bath.
+- His stubble grows by the in-game day; a shaved face left alone a week grows a short beard. The sheepskin keeps the cold off (as before) and any coat helps a little. The Part 13 ranch save still loads.
+
+**Physics** (src/characters/anim/)
+- PhysRagdoll (new): deaths fall as a physics ragdoll. Eighteen particles at the joints, Verlet integration, the bones and a braced torso box as distance constraints, joint limits (knees bend back only, elbows forward only, neither folds shut, the head can't fold into the chest), the terrain under every particle with friction, and the floor the body stood on (porches, saloons). It starts from the pose on screen with the body's own speed plus the shot's push, comes to rest in a few seconds and freezes; each frame the particles are turned back into bone rotations, so the clothes, coat tails and hair follow the body down.
+- Hair: two new bones (34 now) hang behind the head; long hair (ponytails, braids, long hair, Kiku's locks) is weighted to them in Blender and swings on HairSprings: it hangs with gravity in head space, lags when the body speeds up, swings out on a fast turn, bounces once and never swings into the neck.
+- Coats and skirts: the hems whip (the lower segments are under-damped), the tails float up on each running stride (less effective gravity as the hips drop) and flutter in the wind.
+
+**Tests:**
+- **Node:** 73 pass (4 new). Wardrobe: every model in people.json has its pieces (every coat it claims has its body and tails, vest, bandana, shawl, apron, hair pressed for a hat, every beard it lists), a hat seat on its head, and its default coat; the shared hats parse with all eight styles in two LODs, sitting on their seat; Eli has every coat and beard; subsets are cached per mask, share the buffers and free themselves; wearOf falls back to a coat a model has, swaps the hair under a hat, and a shaved face has almost no stubble. Physics ragdoll: pushed back, sideways and forward on flat and sloping ground it comes to rest lying down above the ground, bones keep their length, knees never fold shut, no NaNs. Hair springs: hang back when the head bows, never swing into the neck, swing out on a turn. Eli's wardrobe: owned hats and coats, wearing and the Part 13 ranch look, dye and restore, two days of stubble, a beard after a week, the barber's trims, save and load; the tailor's stock exists. The skeleton test now expects 34 bones.
+- **tests/test-people.html:** all 17 people and the hats load (1.4 s) with no failures; the cast dressed in frock coats and top hats, sheepskins and bowlers, shawls and aprons, and bare-headed in shirtsleeves; a crowd of townsfolk in their own coats, vests and hats; everyone dropped as ragdolls and lay on the ground.
+- **The game:** Copperbell places the tailor and the barber (nothing skipped); Eli starts in his duster, vest, bandana and flat hat with a short beard and stubble.
+- **All 22 pages (the game and 21 test pages):** load headless with no errors.

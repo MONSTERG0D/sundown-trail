@@ -36,7 +36,7 @@ import { compileTrack, sampleTrack } from '../../src/characters/anim/Curves.js';
 import { solveTwoBone } from '../../src/characters/anim/IK.js';
 import { COMPILED, ALL_STATES, LOCO_STATES, PROCEDURAL_STATES } from '../../src/characters/anim/Clips.js';
 import { Locomotion, blendGait } from '../../src/characters/anim/Locomotion.js';
-import { BONES, B as BONE, REST } from '../../src/characters/rig/Bones.js';
+import { BONES, B as BONE, REST, OFFSET } from '../../src/characters/rig/Bones.js';
 import { resolveLook, ROLES } from '../../src/characters/rig/Outfits.js';
 import { GAITS, gaitWeights, blendGaits, legPhase } from '../../src/horse/anim/Gaits.js';
 import { resolveHorse, COATS } from '../../src/horse/rig/Coats.js';
@@ -194,7 +194,7 @@ await test('loader: present modules register, missing ones fall back', async () 
   assert.deepEqual(registered, [['base', 5]]);
   assert.equal(g.sys('terrain').getHeightAt(5, 5), 0);
   assert.equal(g.sys('somethingNew').anyMethod(), null);
-  assert.equal(MODULES.length, 40); assert.equal(new Set(MODULES.map((m) => m.id)).size, 40); // Part 18: railroad, density, trains, traffic, vehicles
+  assert.equal(MODULES.length, 41); assert.equal(new Set(MODULES.map((m) => m.id)).size, 41); // Part 18: railroad, density, trains, traffic, vehicles; Part 20: wardrobe
   for (const m of MODULES) assert.ok(FALLBACKS[m.id], `fallback for ${m.id}`);
 });
 await test('data: honor tiers, item catalog, pelts, ranch total', () => {
@@ -453,7 +453,7 @@ await test('every Bible state is playable (clip, locomotion or procedural)', () 
   for (const s of ALL_STATES) assert.ok(COMPILED[s] || LOCO_STATES.includes(s) || PROCEDURAL_STATES.includes(s), s);
   for (const c of Object.values(COMPILED)) for (const t of c.tracks) assert.ok(t.kind !== 'bone' || BONES[t.bone], `${c.name}: ${t.name}`);
   assert.ok(COMPILED.punchL.tracks.some((t) => t.name === 'upperArmL'), 'mirrored jab drives the left arm');
-  assert.equal(BONES.length, 32); near(REST[BONE.head * 3 + 1], 1.565, 1e-6);
+  assert.equal(BONES.length, 34); near(REST[BONE.head * 3 + 1], 1.565, 1e-6);
 });
 await test('locomotion: planted feet never slide, any speed', () => {
   const xf = { yaw: 0, x: 0, z: 0, s: 1, toWorld(lx, lz, o) { o[0] = this.x + lx; o[1] = this.z + lz; return o; }, toLocal(wx, wz, o) { o[0] = wx - this.x; o[1] = wz - this.z; return o; } };
@@ -1150,6 +1150,110 @@ await test('references (Part 19): every nod points at something that exists; Kik
   const spawner = fs.readFileSync(new URL('src/ai/Spawner.js', root), 'utf8');
   assert.match(spawner, /id: 'kiku'[^\n]*\n[^\n]*dialogue: 'kiku_meet'/, 'Kiku spawns with her talk');
   assert.equal(SPECIES.whiteWolf.group[1], 1, 'the white wolf walks alone'); assert.equal(SPECIES.whiteWolf.pelt, 'wolf');
+});
+await test('wardrobe (Part 20): every person has their pieces and a hat seat; the shared hats fit; subsets draw only what is worn', async () => {
+  const fs = await import('node:fs');
+  const THREE = await import('three');
+  const { parseSDM } = await import('../../src/characters/people/SDM.js');
+  const RP = await import('../../src/characters/people/RealPeople.js');
+  const root = new URL('../../', import.meta.url), dir = new URL('assets/people/', root);
+  const index = JSON.parse(fs.readFileSync(new URL('people.json', dir), 'utf8'));
+  const load = (f) => { const b = fs.readFileSync(new URL(f, dir)); return parseSDM(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); };
+  assert.equal(index.hats, 'hats.sdm', 'the shared hats are indexed');
+  const hats = load(index.hats);
+  assert.deepEqual(hats.header.styles, RP.HAT_STYLES, 'hat styles match the game'); assert.equal(hats.lods.length, 2, 'two hat LODs');
+  for (const st of RP.HAT_STYLES) {
+    const p = hats.lods[0].find((q) => q.name === st); assert.ok(p && p.index.length / 3 > 300, `hat ${st}`);
+    let lo = 9, hi = -9; for (let i = 1; i < p.position.length; i += 3) { lo = Math.min(lo, p.position[i]); hi = Math.max(hi, p.position[i]); }
+    assert.ok(lo > -0.13 && hi > 0.05 && hi < 0.2, `${st}: sits on its seat (${lo.toFixed(2)}..${hi.toFixed(2)} m)`);
+  }
+  for (const k of ['albedo', 'normal', 'orm']) assert.equal(fs.readFileSync(new URL(hats.header.textures[k], dir)).toString('ascii', 8, 12), 'WEBP', `hats ${k}`);
+  for (const e of index.models) {
+    const sdm = load(e.file), h = sdm.header;
+    assert.ok(Array.isArray(h.pieces) && h.pieces[0] === 'base', `${e.id}: pieces`);
+    assert.ok(h.wardrobe && h.defaults, `${e.id}: wardrobe and defaults`);
+    assert.equal(h.hatSeat?.length, 5, `${e.id}: hat seat`);
+    const [, sy, , rx, rz] = h.hatSeat;
+    assert.ok(sy > h.joints.head[1] && sy < h.joints.hat[1] + 0.1 && rx > 0.07 && rx < 0.13 && rz > 0.08 && rz < 0.15, `${e.id}: the hat seat is on the head`);
+    const present = new Set();
+    for (const parts of sdm.lods) for (const p of parts) { assert.ok(p.piece, `${e.id} ${p.name}: piece per vertex`); for (let v = 0; v < p.count; v += 5) present.add(h.pieces[p.piece[v]]); }
+    for (const c of h.wardrobe.coats) for (const pc of RP.COAT_PIECES[c]) assert.ok(present.has(pc), `${e.id}: a ${c} needs its ${pc}`);
+    for (const k of ['vest', 'bandana', 'shawl', 'apron']) if (h.wardrobe[k]) assert.ok(present.has(k), `${e.id}: ${k}`);
+    if (h.wardrobe.hats) assert.ok(present.has('hairHat') || !present.has('hairFull'), `${e.id}: hair pressed under a hat`);
+    for (const st of h.wardrobe.beards) assert.ok(present.has(`beard_${st}`), `${e.id}: beard ${st}`);
+    if (h.defaults.coat) assert.ok(h.wardrobe.coats.includes(h.defaults.coat), `${e.id}: wears a coat they have`);
+  }
+  const eli = load('eli.sdm').header; assert.deepEqual([...eli.wardrobe.coats].sort(), ['duster', 'frock', 'jacket', 'sheepskin'], 'Eli has every coat');
+  assert.equal(eli.wardrobe.beards.length, 5, 'Eli can wear every beard');
+  // subsets: own index, shared buffers, counted
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(18), 3)); geo.setIndex([0, 1, 2, 3, 4, 5]);
+  const part = { geo, piece: new Uint8Array([0, 0, 0, 1, 1, 1]), subsets: new Map() };
+  const a = RP.acquireSubset(part, 1), b = RP.acquireSubset(part, 1);
+  assert.equal(a, b, 'cached per mask'); assert.equal(a.index.count, 3, 'only the base triangle'); assert.equal(a.attributes.position, geo.attributes.position, 'shares the buffers');
+  assert.equal(RP.acquireSubset(part, 3).index.count, 6, 'both pieces');
+  RP.releaseSubset(part, a); assert.equal(part.subsets.size, 2); RP.releaseSubset(part, b); assert.equal(part.subsets.size, 1, 'freed when nobody wears it');
+  assert.ok(geo.attributes.position, 'the shared buffers survive');
+  // wearing what the look says
+  const model = { id: 'x', pieces: [...eli.pieces], gender: 'male', header: { stubble: 0.7 },
+    wardrobe: { coats: ['duster', 'jacket'], vest: true, bandana: true, shawl: false, apron: false, hats: true, beards: ['short'] }, defaults: { coat: 'duster' } };
+  RP.PEOPLE.hats = { ref: [0.09, 0.1], styles: new Map(), dispose() {} };
+  const w = RP.wearOf(model, { coat: { style: 'frock' }, hat: { style: 'stetson' }, vest: { color: '#000' }, bandana: null, beard: { style: 'short' } });
+  assert.equal(w.coat, 'jacket', 'a coat they lack falls back to one they have'); assert.equal(w.hat, 'stetson');
+  const has = (n) => !!(w.mask & (1 << model.pieces.indexOf(n)));
+  for (const n of ['base', 'coat', 'tailsHip', 'vest', 'hairHat', 'beard_short']) assert.ok(has(n), `wears ${n}`);
+  for (const n of ['hairFull', 'bandana', 'tailsShin', 'beard_full']) assert.ok(!has(n), `not ${n}`);
+  const bare = RP.wearOf(model, { coat: null, hat: { style: 'none' }, beard: { style: 'none' } });
+  assert.ok(bare.mask & (1 << model.pieces.indexOf('hairFull')) && !bare.tails && bare.stubble < 0.1, 'hat off: full hair, no tails, shaved');
+  RP.PEOPLE.hats = null;
+});
+await test('physics ragdoll (Part 20): falls, comes to rest on the ground, keeps its bones and joint limits', async () => {
+  const { PhysRagdoll, PARTICLES: P } = await import('../../src/characters/anim/PhysRagdoll.js');
+  const N = BONES.length, Q = new Float32Array(N * 4); for (let i = 0; i < N; i++) Q[i * 4 + 3] = 1;
+  for (const [push, slope] of [[[0, 0, 1], 0], [[1, 0, 0], 0.25], [[0, 0, -1], -0.15]]) {
+    const r = new PhysRagdoll(), ground = (x, z) => slope * x;
+    r.start({ Q, rootQ: new Float32Array([0, 0, 0, 1]), rootPos: [0, 0, 0], pelvis: [0, 0, 0], offset: OFFSET }, [0.5, 0, 0], push, 1.5, ground);
+    const len = (a, b) => Math.hypot(r.x[a * 3] - r.x[b * 3], r.x[a * 3 + 1] - r.x[b * 3 + 1], r.x[a * 3 + 2] - r.x[b * 3 + 2]);
+    const thigh = len(P.thL, P.knL), shin = len(P.knL, P.ftL);
+    for (let t = 0; t < 9; t += 1 / 30) r.update(1 / 30, OFFSET);
+    assert.ok(r.settled, 'comes to rest');
+    for (let i = 0; i < r.x.length; i++) assert.ok(Number.isFinite(r.x[i]), 'no NaN');
+    for (let i = 0; i < 18; i++) assert.ok(r.x[i * 3 + 1] >= slope * r.x[i * 3] - 0.01, `particle ${i} above the ground`);
+    assert.ok(r.x[P.hips * 3 + 1] - slope * r.x[P.hips * 3] < 0.3, 'lying down, not standing');
+    near(len(P.thL, P.knL), thigh, 0.03); near(len(P.knL, P.ftL), shin, 0.03);
+    assert.ok(len(P.thL, P.ftL) >= (thigh + shin) * 0.49 && len(P.thR, P.ftR) >= (thigh + shin) * 0.49, 'knees never fold shut');
+    for (let i = 0; i < r.out.length; i++) assert.ok(Number.isFinite(r.out[i]), 'finite bone rotations');
+  }
+});
+await test('hair springs (Part 20): long hair hangs back when the head bows, never into the neck, and bounces to rest', async () => {
+  const { HairSprings, TUNING: SEC } = await import('../../src/characters/anim/Secondary.js');
+  const h = new HairSprings();
+  let o; for (let i = 0; i < 240; i++) o = h.update(1 / 60, -40, 0, 0);
+  near(o[0], -40 * SEC.hair.follow, 1.5);
+  let maxF = -99; for (let i = 0; i < 240; i++) { o = h.update(1 / 60, 60, 0, 0); maxF = Math.max(maxF, o[0]); }
+  assert.ok(maxF <= SEC.hair.maxFront + 1e-6, `never swings into the neck (${maxF.toFixed(1)})`);
+  h.reset(); for (let i = 0; i < 120; i++) o = h.update(1 / 60, 0, 0, 3);
+  assert.ok(o[1] < 0, 'a quick turn swings it the other way');
+});
+await test('Eli\'s wardrobe (Part 20): owned clothes, the tailor\'s dyes, the beard grows and the barber shaves it', async () => {
+  const { Wardrobe, TUNING: WT } = await import('../../src/characters/Wardrobe.js');
+  const { SHOPS } = await import('../../src/town/Shops.js');
+  const looks = [], sky = { day: 1, timeOfDay: 12 };
+  const game = { sys: (n) => (n === 'sky' ? sky : n === 'inventory' ? { has: (id) => id === 'hat_top' } : n === 'wallet' ? { spend: () => true } : null),
+    player: { human: { setLook: (o) => looks.push(o) } }, events: { emit() {} }, ui: { registerScreen() {}, openScreen() {}, closeScreen() {}, notify() {} }, debug: null };
+  const W = new Wardrobe(game); await W.init();
+  assert.ok(W.owned('hat').includes('hat_flat_brim') && W.owned('hat').includes('hat_top') && !W.owned('hat').includes('hat_bowler'), 'his own hat and what he bought');
+  W.wear({ hat: 'top', hatItem: 'hat_top', coat: null }); let L = looks.at(-1);
+  assert.equal(L.hat, 'top'); assert.equal(L.outfit, 'shirt', 'shirtsleeves'); assert.equal(L.vest, true);
+  W.wear({ outfit: 'sheepskin' }); assert.equal(W.look.coat, 'sheepskin', 'the Part 13 ranch look still works'); assert.equal(W.coldFactor(), 0.5);
+  W.dye('coat', '#22304a'); assert.equal(looks.at(-1).colors.coat, '#22304a', 'dyed');
+  W.dye('coat', null); assert.equal(looks.at(-1).colors.coat, '#6b4a2f', "back to Eli's own colour");
+  W.shave('none'); assert.equal(W.beardNow(), 'none'); assert.ok(W.beardGrowth() < 0.01);
+  sky.day = 3; assert.equal(W.beardNow(), 'stubble', 'two days of growth'); near(W.beardGrowth(), 2 * WT.growPerDay, 0.02);
+  sky.day = 1 + WT.beardAfterDays; assert.equal(W.beardNow(), 'short', 'a week: a beard');
+  W.shave('mustache'); assert.equal(W.beardNow(), 'mustache'); assert.equal(looks.at(-1).beard, 'mustache');
+  const save = W.serialize(); const W2 = new Wardrobe(game); W2.deserialize(save); assert.deepEqual(W2.look, W.look, 'saves and loads');
+  assert.ok(SHOPS.cb_tailor.services.includes('tailor') && SHOPS.cb_barber.services.includes('barber'), 'the tailor and the barber');
+  for (const list of Object.values(SHOPS.cb_tailor.sells)) for (const id of list) assert.ok(ITEMS[id], `tailor sells ${id}`);
 });
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

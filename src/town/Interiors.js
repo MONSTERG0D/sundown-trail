@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { lantern } from './Buildings.js';
 
 /**
- * Interiors (Part 9, GAME_BIBLE scope: saloon, general store, gunsmith, sheriff's office, hotel). Each furnishes the
+ * Interiors (Part 9, GAME_BIBLE scope: saloon, general store, gunsmith, sheriff's office, hotel; Part 20 adds the
+ * tailor and the barber). Each furnishes the
  * inside box of a building in its local frame (front/door at +Z) and returns anchors the town turns into
  * interactions and NPC spots:
  *   counter (where Eli stands to trade) + keeper (where the shopkeeper stands, and the yaw he faces),
@@ -191,6 +192,38 @@ export function furnish(B, info, kind) {
     shelves(L, hw - 1.4, -hd + 0.25, 2.2);
     a.keeper = W(hw / 2, -hd + 1.3); a.counter = W(hw / 2, -hd + 3.3); a.keeperYaw = L.yaw; a.counterYaw = L.yaw + Math.PI;
     hang(0, 0);
+  }
+  else if (kind === 'tailor') { // Added in Part 20: bolts of cloth, a dress form, a cutting table, hats on stands, a long mirror
+    counter(L, -hw + 0.8, hw - 2.6, -hd + 2.4);
+    shelves(L, 0, -hd + 0.25, I.w - 0.6);
+    L.cyl('cloth', 0.17, 0.2, 0.62, hw - 1.4, y + 0.95, -0.3, {}, 10); L.cyl('trim', 0.03, 0.03, 0.95, hw - 1.4, y, -0.3, {}, 6); L.cyl('trim', 0.22, 0.22, 0.04, hw - 1.4, y, -0.3, {}, 8); // dress form
+    L.col(0.5, 1.6, 0.5, hw - 1.4, y + 0.8, -0.3);
+    L.box('wood', 1.8, 0.06, 0.9, -1, y + 0.82, 0.9); L.box('trim', 1.6, 0.78, 0.1, -1, y + 0.39, 0.9); L.box('paintWhite', 0.8, 0.01, 0.5, -1.4, y + 0.86, 0.85, { ry: 0.2 }); // cutting table
+    ['paintTeal', 'paintRed', 'cloth'].forEach((k, i) => L.cyl(k, 0.08, 0.08, 0.8, -0.2, y + 0.93, 0.68 + i * 0.18, { rz: Math.PI / 2 }, 8)); // bolts of cloth
+    L.col(1.8, 0.85, 0.9, -1, y + 0.42, 0.9, { tag: 'table' });
+    for (let i = 0; i < 3; i++) { const z = -1.6 + i * 1.1; L.cyl('trim', 0.025, 0.025, 1.35, hw - 0.5, y, z, {}, 6); L.cyl('trim', 0.16, 0.18, 0.12, hw - 0.5, y + 1.35, z, {}, 10); L.cyl('trim', 0.3, 0.3, 0.015, hw - 0.5, y + 1.36, z, {}, 12); } // hats on stands
+    L.box('glass', 0.7, 1.7, 0.03, -hw + 0.06, y + 1.1, 1.4, { ry: Math.PI / 2 }); L.box('trim', 0.8, 1.8, 0.02, -hw + 0.04, y + 1.1, 1.4, { ry: Math.PI / 2 }); // long mirror
+    chair(L, -hw + 1.2, hd - 1.6, 0.4); a.seats.push({ pos: W(-hw + 1.2, hd - 1.6), yaw: L.yaw + 0.4 });
+    a.keeper = W(-1, -hd + 1.4); a.counter = W(-1, -hd + 3.4); a.keeperYaw = L.yaw; a.counterYaw = L.yaw + Math.PI;
+    a.extra.mirror = W(-hw + 0.9, 1.4);
+    hang(-1, 0); hang(1.5, 1.5);
+  } else if (kind === 'barber') { // Added in Part 20: two barber chairs before a mirror, a wash basin, a waiting bench, a tub behind a screen
+    for (const x of [-1.2, 0.6]) {
+      L.solid('iron', 0.5, 0.45, 0.5, x, y + 0.22, -hd + 1.4, { surface: 'metal' }); L.box('paintRed', 0.62, 0.12, 0.62, x, y + 0.55, -hd + 1.4);
+      L.box('paintRed', 0.6, 0.75, 0.1, x, y + 0.95, -hd + 1.08, { rx: -0.25 }); L.box('trim', 0.08, 0.06, 0.5, x - 0.32, y + 0.75, -hd + 1.45); L.box('trim', 0.08, 0.06, 0.5, x + 0.32, y + 0.75, -hd + 1.45);
+      L.box('trim', 0.5, 0.06, 0.25, x, y + 0.28, -hd + 1.85, { rx: 0.4 }); // footrest
+      a.seats.push({ pos: W(x, -hd + 1.4), yaw: L.yaw + Math.PI });
+    }
+    L.box('glass', I.w - 3, 1.0, 0.03, -0.3, y + 1.55, -hd + 0.05); L.box('trim', I.w - 2.8, 1.1, 0.02, -0.3, y + 1.55, -hd + 0.03); // the mirror
+    L.box('trim', I.w - 3, 0.05, 0.35, -0.3, y + 1.0, -hd + 0.2); for (let i = 0; i < 7; i++) L.cyl('bottle', 0.03, 0.03, 0.16, -2 + i * 0.6, y + 1.03, -hd + 0.18, {}, 6); // tonics shelf
+    L.cyl('paintWhite', 0.25, 0.18, 0.2, hw - 1.0, y + 0.85, -hd + 0.5, {}, 12); L.box('trim', 0.6, 0.85, 0.5, hw - 1.0, y + 0.42, -hd + 0.5); L.col(0.6, 0.9, 0.5, hw - 1.0, y + 0.45, -hd + 0.5); // basin
+    L.box('wood', 2.2, 0.06, 0.4, -hw + 0.4, y + 0.45, 1.0, { ry: Math.PI / 2 }); L.box('trim', 2.0, 0.42, 0.06, -hw + 0.4, y + 0.21, 1.0, { ry: Math.PI / 2 }); // bench
+    a.seats.push({ pos: W(-hw + 0.45, 0.5), yaw: L.yaw - Math.PI / 2 }, { pos: W(-hw + 0.45, 1.5), yaw: L.yaw - Math.PI / 2 });
+    L.solid('cloth', 0.06, 1.7, 2.2, hw - 2.2, y + 0.85, hd - 2.6); // screen
+    L.cyl('iron', 0.5, 0.5, 0.5, hw - 1.1, y, hd - 2.4, { sz: 1.8 }, 14); L.box('water', 0.8, 0.02, 1.5, hw - 1.1, y + 0.45, hd - 2.4); L.col(1.0, 0.55, 1.9, hw - 1.1, y + 0.28, hd - 2.4, { tag: 'tub' });
+    a.keeper = W(-0.3, -hd + 2.2); a.counter = W(-0.3, -hd + 3.4); a.keeperYaw = L.yaw + Math.PI; a.counterYaw = L.yaw + Math.PI;
+    a.extra.bath = W(hw - 1.1, hd - 3.6); a.extra.chair = W(-1.2, -hd + 1.4);
+    hang(-1, -0.5); hang(1.5, 1.5);
   }
   void yawToward; void THREE;
   return a;

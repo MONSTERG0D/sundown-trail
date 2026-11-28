@@ -37,6 +37,13 @@ const items = {
   coat_duster: { name: 'Duster coat', category: 'clothing', basePrice: 28, slot: 'coat' },
   coat_sheepskin: { name: 'Sheepskin coat', category: 'clothing', basePrice: 40, slot: 'coat' },
   vest: { name: 'Vest', category: 'clothing', basePrice: 9, slot: 'coat' },
+  // Added in Part 20: the Copperbell tailor's stock (the wardrobe wears them; see characters/Wardrobe.js)
+  hat_stetson: { name: 'Stetson', category: 'clothing', basePrice: 14, slot: 'hat' },
+  hat_slouch: { name: 'Slouch hat', category: 'clothing', basePrice: 7, slot: 'hat' },
+  hat_top: { name: 'Top hat', category: 'clothing', basePrice: 18, slot: 'hat' },
+  coat_frock: { name: 'Frock coat', category: 'clothing', basePrice: 34, slot: 'coat' },
+  coat_jacket: { name: 'Sack jacket', category: 'clothing', basePrice: 18, slot: 'coat' },
+  bandana: { name: 'Bandana', category: 'clothing', basePrice: 2, slot: 'neck' },
   // Added in Part 17b (content pass): more food, tonics and horse care for the shops, and valuables found on bodies
   cornbread: { name: 'Cornbread', category: 'food', basePrice: 0.5, effects: { cores: { health: 10, stamina: 10 } } },
   canned_peaches: { name: 'Canned peaches', category: 'food', basePrice: 0.75, effects: { cores: { health: 10, stamina: 5, focus: 5 } } },

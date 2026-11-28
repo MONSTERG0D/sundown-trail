@@ -32,6 +32,7 @@ export const MODULES = Object.freeze([
   { id: 'music', file: 'audio/Music.js', part: 12, order: 62 },
   { id: 'ranch', file: 'ranch/Ranch.js', part: 13, order: 65 },
   { id: 'companions', file: 'ranch/Companions.js', part: 13, order: 66 },
+  { id: 'wardrobe', file: 'characters/Wardrobe.js', part: 20, order: 67 }, // Added in Part 20
   { id: 'hud', file: 'ui/HUD.js', part: 14, order: 70 },
   { id: 'map', file: 'ui/MapScreen.js', part: 14, order: 71 },
   { id: 'menus', file: 'ui/Menus.js', part: 14, order: 72 },

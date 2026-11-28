@@ -1,5 +1,5 @@
 /**
- * The human skeleton: 32 bones in a rest pose with identity rotations (arms hanging, model facing −Z, right = +X).
+ * The human skeleton: 34 bones in a rest pose with identity rotations (arms hanging, model facing −Z, right = +X).
  * Offsets are in metres for a 1.80 m adult; height variety comes from scaling the whole object.
  * Rotation conventions used by the clips (degrees, XYZ order, local to each bone):
  *   spine/chest/neck/head: −X bend forward, +Y turn left, +Z lean left
@@ -32,6 +32,8 @@ export const BONES = Object.freeze([
   ['coatL1', 'hips', [-0.12, -0.03, -0.08]], ['coatL2', 'coatL1', [0, -0.27, 0]],
   ['coatR1', 'hips', [0.12, -0.03, -0.08]], ['coatR2', 'coatR1', [0, -0.27, 0]],
   ['coatB1', 'hips', [0, -0.03, 0.13]], ['coatB2', 'coatB1', [0, -0.27, 0]],
+  // Added in Part 20: long hair (ponytails, braids) swings on two bones hanging behind the head (HairSprings)
+  ['hair1', 'head', [0, 0.06, 0.07]], ['hair2', 'hair1', [0, -0.16, 0.025]],
 ]);
 
 /** name → index */

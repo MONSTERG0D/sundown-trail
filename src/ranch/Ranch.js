@@ -34,8 +34,6 @@ export const TUNING = {
   needsHouse: ['barn', 'corral', 'garden', 'smokehouse', 'bunkhouse', 'lookout', 'windmill'], radius: 60,
 };
 const TOWNS = { copperbell: 'Copperbell', saltmesa: 'Saltmesa Trading Post', greywind: 'Greywind Lumber Camp' };
-const OUTFITS = { coat_duster: 'duster', coat_sheepskin: 'sheepskin', vest: 'vest' };
-const HATS = { hat_flat_brim: 'flat', hat_cattleman: 'cattleman', hat_bowler: 'bowler', hat_gambler: 'gambler' };
 const _v = new THREE.Vector3();
 
 export { ECONOMY_MODEL, economyCheck } from './Economy.js';
@@ -263,19 +261,7 @@ export default class Ranch extends System {
       for (const n of [2, 4, 8]) m.append(ui.button(`${n} hours`, () => { ui.closeScreen(); this.sleep(n); }));
       m.append(ui.button('Not yet', () => ui.closeScreen())); w.append(m); return w;
     } });
-    ui.registerScreen('wardrobe', { build: () => {
-      const w = panel('Wardrobe', 'Hats and coats you own. The sheepskin keeps the cold of the high country off.'), inv = g.sys('inventory'), list = el('div', 'sd-shop-list');
-      const row = (label, on, fn) => { const r = el('div', 'sd-shop-row'); r.append(el('span'), el('div', null, label), on ? el('small', null, 'wearing') : ui.button('Wear', () => { fn(); ui.closeScreen(); ui.openScreen('wardrobe'); })); list.append(r); };
-      list.append(el('div', 'sd-shop-cat', 'Hats'));
-      row("Eli's old flat-brim", this.look.hat === 'flat' && !this.look.hatItem, () => this.wear({ hat: 'flat', hatItem: null }));
-      for (const [id, style] of Object.entries(HATS)) if (inv.has(id) && id !== 'hat_flat_brim') row(ITEMS[id].name, this.look.hatItem === id, () => this.wear({ hat: style, hatItem: id }));
-      row('No hat', this.look.hat === 'none', () => this.wear({ hat: 'none', hatItem: null }));
-      list.append(el('div', 'sd-shop-cat', 'Coats'));
-      row("Eli's duster", this.look.outfit === 'duster' && !this.look.coatItem, () => this.wear({ outfit: 'duster', coatItem: null }));
-      for (const [id, style] of Object.entries(OUTFITS)) if (inv.has(id) && id !== 'coat_duster') row(ITEMS[id].name, this.look.coatItem === id, () => this.wear({ outfit: style, coatItem: id }));
-      row('Shirtsleeves', this.look.outfit === 'shirt', () => this.wear({ outfit: 'shirt', coatItem: null }));
-      w.append(list, ui.button('Close', () => ui.closeScreen(), { primary: true })); return w;
-    } });
+    // the wardrobe screen lives in characters/Wardrobe.js since Part 20 (more clothes, the tailor's dyes, the barber)
     ui.registerScreen('maptable', { build: () => {
       const w = panel('Map table', 'Ride to a place you have been. Time passes on the road; it costs a little for feed and the ferry.'), m = el('nav', 'sd-menu');
       for (const [id, name] of Object.entries(TOWNS)) {
@@ -306,14 +292,15 @@ export default class Ranch extends System {
     await g.ui.fade(false, 1);
     g.ui.notify(`You slept ${Math.round(hours)} hours at home.`);
   }
-  /** Changes Eli's clothes (wardrobe). */
+  /** Changes Eli's clothes (the Part 20 wardrobe system does the dressing; this keeps the Part 13 save field). */
   wear(change) {
     Object.assign(this.look, change);
-    this.game.player.human?.setLook?.({ hat: this.look.hat, outfit: this.look.outfit });
+    const w = this.game.get('wardrobe');
+    if (w) w.wear(change); else this.game.player.human?.setLook?.({ hat: this.look.hat, outfit: this.look.outfit });
     this.game.events.emit('ranch:outfit', { ...this.look });
   }
   /** Cold drain multiplier for Survival (sheepskin halves it). */
-  coldFactor() { return this.look.outfit === 'sheepskin' ? 0.5 : 1; }
+  coldFactor() { return this.game.get('wardrobe')?.coldFactor?.() ?? (this.look.outfit === 'sheepskin' ? 0.5 : 1); }
   store(id) { const A = this.game.get('combat')?.arsenal; if (!A?.owned.has(id) || ['revolver', 'knife', 'lasso'].includes(id)) return false; A.remove(id); this.locker.push(id); return true; }
   take(id) { const i = this.locker.indexOf(id); if (i < 0) return false; this.locker.splice(i, 1); this.game.get('combat')?.arsenal?.give(id); return true; }
   _townPoint(id) { const t = this.game.get('towns')?.towns?.get(id); const L = id === 'copperbell' ? WORLD.locations.copperbell : id === 'saltmesa' ? WORLD.locations.saltmesaPost : WORLD.locations.lumberCamp; const s = t?.spots?.street?.[0]; return s ? s.clone() : new THREE.Vector3(L.x + 8, this.terrain.getHeightAt(L.x + 8, L.z + 8), L.z + 8); }

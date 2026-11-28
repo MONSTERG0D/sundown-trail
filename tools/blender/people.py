@@ -31,12 +31,13 @@ SCENE = 'SDP_People'
 # ------------------------------------------------------------------ the game's skeleton (src/characters/rig/Bones.js)
 GAME_BONES = ['root', 'hips', 'spine', 'chest', 'neck', 'head', 'jaw', 'lids', 'brows', 'hat',
               'shoulderR', 'upperArmR', 'lowerArmR', 'handR', 'fingersR', 'shoulderL', 'upperArmL', 'lowerArmL', 'handL', 'fingersL',
-              'thighR', 'shinR', 'footR', 'thighL', 'shinL', 'footL', 'coatL1', 'coatL2', 'coatR1', 'coatR2', 'coatB1', 'coatB2']
+              'thighR', 'shinR', 'footR', 'thighL', 'shinL', 'footL', 'coatL1', 'coatL2', 'coatR1', 'coatR2', 'coatB1', 'coatB2', 'hair1', 'hair2']
 GAME_PARENT = {'root': None, 'hips': 'root', 'spine': 'hips', 'chest': 'spine', 'neck': 'chest', 'head': 'neck', 'jaw': 'head', 'lids': 'head',
                'brows': 'head', 'hat': 'head', 'shoulderR': 'chest', 'upperArmR': 'shoulderR', 'lowerArmR': 'upperArmR', 'handR': 'lowerArmR',
                'fingersR': 'handR', 'shoulderL': 'chest', 'upperArmL': 'shoulderL', 'lowerArmL': 'upperArmL', 'handL': 'lowerArmL', 'fingersL': 'handL',
                'thighR': 'hips', 'shinR': 'thighR', 'footR': 'shinR', 'thighL': 'hips', 'shinL': 'thighL', 'footL': 'shinL',
-               'coatL1': 'hips', 'coatL2': 'coatL1', 'coatR1': 'hips', 'coatR2': 'coatR1', 'coatB1': 'hips', 'coatB2': 'coatB1'}
+               'coatL1': 'hips', 'coatL2': 'coatL1', 'coatR1': 'hips', 'coatR2': 'coatR1', 'coatB1': 'hips', 'coatB2': 'coatB1',
+               'hair1': 'head', 'hair2': 'hair1'}
 GI = {n: i for i, n in enumerate(GAME_BONES)}
 
 def to_game(v):
@@ -195,6 +196,11 @@ def joints(arm, body):
     for name, off in (('coatL1', (0.12, -0.08, -0.03)), ('coatR1', (-0.12, -0.08, -0.03)), ('coatB1', (0.0, 0.13, -0.03))):
         J[name] = J['hips'] + Vector((off[0] * hw, off[1], off[2]))
         J[name.replace('1', '2')] = J[name] + Vector((0, 0, -0.27))
+    # long hair (ponytails, braids) swings on two bones hanging behind the head (Part 20)
+    co = _coords(body); hw_ = _vgroup_weights(body, ['head'])[:, 0] > 0.5; hz = J['head'].z + 0.06
+    band = hw_ & (np.abs(co[:, 2] - hz) < 0.015)
+    back = float(co[band, 1].max()) if band.any() else J['head'].y + 0.1
+    J['hair1'] = Vector((0.0, back - 0.035, hz)); J['hair2'] = J['hair1'] + Vector((0, 0.025, -0.16))
     return {k: to_game(v) for k, v in J.items()}
 
 def joints_blender(arm, body):
@@ -337,11 +343,24 @@ def set_game_weights(obj, weights):
 
 # ------------------------------------------------------------------ clothes
 SLOTS = ['skin', 'shirt', 'trousers', 'vest', 'coat', 'boots', 'hat', 'bandana', 'belt', 'dress', 'band', 'metal', 'eyes', 'hair', 'brows', 'lashes',
-         'stockings', 'beard', 'skirt']
+         'stockings', 'beard', 'skirt', 'fleece', 'shawl', 'apron']
 SLOT = {n: i for i, n in enumerate(SLOTS)}
+# Part 20: the wardrobe. Every vertex belongs to one piece; the game draws only the pieces a person wears
+# (index subsets of the same buffers). 'base' is always on. Hats are a shared model (build_hats).
+PIECES = ['base', 'coat', 'tailsHip', 'tailsKnee', 'tailsShin', 'fleece', 'vest', 'bandana', 'shawl', 'apron', 'hairFull', 'hairHat',
+          'beard_short', 'beard_full', 'beard_mustache', 'beard_goatee', 'beard_chops']
+PIECE = {n: i for i, n in enumerate(PIECES)}
+COATS = {'duster': ('coat', 'tailsShin'), 'frock': ('coat', 'tailsKnee'), 'jacket': ('coat', 'tailsHip'), 'sheepskin': ('coat', 'tailsHip', 'fleece')}
+BEARD_STYLES = ['short', 'full', 'mustache', 'goatee', 'chops']
+# ambient occlusion is baked in passes so a piece never darkens what it covers (the shirt under the coat stays clean)
+AO_PASS = {'coat': 1, 'tailsShin': 1, 'apron': 1, 'vest': 2, 'tailsKnee': 2, 'bandana': 2, 'shawl': 2, 'tailsHip': 3, 'fleece': 3}
+
+def set_piece(obj, name):
+    a = obj.data.attributes.get('piece') or obj.data.attributes.new('piece', 'INT', 'POINT')
+    a.data.foreach_set('value', np.full(len(obj.data.vertices), PIECE[name], np.int32))
 # offsets outward from MakeHuman's tights helper, so layers stack in the right order
 LAYER = {'shirt': 0.0025, 'trousers': 0.0045, 'boots': 0.008, 'belt': 0.009, 'vest': 0.0095, 'bandana': 0.011, 'coat': 0.016, 'dress': 0.004,
-         'stockings': 0.0012}
+         'stockings': 0.0012, 'fleece': 0.025, 'shawl': 0.0135, 'apron': 0.007}
 
 def levels(J):
     """Cut heights for this body (Blender z)."""
@@ -377,6 +396,13 @@ def garment(tights, kind, L, opts):
         ok = torso & (z >= L['waist'] - lo) & (z <= L['waist'] + hi)
     elif kind == 'bandana':
         ok = torso & (z >= L['neck'] - 0.03) & (z <= L['neck'] + 0.03)
+    elif kind == 'fleece':  # a sheepskin coat's turned-down collar and cuffs
+        ok = (torso & (z >= L['collar'] - 0.085) & (z <= L['collar'] + 0.012)) | (arm & (z >= L['wrist'] + 0.004) & (z <= L['wrist'] + 0.075))
+    elif kind == 'shawl':  # over the shoulders: a point down the back, the ends crossing over the chest
+        back_ = y > 0.0
+        lo = np.where(back_, L['shoulder'] - 0.25 + 1.1 * np.abs(x), L['shoulder'] - 0.15)
+        vopen = (y < -0.02) & (np.abs(x) < 0.035 + 0.55 * np.maximum(0, z - (L['shoulder'] - 0.15)))
+        ok = ((torso & (z >= lo)) | (arm & (z >= L['shoulder'] - 0.12))) & (z <= L['collar'] - 0.012) & ~vopen
     elif kind == 'bodice':
         sl = {'long': L['wrist'], 'short': L['elbow'] + 0.1, 'elbow': L['elbow'] - 0.02}[opts.get('sleeve', 'long')]
         ok = (torso & (z >= L['waist'] - 0.04) & (z <= L['collar'] - (0.0 if opts.get('high', True) else 0.06))) | (arm & (z >= sl))
@@ -388,7 +414,7 @@ def garment(tights, kind, L, opts):
     name = f"{tights.name.rsplit('.', 1)[0]}.{opts.get('name', kind)}"
     g = copy_faces(tights, name, lambda p: ok[list(p.vertices)].all())
     gco = _coords(g)
-    if kind == 'vest' or (kind == 'coat' and opts.get('open', True)):  # the front opening
+    if kind in ('vest', 'fleece') or (kind == 'coat' and opts.get('open', True)):  # the front opening
         front = lambda p: abs(gco[list(p.vertices)][:, 0].mean()) < opts.get('gap', 0.012) and gco[list(p.vertices)][:, 1].mean() < -0.02
         bm = bmesh.new(); bm.from_mesh(g.data); bm.faces.ensure_lookup_table()
         polys = list(g.data.polygons)
@@ -399,13 +425,14 @@ def garment(tights, kind, L, opts):
     offset_along_normals(g, layer, floor=0.0 if kind == 'boots' else None)
     gWa, gWl = classify(g)
     every = np.ones(len(g.data.vertices), bool)
-    if kind in ('shirt', 'bodice', 'vest', 'coat'):  # cloth spans the hollows of the chest and back
+    if kind in ('shirt', 'bodice', 'vest', 'coat', 'shawl'):  # cloth spans the hollows of the chest and back
         gz = _coords(g)[:, 2]
         bridge_hollows(g, ~(gWa > 0.5) & ~(gWl > 0.5) & (gz < L['shoulder'] - 0.03) & (gz > L['waist'] - 0.03))
     if kind == 'trousers': soften(g, every, 0.007, 14)
     if kind in ('shirt', 'bodice'): soften(g, every, 0.003, 8)
     if kind == 'coat': soften(g, every, 0.007, 12)
     if kind in ('vest', 'boots', 'bandana'): soften(g, every, 0.001, 4)
+    if kind in ('fleece', 'shawl'): soften(g, every, 0.004, 8)
     if kind == 'belt' and opts.get('wide'): soften(g, every, 0.004, 6)
     if kind not in ('boots', 'stockings'): hem(g, 0.004)
     set_slot(g, SLOT['dress' if kind == 'bodice' else kind])
@@ -459,7 +486,7 @@ def _smooth(a, b, t):
 def skirt(skirt_helper, L, J, length='ankle', kind='dress', open_front=False, slit=False, name='skirt'):
     """A skirt (dress) or a coat's tails cut from MakeHuman's skirt helper, swinging on the game's coat bones."""
     co = _coords(skirt_helper); z = co[:, 2]
-    bottom = {'ankle': L['ankle'] + 0.045, 'shin': L['knee'] - 0.2, 'knee': L['knee'] - 0.03}[length]
+    bottom = {'ankle': L['ankle'] + 0.045, 'shin': L['knee'] - 0.2, 'knee': L['knee'] - 0.03, 'hip': L['knee'] + 0.24}[length]
     ok = (z >= bottom) & (z <= L['waist'] + 0.012)
     g = copy_faces(skirt_helper, f"{skirt_helper.name.rsplit('.', 1)[0]}.{name}", lambda p: ok[list(p.vertices)].all())
     gco = _coords(g)
@@ -834,19 +861,46 @@ def trim_hair_under_hat(hair, seat, ell):
     sh = np.clip(rr[press], 0.0, 1.15)
     hair.data.vertices.foreach_set('co', co.ravel()); hair.data.update()
 
-def dress_up(cid, arm, body, parts, outfit):
-    """Builds the outfit on this body. Returns the list of clothing objects."""
+def apron(dress_skirt, J, L, name):
+    """A work apron: the front panel of the dress skirt, a little outside it, from the waist to below the knee."""
+    co = _coords(dress_skirt)
+    z0 = L['knee'] - 0.17
+    def ok(p):
+        c = co[list(p.vertices)].mean(0)
+        return abs(c[0]) < 0.16 and c[1] < J['hips'].y - 0.015 and c[2] > z0
+    g = copy_faces(dress_skirt, name, ok)
+    offset_along_normals(g, LAYER['apron']); relax_boundary(g); hem(g, 0.003)
+    set_slot(g, SLOT['apron'])
+    return g
+
+def hat_seat(body, J):
+    """Where a hat sits on this head: the band height and the head's ellipse there (crown inner radii), Blender coords."""
+    seat = J['lids'].z + 0.042
+    cx, cy, rx, ry = _ellipse_at(body, seat)
+    return seat, (cx, cy, rx + 0.009, ry + 0.009)
+
+def coat_style(o):
+    """The wardrobe name of an outfit's coat spec."""
+    return o.get('style') or {'shin': 'duster', 'knee': 'frock'}.get(o.get('tails'), 'jacket')
+
+HAIR_STYLES = ('short01', 'short02', 'short03', 'short04', 'long01', 'ponytail01', 'braid01', 'bob01', 'bob02', 'afro01')
+
+def dress_up(cid, arm, body, parts, outfit, wardrobe=None):
+    """Builds the outfit on this body: the base clothes (always worn) and the wardrobe pieces (worn by choice: coats
+    with their tails, vest, bandana, shawl, apron). Returns (clothing objects, info)."""
+    wardrobe = wardrobe or {}
     J = joints_blender(arm, body)
     L = levels(J)
     tights = helper(body, 'helper-tights', f'SDP_{cid}.tights')
     skirt_h = helper(body, 'helper-skirt', f'SDP_{cid}.skirthelper')
     delete_helpers(body)
     out, cov = [], {}
+    def add(g, piece='base'):
+        set_piece(g, piece); out.append(g); return g
     for kind, o in outfit.items():
-        if kind in ('shirt', 'trousers', 'boots', 'vest', 'coat', 'belt', 'bandana', 'bodice', 'stockings'):
-            g = garment(tights, kind, L, {**o, 'name': kind})
-            out.append(g)
-            if kind in ('shirt', 'bodice', 'coat'):
+        if kind in ('shirt', 'trousers', 'boots', 'belt', 'bodice', 'stockings'):
+            g = add(garment(tights, kind, L, {**o, 'name': kind}))
+            if kind in ('shirt', 'bodice'):
                 sl = {'long': L['wrist'], 'rolled': L['elbow'] - 0.09, 'short': L['elbow'] + 0.1, 'elbow': L['elbow'] - 0.02}[o.get('sleeve', 'long')]
                 cov['shirt'] = min(cov.get('shirt', 9), sl)
                 if kind == 'bodice' and o.get('vneck'): cov['vneck'] = True
@@ -854,29 +908,69 @@ def dress_up(cid, arm, body, parts, outfit):
             if kind == 'stockings' and 'skirt' in outfit and outfit['skirt'].get('length', 'ankle') == 'ankle':
                 cov['trousers'] = L['bootTop'] - 0.06  # the long skirt hides the legs: drop that skin
             if kind == 'boots': cov['boots'] = True
-    if 'coat' in outfit and outfit['coat'].get('tails'):
-        out.append(skirt(skirt_h, L, J, outfit['coat']['tails'], 'coat', open_front=True, slit=True, name='coattails'))
+    dress = None
     if 'skirt' in outfit:
-        out.append(skirt(skirt_h, L, J, outfit['skirt'].get('length', 'ankle'), 'dress', name='skirt'))
-    if 'bandana' in outfit: out.append(bandana_flap(f'SDP_{cid}.flap', tights, L))
+        dress = add(skirt(skirt_h, L, J, outfit['skirt'].get('length', 'ankle'), 'dress', name='skirt'))
+    # the wardrobe
+    coats = set(wardrobe.get('coats', []))
+    if 'coat' in outfit: coats.add(coat_style(outfit['coat']))
+    pieces = sorted({pc for st in coats for pc in COATS[st]}, key=PIECES.index)
+    co_spec = outfit.get('coat', {})
+    if 'coat' in pieces: add(garment(tights, 'coat', L, {**co_spec, 'name': 'coat'}), 'coat')
+    for pc, length in (('tailsHip', 'hip'), ('tailsKnee', 'knee'), ('tailsShin', 'shin')):
+        if pc in pieces: add(skirt(skirt_h, L, J, length, 'coat', open_front=True, slit=length != 'hip', name=f'coat{pc}'), pc)
+    if 'fleece' in pieces: add(garment(tights, 'fleece', L, {'name': 'fleece', 'gap': 0.03}), 'fleece')
+    if 'vest' in outfit or wardrobe.get('vest'): add(garment(tights, 'vest', L, {**outfit.get('vest', {}), 'name': 'vest'}), 'vest')
+    if 'bandana' in outfit or wardrobe.get('bandana'):
+        add(garment(tights, 'bandana', L, {**outfit.get('bandana', {}), 'name': 'bandana'}), 'bandana')
+        add(bandana_flap(f'SDP_{cid}.flap', tights, L), 'bandana')
+    if wardrobe.get('shawl'):
+        g = add(garment(tights, 'shawl', L, {'name': 'shawl'}), 'shawl'); set_float(g, 'drape', np.full(len(g.data.vertices), 0.6))
+    if wardrobe.get('apron') and dress is not None: add(apron(dress, J, L, f'SDP_{cid}.apron'), 'apron')
     if 'belt' in outfit:
         co = _coords(tights); m = (np.abs(co[:, 2] - L['waist']) < 0.02) & (np.abs(co[:, 0]) < 0.03)
         yf = float(co[m, 1].min()) if m.any() else J['hips'].y - 0.12
-        out.append(small_box(f'SDP_{cid}.buckle', (0, yf - 0.014, L['waist'] - 0.009), (0.05, 0.008, 0.036), 'metal', 'hips'))
-    if 'badge' in outfit: out.append(badge(f'SDP_{cid}.badge', tights, L))
-    if 'sword' in outfit: out += katana(f'SDP_{cid}.sword', L, J)
-    hat = outfit.get('hat')
-    if hat:
-        h, seat, ell = cowboy_hat(f'SDP_{cid}.hat', body, J, hat.get('style', 'cattleman'))
-        out.append(h)
+        add(small_box(f'SDP_{cid}.buckle', (0, yf - 0.014, L['waist'] - 0.009), (0.05, 0.008, 0.036), 'metal', 'hips'))
+    if 'badge' in outfit: add(badge(f'SDP_{cid}.badge', tights, L))
+    if 'sword' in outfit:
+        for g in katana(f'SDP_{cid}.sword', L, J): add(g)
+    # hats are a shared model (build_hats); the hair gets a second, hat-pressed copy the game swaps in under a hat
+    seat, ell = hat_seat(body, J)
+    hat_hair = []
+    if wardrobe.get('hats', True):
         for p in parts:
-            if p.name.endswith(('.short01', '.short02', '.short03', '.short04', '.long01', '.ponytail01', '.braid01', '.bob01', '.bob02', '.afro01')):
-                trim_hair_under_hat(p, seat, ell)
+            if p.name.endswith(tuple('.' + h for h in HAIR_STYLES)):
+                c = p.copy(); c.data = p.data.copy(); c.name = p.name + '_hat'; scene().collection.objects.link(c)
+                trim_hair_under_hat(c, seat, ell); set_piece(c, 'hairHat'); set_piece(p, 'hairFull'); hat_hair.append(c)
     removed = cover_skin(body, L, cov)
     for o in (tights, skirt_h): bpy.data.objects.remove(o, do_unlink=True)
-    for g in out:
+    for g in out + hat_hair:
         if g.parent is None: g.parent = arm
-    return out, {'skin_faces_removed': removed, 'levels': {k: round(v, 3) for k, v in L.items()}}
+    cx, cy, rx, ry = ell
+    seat_game = to_game(Vector((cx, cy, seat)))
+    return out, {'skin_faces_removed': removed, 'levels': {k: round(v, 3) for k, v in L.items()}, 'pieces': pieces,
+                 'hatHair': hat_hair, 'hatSeat': [round(float(c), 4) for c in seat_game] + [round(float(rx), 4), round(float(ry), 4)],
+                 'coats': sorted(coats)}
+
+def hair_weights(h, J):
+    """Long hair below the back of the skull hangs from the game's hair bones (the game swings them)."""
+    co = _coords(h); n = len(co)
+    h1, h2 = J['hair1'], J['hair2']
+    behind = _ss(J['head'].y - 0.02, J['head'].y + 0.035, co[:, 1])
+    w = _ss(0.0, 0.06, h1.z + 0.015 - co[:, 2]) * behind
+    if w.max() < 0.05: return 0
+    s = np.clip((h1.z - co[:, 2]) / max(1e-3, h1.z - h2.z), 0, 1)
+    gw = _game_weights(h)  # (indices, weights) on the game bones
+    names = {i: b for b, i in GI.items()}
+    W = []
+    for i in range(n):
+        d = {}
+        for k in range(4):
+            if gw[1][i, k] > 1e-4: d[names[int(gw[0][i, k])]] = d.get(names[int(gw[0][i, k])], 0) + float(gw[1][i, k]) * (1 - w[i])
+        if w[i] > 1e-4: d['hair1'] = d.get('hair1', 0) + w[i] * (1 - s[i]); d['hair2'] = w[i] * s[i]
+        W.append(d)
+    set_game_weights(h, W)
+    return int((w > 0.05).sum())
 
 # ------------------------------------------------------------------ beards: stubble painted into the skin + hair shells
 def face_landmarks(body):
@@ -948,37 +1042,55 @@ def stubble_material(mat, color):
     L([o for o in mx.outputs if o.identifier == 'Result_Color'][0], bsdf.inputs['Base Color'])
     mat['sdp_stubble'] = 1
 
-def beard(cid, body, LM, style, color_hex):
-    """Paints the stubble into the skin and builds the hair shells. Returns the shell objects (they join the hair)."""
-    if not style or style == 'none' or style not in BEARDS: return []
-    strength, layers = BEARDS[style]
-    w = beard_weights(body, LM, style)
-    set_float(body, 'beard', w * strength)
-    col = [c * 0.8 for c in _hex(color_hex)]
-    for m in body.data.materials: stubble_material(m, col)
+def beard(cid, body, LM, styles, color_hex):
+    """Part 20: the stubble is no longer painted into the skin. The beard area goes into attribute 'beard' (baked into
+    the ORM texture's blue channel; the game shades stubble there by amount, so it can grow and be shaved), and each
+    beard style in `styles` gets its own hair shells as a wardrobe piece 'beard_<style>'. Returns the shell objects."""
+    styles = [st for st in (styles or []) if st in BEARDS]
+    if not styles: return []
+    set_float(body, 'beard', beard_weights(body, LM, 'full'))
     shells = []
     k = HAIR_CELLS.index('beard'); cu, cv = k % HAIR_GRID, k // HAIR_GRID
-    for i, (d, thr) in enumerate(layers):
-        keep = w > thr
-        if keep.sum() < 3: continue
-        sh = copy_faces(body, f'SDP_{cid}.beard{i}', lambda p: keep[list(p.vertices)].all())
-        if not len(sh.data.polygons): bpy.data.objects.remove(sh, do_unlink=True); continue
-        offset_along_normals(sh, d)
-        co = _coords(sh); co[:, 2] -= d * 0.35; sh.data.vertices.foreach_set('co', co.ravel()); sh.data.update()  # hair hangs a little
-        for lay in list(sh.data.uv_layers): sh.data.uv_layers.remove(lay)
-        uv = sh.data.uv_layers.new(name='atlas')
-        span = 0.17 + 0.012 * i; flip = -1 if i % 2 else 1
-        u0 = LM['mouth'][0]; z0 = LM['chinZ'] - 0.06
-        a = np.empty(len(sh.data.loops), np.int32); sh.data.loops.foreach_get('vertex_index', a)
-        U = np.clip(0.5 + flip * (co[a, 0] - u0) / span, 0, 1); V = np.clip((co[a, 2] - z0) / span, 0, 1)
-        U = (cu + U * (1 - 2 * HAIR_PAD) + HAIR_PAD) / HAIR_GRID; V = (cv + V * (1 - 2 * HAIR_PAD) + HAIR_PAD) / HAIR_GRID
-        uv.data.foreach_set('uv', np.stack([U, V], 1).astype(np.float32).ravel())
-        for at in [at.name for at in sh.data.attributes if at.name in ('fold', 'drape', 'beard', 'tint')]: sh.data.attributes.remove(sh.data.attributes[at])
-        set_slot(sh, SLOT['beard'])
-        for p in sh.data.polygons: p.use_smooth = True
-        transfer_expressions(body, sh)
-        shells.append(sh)
+    for st in styles:
+        strength, layers = BEARDS[st]
+        if not layers: continue
+        w = beard_weights(body, LM, st)
+        for i, (d, thr) in enumerate(layers):
+            keep = w > thr
+            if keep.sum() < 3: continue
+            sh = copy_faces(body, f'SDP_{cid}.beard_{st}{i}', lambda p: keep[list(p.vertices)].all())
+            if not len(sh.data.polygons): bpy.data.objects.remove(sh, do_unlink=True); continue
+            offset_along_normals(sh, d)
+            co = _coords(sh); co[:, 2] -= d * 0.35; sh.data.vertices.foreach_set('co', co.ravel()); sh.data.update()  # hair hangs a little
+            for lay in list(sh.data.uv_layers): sh.data.uv_layers.remove(lay)
+            uv = sh.data.uv_layers.new(name='atlas')
+            span = 0.17 + 0.012 * i; flip = -1 if i % 2 else 1
+            u0 = LM['mouth'][0]; z0 = LM['chinZ'] - 0.06
+            a = np.empty(len(sh.data.loops), np.int32); sh.data.loops.foreach_get('vertex_index', a)
+            U = np.clip(0.5 + flip * (co[a, 0] - u0) / span, 0, 1); V = np.clip((co[a, 2] - z0) / span, 0, 1)
+            U = (cu + U * (1 - 2 * HAIR_PAD) + HAIR_PAD) / HAIR_GRID; V = (cv + V * (1 - 2 * HAIR_PAD) + HAIR_PAD) / HAIR_GRID
+            uv.data.foreach_set('uv', np.stack([U, V], 1).astype(np.float32).ravel())
+            for at in [at.name for at in sh.data.attributes if at.name in ('fold', 'drape', 'beard', 'tint')]: sh.data.attributes.remove(sh.data.attributes[at])
+            set_slot(sh, SLOT['beard']); set_piece(sh, f'beard_{st}')
+            for p in sh.data.polygons: p.use_smooth = True
+            transfer_expressions(body, sh)
+            shells.append(sh)
     return shells
+
+def _stubble_mask_material():
+    """Emits the stubble mask for the bake: the beard area broken into short dark dots (what the old skin paint did)."""
+    m = bpy.data.materials.get('SDP_stubblemask') or bpy.data.materials.new('SDP_stubblemask')
+    m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); N = nt.nodes.new; L = nt.links.new
+    out = N('ShaderNodeOutputMaterial'); em = N('ShaderNodeEmission'); L(em.outputs['Emission'], out.inputs['Surface'])
+    tc = N('ShaderNodeTexCoord')
+    dots = N('ShaderNodeTexNoise'); dots.inputs['Scale'].default_value = 650; dots.inputs['Detail'].default_value = 1
+    L(tc.outputs['Object'], dots.inputs['Vector'])
+    ramp = N('ShaderNodeValToRGB'); el = ramp.color_ramp.elements; el[0].position = 0.38; el[0].color = (0.45, 0.45, 0.45, 1); el[1].position = 0.62; el[1].color = (1, 1, 1, 1)
+    L(dots.outputs['Fac'], ramp.inputs['Fac'])
+    at = N('ShaderNodeAttribute'); at.attribute_type = 'GEOMETRY'; at.attribute_name = 'beard'
+    fac = N('ShaderNodeMath'); fac.operation = 'MULTIPLY'; L(at.outputs['Fac'], fac.inputs[0]); L(ramp.outputs['Color'], fac.inputs[1])
+    L(fac.outputs[0], em.inputs['Color'])
+    return m
 
 # ------------------------------------------------------------------ previews (renders for checking the work)
 PREVIEW_COLORS = {'shirt': (0.75, 0.7, 0.6), 'trousers': (0.25, 0.28, 0.38), 'stockings': (0.12, 0.1, 0.1), 'boots': (0.25, 0.15, 0.08),
@@ -1042,11 +1154,67 @@ def _hex(h):
     h = h.lstrip('#'); c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
     return [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
 
+def default_pieces(cid):
+    """The wardrobe pieces a character wears by default (their CAST outfit)."""
+    spec = CAST[cid]; o = spec['outfit']; on = {'base'}
+    if 'coat' in o: on |= set(COATS[coat_style(o['coat'])])
+    if 'vest' in o: on.add('vest')
+    if 'bandana' in o: on.add('bandana')
+    on.add('hairHat' if o.get('hat') else 'hairFull')
+    b = spec.get('beard')
+    if b and BEARDS.get(b, (0, []))[1]: on.add(f'beard_{b}')
+    return on
+
+class shown_pieces:
+    """Context: only the pieces in `on` render; the others collapse out of sight (positions come back afterwards)."""
+    def __init__(self, objs, on): self.objs = [o for o in objs if o and 'piece' in o.data.attributes]; self.on = {PIECE[n] for n in on}
+    def __enter__(self):
+        self.saved = []
+        for o in self.objs:
+            me = o.data; n = len(me.vertices)
+            pc = np.zeros(n, np.int32); me.attributes['piece'].data.foreach_get('value', pc)
+            co = np.empty(n * 3, np.float32); me.vertices.foreach_get('co', co)
+            kb = me.shape_keys.key_blocks[0] if me.shape_keys else None
+            kco = None
+            if kb: kco = np.empty(n * 3, np.float32); kb.data.foreach_get('co', kco)
+            hide = ~np.isin(pc, list(self.on))
+            if hide.any():
+                c2 = co.reshape(-1, 3).copy(); c2[hide] = (0.0, 0.0, -60.0); me.vertices.foreach_set('co', c2.ravel())
+                if kb:
+                    k2 = kco.reshape(-1, 3).copy(); k2[hide] = (0.0, 0.0, -60.0); kb.data.foreach_set('co', k2.ravel())
+                me.update()
+            self.saved.append((o, co, kco))
+        return self
+    def __exit__(self, *a):
+        for o, co, kco in self.saved:
+            o.data.vertices.foreach_set('co', co)
+            if kco is not None: o.data.shape_keys.key_blocks[0].data.foreach_set('co', kco)
+            o.data.update()
+
+def _hat_view(cid, style, arm):
+    """A copy of a shared hat placed on this character for previews (SDP_<id>.hatview)."""
+    allh = bpy.data.objects.get('SDP_hats_all')
+    if not allh or style not in HAT_STYLES: return None
+    k = HAT_STYLES.index(style)
+    pc = np.zeros(len(allh.data.vertices), np.int32); allh.data.attributes['piece'].data.foreach_get('value', pc)
+    hv = copy_faces(allh, f'SDP_{cid}.hatview', lambda p: pc[p.vertices[0]] == k)
+    hv.hide_render = False; hv.hide_viewport = False
+    path = os.path.join(OUT, f'{cid}.sdm')
+    with open(path, 'rb') as fh:
+        head = fh.read(8); hl = struct.unpack('<I', head[4:8])[0]; h = json.loads(fh.read(hl).decode('utf-8'))
+    sx, sy, sz, rx, ry = h['hatSeat']
+    hv.parent = arm; hv.location = Vector((-sx, sz, sy))  # (the armature stands unrotated: local = model space)
+    k2 = (rx / HAT_REF[0] + ry / HAT_REF[1]) / 2
+    hv.scale = (rx / HAT_REF[0], ry / HAT_REF[1], k2)
+    return hv
+
 def final_look(cid):
-    """Dresses one exported character in its game look (baked atlas tinted per slot, the tinted hair atlas).
-    Returns a function that puts the build materials back."""
+    """Dresses one exported character in its game look (baked atlas tinted per slot, the tinted hair atlas, the default
+    wardrobe pieces, the stubble, the shared hat). Returns a function that puts the build state back."""
     spec = CAST[cid]; tints = spec.get('tints', {})
     ob = bpy.data.objects[f'SDP_{cid}.opaque']; hair = bpy.data.objects.get(f'SDP_{cid}.hair')
+    pieces = shown_pieces([ob, hair], default_pieces(cid)); pieces.__enter__()
+    hv = _hat_view(cid, spec['outfit'].get('hat', {}).get('style'), bpy.data.objects.get(f'SDP_{cid}')) if spec['outfit'].get('hat') else None
     me = ob.data
     slot = np.zeros(len(me.vertices), np.int32); me.attributes['slot'].data.foreach_get('value', slot)
     col = np.ones((len(me.vertices), 4), np.float32)
@@ -1070,7 +1238,12 @@ def final_look(cid):
     ao = N('ShaderNodeMix'); ao.data_type = 'RGBA'; ao.blend_type = 'MULTIPLY'; ia = {i.identifier: i for i in ao.inputs}
     ia['Factor_Float'].default_value = 1.0
     L([o for o in mul.outputs if o.identifier == 'Result_Color'][0], ia['A_Color']); L(sep.outputs['Red'], ia['B_Color'])
-    L([o for o in ao.outputs if o.identifier == 'Result_Color'][0], bsdf.inputs['Base Color'])
+    st = N('ShaderNodeMix'); st.data_type = 'RGBA'; st.blend_type = 'MIX'; isb = {i.identifier: i for i in st.inputs}
+    sk = N('ShaderNodeMath'); sk.operation = 'MULTIPLY'; L(sep.outputs['Blue'], sk.inputs[0])
+    sk.inputs[1].default_value = BEARDS.get(spec.get('beard'), (0.0, []))[0] if spec.get('beard') else 0.0
+    L(sk.outputs[0], isb['Factor_Float']); L([o for o in ao.outputs if o.identifier == 'Result_Color'][0], isb['A_Color'])
+    isb['B_Color'].default_value = (*[c * 0.8 for c in _hex(spec.get('beardColor', spec.get('hairColor', '#3a281a')))], 1)
+    L([o for o in st.outputs if o.identifier == 'Result_Color'][0], bsdf.inputs['Base Color'])
     L(sep.outputs['Green'], bsdf.inputs['Roughness'])
     nm = N('ShaderNodeNormalMap'); nm.uv_map = 'atlas'; L(tn.outputs['Color'], nm.inputs['Color']); L(nm.outputs['Normal'], bsdf.inputs['Normal'])
     sw = swapped_materials(ob, m); sw.__enter__()
@@ -1086,8 +1259,24 @@ def final_look(cid):
         L2([o for o in hc.outputs if o.identifier == 'Result_Color'][0], b2.inputs['Base Color'])
         L2(th.outputs['Alpha'], b2.inputs['Alpha']); b2.inputs['Roughness'].default_value = 0.6
         hkeep = list(hair.data.materials); hair.data.materials.clear(); hair.data.materials.append(hm)
+    if hv:  # the hat: the shared hats atlas, tinted like the rest
+        hcol = np.ones((len(hv.data.vertices), 4), np.float32)
+        hs = np.zeros(len(hv.data.vertices), np.int32); hv.data.attributes['slot'].data.foreach_get('value', hs)
+        for nm in ('hat', 'band'):
+            if tints.get(nm): hcol[hs == SLOT[nm], :3] = _hex(tints[nm])
+        a = hv.data.attributes.get('tint') or hv.data.attributes.new('tint', 'FLOAT_COLOR', 'POINT'); a.data.foreach_set('color', hcol.ravel())
+        hm = bpy.data.materials.get('SDP_final_hats') or bpy.data.materials.new('SDP_final_hats')
+        nt3, b3 = _nodes(hm); N3 = nt3.nodes.new; L3 = nt3.links.new
+        uv3 = N3('ShaderNodeUVMap'); uv3.uv_map = 'atlas'
+        t3 = N3('ShaderNodeTexImage'); t3.image = img('hats_albedo.webp'); t3.image.colorspace_settings.name = 'sRGB'; L3(uv3.outputs['UV'], t3.inputs['Vector'])
+        a3 = N3('ShaderNodeAttribute'); a3.attribute_type = 'GEOMETRY'; a3.attribute_name = 'tint'
+        m3 = N3('ShaderNodeMix'); m3.data_type = 'RGBA'; m3.blend_type = 'MULTIPLY'; i3 = {i.identifier: i for i in m3.inputs}
+        i3['Factor_Float'].default_value = 1.0; L3(t3.outputs['Color'], i3['A_Color']); L3(a3.outputs['Color'], i3['B_Color'])
+        L3([o for o in m3.outputs if o.identifier == 'Result_Color'][0], b3.inputs['Base Color']); b3.inputs['Roughness'].default_value = 0.85
+        hv.data.materials.clear(); hv.data.materials.append(hm)
     def restore():
-        sw.__exit__()
+        sw.__exit__(); pieces.__exit__()
+        if hv: bpy.data.objects.remove(hv, do_unlink=True)
         if hair and hkeep is not None:
             hair.data.materials.clear()
             for mm in hkeep: hair.data.materials.append(mm)
@@ -1111,7 +1300,7 @@ def preview_final(cid, tag=None, views=('front', 'face'), size=(700, 1000), expr
     ob = bpy.data.objects[f'SDP_{cid}.opaque']; hair = bpy.data.objects.get(f'SDP_{cid}.hair')
     restore = final_look(cid)
     for o in bpy.data.objects:
-        if o.name.startswith(f'SDP_{cid}.') and o not in (ob, hair) and o.type == 'MESH': o.hide_render = True
+        if o.name.startswith(f'SDP_{cid}.') and o not in (ob, hair) and o.type == 'MESH' and not o.name.endswith('.hatview'): o.hide_render = True
     keys = [k for o in (ob, hair) if o and o.data.shape_keys for k in o.data.shape_keys.key_blocks if k.name.startswith('X_')]
     for k in keys: k.value = 1.0 if expression and k.name == f'X_{expression}' else 0.0
     _render_setup(engine, samples)
@@ -1140,7 +1329,7 @@ def cast_photo(ids=None, path=None, size=(2400, 900), samples=64, expressions=No
                         k.value = 1.0 if expressions and expressions.get(c) and k.name == f'X_{expressions[c]}' else 0.0; keys.append(k)
     hidden = []
     for o in scn.objects:
-        if o.type == 'MESH' and o.name.startswith('SDP_') and not any(o.name == f'SDP_{c}.opaque' or o.name == f'SDP_{c}.hair' for c in ids):
+        if o.type == 'MESH' and o.name.startswith('SDP_') and not any(o.name in (f'SDP_{c}.opaque', f'SDP_{c}.hair', f'SDP_{c}.hatview') for c in ids):
             if not o.hide_render: o.hide_render = True; hidden.append(o)
     cam = bpy.data.objects.get('SDP_Cam') or bpy.data.objects.new('SDP_Cam', bpy.data.cameras.new('SDP_Cam'))
     if cam.name not in scn.collection.objects: scn.collection.objects.link(cam)
@@ -1406,7 +1595,7 @@ def interior_faces(ob, reach=0.03, slots=None):
         out[p.index] = hit[0] is not None
     return out
 
-def atlas_uv(ob, face_scale=2.4, hand_scale=1.4, interior_scale=1.0):
+def atlas_uv(ob, face_scale=2.4, hand_scale=1.4, interior_scale=1.0, piece_scale=0.85):
     """A packed UV map 'atlas' for the whole character: body and eyes keep MakeHuman's islands (face bigger),
     clothes and the hat are smart-projected. 'UVMap' stays the source for textures."""
     me = ob.data
@@ -1417,6 +1606,8 @@ def atlas_uv(ob, face_scale=2.4, hand_scale=1.4, interior_scale=1.0):
     me.uv_layers.active = at
     src.active_render = True
     slot = np.zeros(len(me.vertices), np.int32); me.attributes['slot'].data.foreach_get('value', slot)
+    pc = np.zeros(len(me.vertices), np.int32)  # (read before edit mode: attributes are empty there)
+    if 'piece' in me.attributes: me.attributes['piece'].data.foreach_get('value', pc)
     cloth_faces = [p.index for p in me.polygons if any(slot[v] not in (SLOT['skin'], SLOT['eyes']) for v in p.vertices)]
     bpy.context.view_layer.objects.active = ob
     for o in bpy.context.view_layer.objects: o.select_set(False)
@@ -1441,6 +1632,12 @@ def atlas_uv(ob, face_scale=2.4, hand_scale=1.4, interior_scale=1.0):
             # the inside of the mouth, the eye sockets, teeth and tongue are rarely seen: fewer pixels
             kk = interior_scale if np.mean([interior[f.index] for f in isl]) > 0.5 else k
             for l in ls: l[uvl].uv = c + (l[uvl].uv - c) * kk
+    if piece_scale != 1.0 and pc.any():  # optional pieces: a little less texture each
+        fs = [f for f in bm.faces if pc[f.verts[0].index] != PIECE['base']]
+        for isl in _uv_islands(bm, uvl, fs):
+            ls = [l for f in isl for l in f.loops]
+            c = sum((l[uvl].uv for l in ls), Vector((0, 0))) / len(ls)
+            for l in ls: l[uvl].uv = c + (l[uvl].uv - c) * piece_scale
     bmesh.update_edit_mesh(me)
     bpy.ops.uv.pack_islands(rotate=True, margin=0.003)
     bpy.ops.object.mode_set(mode='OBJECT')
@@ -1490,7 +1687,22 @@ def bake_textures(ob, size=2048, samples=4):
     if scn.world is None: scn.world = bpy.data.worlds.get('SDP_World') or bpy.data.worlds.new('SDP_World')
     ao_dist = scn.world.light_settings.distance
     scn.world.light_settings.distance = 0.1  # contact occlusion (armpits, collar, fingers), not the hat's big shadow
-    for kind, btype, smp in (('albedo', 'DIFFUSE', samples), ('normal', 'NORMAL', samples), ('rough', 'ROUGHNESS', samples), ('ao', 'AO', 64)):
+    me = ob.data; nv = len(me.vertices)
+    pc = np.zeros(nv, np.int32)
+    if 'piece' in me.attributes: me.attributes['piece'].data.foreach_get('value', pc)
+    vpass = np.array([AO_PASS.get(PIECES[i], 0) for i in range(len(PIECES))])[pc]
+    passes = sorted(set(vpass.tolist()))
+    co0 = np.empty(nv * 3, np.float32); me.vertices.foreach_get('co', co0)
+    kb0 = me.shape_keys.key_blocks[0] if me.shape_keys else None
+    def place(keep):  # pieces outside this pass leave (collapsed far away) so they cast no occlusion
+        co = co0.reshape(-1, 3).copy(); co[~keep] = (0.0, 0.0, -60.0)
+        me.vertices.foreach_set('co', co.ravel())
+        if kb0: kb0.data.foreach_set('co', co.ravel())
+        me.update()
+    jobs = [('albedo', 'DIFFUSE', samples, None), ('normal', 'NORMAL', samples, None), ('rough', 'ROUGHNESS', samples, None)]
+    jobs += [(f'ao{p}', 'AO', 48 if len(passes) > 1 else 64, p) for p in passes]
+    for kind, btype, smp, aop in jobs:
+        if aop is not None: place((vpass == 0) | (vpass == aop))
         im = _bake_image(f'SDP_bake_{kind}', size)
         for m in ob.data.materials:
             if not m or not m.use_nodes: continue
@@ -1503,6 +1715,7 @@ def bake_textures(ob, size=2048, samples=4):
         bpy.ops.object.bake(**kw)
         a = np.empty(size * size * 4, np.float32); im.pixels.foreach_get(a); out[kind] = a.reshape(size, size, 4)
         bpy.data.images.remove(im)
+    place(np.ones(nv, bool))
     for m in ob.data.materials:
         if m and m.use_nodes:
             t = m.node_tree.nodes.get('SDP_bake')
@@ -1517,6 +1730,38 @@ def bake_textures(ob, size=2048, samples=4):
         a = np.empty(size * size * 4, np.float32); im.pixels.foreach_get(a); out['skin'] = a.reshape(size, size, 4)[..., 0]
         sw.m.node_tree.nodes.remove(t)
     bpy.data.images.remove(im)
+    # which AO pass each texel takes, then the composite
+    if len(passes) > 1:
+        set_float(ob, 'aopass', vpass.astype(np.float32) / 8.0)
+        im = _bake_image('SDP_bake_pass', size)
+        pm = bpy.data.materials.get('SDP_passmask') or bpy.data.materials.new('SDP_passmask')
+        pm.use_nodes = True; nt = pm.node_tree; nt.nodes.clear()
+        o_ = nt.nodes.new('ShaderNodeOutputMaterial'); e_ = nt.nodes.new('ShaderNodeEmission'); a_ = nt.nodes.new('ShaderNodeAttribute')
+        a_.attribute_type = 'GEOMETRY'; a_.attribute_name = 'aopass'
+        nt.links.new(a_.outputs['Fac'], e_.inputs['Color']); nt.links.new(e_.outputs['Emission'], o_.inputs['Surface'])
+        with swapped_materials(ob, pm) as sw:
+            t = pm.node_tree.nodes.new('ShaderNodeTexImage'); t.image = im; pm.node_tree.nodes.active = t
+            scn.cycles.samples = 1
+            bpy.ops.object.bake(type='EMIT', use_clear=True, margin=16, margin_type='EXTEND')
+            a = np.empty(size * size * 4, np.float32); im.pixels.foreach_get(a); pmap = np.rint(a.reshape(size, size, 4)[..., 0] * 8).astype(np.int32)
+            pm.node_tree.nodes.remove(t)
+        bpy.data.images.remove(im); me.attributes.remove(me.attributes['aopass'])
+        ao = out[f'ao{passes[0]}'].copy()
+        for p in passes[1:]: ao[pmap == p] = out[f'ao{p}'][pmap == p]
+        out['ao'] = ao
+    else:
+        out['ao'] = out[f'ao{passes[0]}']
+    for p in passes: out.pop(f'ao{p}', None)
+    # the stubble mask (ORM blue): the beard area, dotted
+    if 'beard' in me.attributes:
+        im = _bake_image('SDP_bake_beard', size)
+        with swapped_materials(ob, _stubble_mask_material()) as sw:
+            t = sw.m.node_tree.nodes.new('ShaderNodeTexImage'); t.image = im; sw.m.node_tree.nodes.active = t
+            scn.cycles.samples = 1
+            bpy.ops.object.bake(type='EMIT', use_clear=True, margin=16, margin_type='EXTEND')
+            a = np.empty(size * size * 4, np.float32); im.pixels.foreach_get(a); out['beard'] = a.reshape(size, size, 4)[..., 0]
+            sw.m.node_tree.nodes.remove(t)
+        bpy.data.images.remove(im)
     return out
 
 def _srgb(l):
@@ -1568,7 +1813,8 @@ def _write_textures(cid, baked, suffix):
     ao = baked['ao'][..., 0]
     skin = np.clip(baked.get('skin', np.zeros_like(ao)), 0, 1)
     ao = skin * (0.6 + 0.4 * ao) + (1 - skin) * np.clip(ao, 0.25, 1.0)  # faces keep only soft contact shadows
-    orm = np.stack([ao, np.clip(baked['rough'][..., 0], 0.05, 1.0), np.zeros_like(ao)], -1)
+    stub = np.clip(baked['beard'], 0, 1) if 'beard' in baked else np.zeros_like(ao)
+    orm = np.stack([ao, np.clip(baked['rough'][..., 0], 0.05, 1.0), stub], -1)  # blue: where stubble grows (Part 20)
     sizes['orm'] = _save_webp('SDP_w_o', orm, os.path.join(OUT, f'{cid}_orm{suffix}.webp'), 92)
     return sizes
 
@@ -1682,8 +1928,11 @@ def mesh_arrays(ob, morphs=False):
     slot = np.zeros(len(me.vertices), np.int32)
     if 'slot' in me.attributes: me.attributes['slot'].data.foreach_get('value', slot)
     bi, bw = _game_weights(ob)
+    piece = np.zeros(len(me.vertices), np.int32)
+    if 'piece' in me.attributes: me.attributes['piece'].data.foreach_get('value', piece)
     out = {'position': to_game_np(co[src]).astype(np.float32), 'normal': to_game_np(cn[first]).astype(np.float32), 'uv': np.clip(uv[first], 0, 1),
-           'skinIndex': bi[src], 'skinWeight': bw[src], 'slot': slot[src].astype(np.uint8), 'index': inv.reshape(-1).astype(np.uint32), 'morphs': {}}
+           'skinIndex': bi[src], 'skinWeight': bw[src], 'slot': slot[src].astype(np.uint8), 'piece': piece[src].astype(np.uint8),
+           'index': inv.reshape(-1).astype(np.uint32), 'morphs': {}}
     if morphs and me.shape_keys:
         base = np.empty(len(me.vertices) * 3, np.float32); me.shape_keys.key_blocks[0].data.foreach_get('co', base); base = base.reshape(-1, 3)
         for kb in me.shape_keys.key_blocks:
@@ -1706,7 +1955,7 @@ def split_morphing(A):
     for sel in (tm, ~tm):
         if not sel.any(): out.append(None); continue
         t = tri[sel]; used = np.unique(t); remap = np.full(n, -1, np.int64); remap[used] = np.arange(len(used))
-        B = {k: A[k][used] for k in ('position', 'normal', 'uv', 'skinIndex', 'skinWeight', 'slot')}
+        B = {k: A[k][used] for k in ('position', 'normal', 'uv', 'skinIndex', 'skinWeight', 'slot', 'piece') if k in A}
         B['index'] = remap[t].reshape(-1).astype(np.uint32); B['morphs'] = {}
         if sel is tm:
             for name, (mi, md) in A['morphs'].items():
@@ -1746,12 +1995,13 @@ def write_sdm(cid, joint_table, lods, meta):
                  'position': put(A['position']), 'normal': put(nrm), 'uv': put(np.round(A['uv'] * 65535).astype(np.uint16)),
                  'skinIndex': put(A['skinIndex']), 'skinWeight': put(np.round(A['skinWeight'] * 255).astype(np.uint8)),
                  'slot': put(A['slot']), 'index': put(idx), 'indexCount': int(len(idx)), 'indexType': 'u16' if n < 65536 else 'u32', 'morphs': []}
+            if 'piece' in A: p['piece'] = put(A['piece'])
             for mname, (mi, md) in A['morphs'].items():
                 p['morphs'].append({'name': mname, 'count': int(len(mi)), 'index': put(mi), 'delta': put(md)})
             hp.append(p)
         hl.append({'parts': hp, 'tris': int(sum(pp['indexCount'] for pp in hp) // 3)})
-    header = {'format': 'sundown-sdm', 'version': 1, 'id': cid, 'bones': GAME_BONES, 'joints': {k: [round(c, 5) for c in v] for k, v in joint_table.items()},
-              'slots': SLOTS, 'lods': hl, **meta}
+    header = {'format': 'sundown-sdm', 'version': 2, 'id': cid, 'bones': GAME_BONES, 'joints': {k: [round(c, 5) for c in v] for k, v in joint_table.items()},
+              'slots': SLOTS, 'pieces': PIECES, 'lods': hl, **meta}
     hj = json.dumps(header, separators=(',', ':')).encode('utf-8')
     while len(hj) % 4: hj += b' '
     os.makedirs(OUT, exist_ok=True)
@@ -1813,14 +2063,17 @@ def build(cid, size=2048, lod_ratios=(0.38, 0.12), hair_lod=(0.55, 0.25)):
     race = max(spec['phenotype'].get('race', {'caucasian': 1}).items(), key=lambda kv: kv[1])[0]
     add_expressions(body, race)
     if spec.get('faceMorphs'): add_face_morphs(body)
-    clothes, info = dress_up(cid, arm, body, parts, spec['outfit'])
-    if spec.get('animeHair'): clothes += anime_hair(cid, body, joints_blender(arm, body), LM)
+    wardrobe = {**WARDROBES.get(spec.get('wardrobe'), {}), 'hats': not spec.get('animeHair')}
+    clothes, info = dress_up(cid, arm, body, parts, spec['outfit'], wardrobe)
+    hat_hair = info.pop('hatHair')
+    JB = joints_blender(arm, body)
+    if spec.get('animeHair'): clothes += anime_hair(cid, body, JB, LM)
     dress_materials(clothes, spec['outfit'])
     if spec.get('style') == 'toon':
         for m in body.data.materials: toon_skin(m, _hex(spec.get('toonSkin', '#f1d2bf')))
     eyes = [p for p in parts if p.name.split('.')[-1] in ('high-poly', 'low-poly')]
     mouth = [p for p in parts if p.name.split('.')[-1].startswith(('teeth', 'tongue'))]
-    hairs = [p for p in parts if p not in eyes and p not in mouth and p is not body]
+    hairs = [p for p in parts if p not in eyes and p not in mouth and p is not body] + hat_hair
     for e in eyes: strip_cornea(e); _set_eye_color(e, spec.get('eyeColor', 'brown')); set_slot(e, SLOT['eyes'])
     for p in mouth:
         if p.name.split('.')[-1].startswith('teeth'):
@@ -1832,15 +2085,23 @@ def build(cid, size=2048, lod_ratios=(0.38, 0.12), hair_lod=(0.55, 0.25)):
         if p.data.uv_layers: p.data.uv_layers[0].name = 'UVMap'
     for m in body.data.materials: skin_detail(m)
     style_of = {}
+    swing = 0
     for h in hairs:
-        st = h.name.split('.')[-1]
+        st = h.name.split('.')[-1].replace('_hat', '')
         style_of[h.name] = st
+        if 'piece' not in h.data.attributes: set_piece(h, 'base')
+        if st in ('long01', 'ponytail01', 'braid01'): swing += hair_weights(h, JB)
         set_slot(h, SLOT['brows'] if st.startswith('eyebrow') else SLOT['lashes'] if st.startswith('eyelashes') else SLOT['hair'])
         if st.startswith(('eyebrow', 'eyelashes')): transfer_expressions(body, h)
         if h.data.uv_layers: h.data.uv_layers[0].name = 'UVMap'
         for p in h.data.polygons: p.use_smooth = True
     if not body.data.attributes.get('slot'): set_slot(body, SLOT['skin'])
-    shells = beard(cid, body, LM, spec.get('beard'), spec.get('beardColor', spec.get('hairColor', '#3a281a')))
+    beards = spec.get('beards') or ([spec['beard']] if spec.get('beard') else [])
+    shells = beard(cid, body, LM, beards, spec.get('beardColor', spec.get('hairColor', '#3a281a')))
+    for c in clothes:
+        if c.name.split('.')[-1] in ('animelocks',): swing += hair_weights(c, JB)
+    for o in [body] + eyes + mouth + clothes:
+        if 'piece' not in o.data.attributes: set_piece(o, 'base')
     opaque = join([body] + eyes + mouth + clothes, f'SDP_{cid}.opaque')
     for p in opaque.data.polygons: p.use_smooth = True
     atlas_uv(opaque)
@@ -1863,7 +2124,15 @@ def build(cid, size=2048, lod_ratios=(0.38, 0.12), hair_lod=(0.55, 0.25)):
             'name': spec.get('name', cid),
             'textures': {'albedo': f'{cid}_albedo.webp', 'normal': f'{cid}_normal.webp', 'orm': f'{cid}_orm.webp', 'hair': 'hair_atlas.webp'},
             'height': round(J['hat'][1], 3), 'outfit': {k: {kk: vv for kk, vv in v.items() if isinstance(vv, (str, int, float, bool))} for k, v in spec['outfit'].items()},
-            'tints': spec.get('tints', {}), 'skirt': bool('skirt' in spec['outfit'] or spec['outfit'].get('coat', {}).get('tails')),
+            'tints': spec.get('tints', {}), 'skirt': 'skirt' in spec['outfit'],
+            'wardrobe': {'coats': info['coats'], 'vest': 'vest' in spec['outfit'] or bool(wardrobe.get('vest')),
+                         'bandana': 'bandana' in spec['outfit'] or bool(wardrobe.get('bandana')), 'shawl': bool(wardrobe.get('shawl')),
+                         'apron': bool(wardrobe.get('apron') and 'skirt' in spec['outfit']), 'hats': bool(wardrobe.get('hats')),
+                         'beards': [b for b in beards if BEARDS.get(b, (0, []))[1]]},
+            'defaults': {'coat': coat_style(spec['outfit']['coat']) if 'coat' in spec['outfit'] else None, 'vest': 'vest' in spec['outfit'],
+                         'bandana': 'bandana' in spec['outfit'], 'hat': spec['outfit'].get('hat', {}).get('style'), 'shawl': False, 'apron': False,
+                         'beard': spec.get('beard') if spec.get('beard') and BEARDS.get(spec['beard'], (0, []))[1] else None},
+            'stubble': BEARDS.get(spec.get('beard'), (0.0, []))[0] if spec.get('beard') else 0.0, 'hatSeat': info['hatSeat'], 'hairSwing': swing > 0,
             'morphs': list(EXPRESSIONS) + ([f'face.{k}' for k in FACE_MORPHS] if spec.get('faceMorphs') else []),
             'beard': spec.get('beard') or 'none', 'hairColor': spec.get('hairColor', '#3a281a'),
             'beardColor': spec.get('beardColor', spec.get('hairColor', '#3a281a')), 'style': spec.get('style', 'real')}
@@ -1871,6 +2140,7 @@ def build(cid, size=2048, lod_ratios=(0.38, 0.12), hair_lod=(0.55, 0.25)):
     write_index()
     arm.location.x = lineup_x(cid)
     bpy.ops.wm.save_mainfile()
+    info.pop('levels', None)
     return {'id': cid, 'seconds': round(time.time() - t0, 1), 'sdm_bytes': nbytes, 'tex': tex,
             'tris': [sum(len(A['index']) // 3 for _, _, A in parts_) for parts_ in lods], **info}
 
@@ -1882,6 +2152,10 @@ _M = lambda age, mus=0.55, wt=0.5, h=0.55, prop=0.6, **race: {'gender': 1.0, 'ag
                                                              'race': race or {'caucasian': 0.9, 'african': 0.05, 'asian': 0.05}}
 _F = lambda age, mus=0.45, wt=0.48, h=0.54, prop=0.65, cup=0.5, **race: {'gender': 0.0, 'age': age, 'muscle': mus, 'weight': wt, 'height': h, 'proportions': prop,
                                                                          'cupsize': cup, 'race': race or {'caucasian': 0.9, 'african': 0.05, 'asian': 0.05}}
+# what each kind of person can wear besides their own outfit (Part 20)
+WARDROBES = {'man': {'coats': ['duster', 'frock', 'jacket', 'sheepskin'], 'vest': True, 'bandana': True},
+             'woman': {'shawl': True, 'apron': True},
+             'woman_trousers': {'coats': ['duster', 'jacket', 'sheepskin'], 'vest': True, 'bandana': True}}
 _COWBOY = {'shirt': {'sleeve': 'long', 'fabric': 'cotton'}, 'vest': {'fabric': 'wool'}, 'trousers': {'tucked': True, 'fabric': 'denim'}, 'boots': {},
            'belt': {}, 'bandana': {}, 'hat': {'style': 'cattleman'}}
 _DRESS = {'bodice': {'sleeve': 'long', 'fabric': 'cotton'}, 'skirt': {'length': 'ankle', 'fabric': 'wool'}, 'stockings': {'fabric': 'wool'}, 'boots': {}}
@@ -1997,6 +2271,143 @@ CAST = {
              'tints': {'dress': '#e9e4da', 'skirt': '#2b2f55', 'belt': '#a3242f', 'stockings': '#1a1a1a', 'boots': '#1e1814', 'bandana': '#c8283a'}},
 }
 
+for _c in ('eli', 'cowboy_a', 'outlaw_a', 'worker_a', 'townsman_a'): CAST[_c].update(wardrobe='man', beards=list(BEARD_STYLES))
+for _c in ('townswoman_a', 'townswoman_b', 'mae', 'june'): CAST[_c]['wardrobe'] = 'woman'
+CAST['ranchwoman_a']['wardrobe'] = 'woman_trousers'
+
+# ------------------------------------------------------------------ hats: one shared model (Part 20)
+HAT_REF = (0.0915, 0.1075)   # the crown's inner radii the hats are built for; the game scales each to a person's hatSeat
+HAT_STYLES = ['flat', 'cattleman', 'stetson', 'bowler', 'gambler', 'slouch', 'top', 'bonnet']
+_HAT = {  # crown height, brim (side, front/back), side curl (- droops), centre crease, crown shape
+    'flat': (0.08, (0.085, 0.1), 0.004, 0.0, 'straight'), 'cattleman': (0.105, (0.075, 0.095), 0.04, 0.024, 'pinch'),
+    'stetson': (0.12, (0.09, 0.11), 0.045, 0.024, 'pinch'), 'bowler': (0.1, (0.035, 0.045), 0.012, -0.01, 'dome'),
+    'gambler': (0.068, (0.092, 0.102), 0.008, 0.0, 'straight'), 'slouch': (0.095, (0.085, 0.1), -0.03, 0.014, 'soft'),
+    'top': (0.175, (0.04, 0.05), 0.02, 0.0, 'flare'), 'bonnet': (0.1, (0.05, 0.06), 0.0, 0.0, 'bonnet')}
+
+def hat_mesh(name, style, segs=40):
+    """One hat on the reference head: band seat at z=0, centred on the origin, the front towards -Y (Blender)."""
+    rx, ry = HAT_REF; cx = cy = 0.0; seat = 0.0
+    H, brim, curl, crease, shape = _HAT[style]
+    bm = bmesh.new(); slot_of = {}
+    ang = [2 * math.pi * k / segs for k in range(segs)]
+    rim = (lambda a: 0.012 - 0.1 * max(0.0, -math.cos(a)) ** 1.6) if shape == 'bonnet' else (lambda a: 0.0)  # bonnet: down the back of the head
+    def ring(sx, sy, zf):
+        return [bm.verts.new((cx + sx * math.sin(a), cy - sy * math.cos(a), zf(a))) for a in ang]
+    def bridge(r0, r1, slot):
+        for k in range(segs):
+            f = bm.faces.new((r0[k], r0[(k + 1) % segs], r1[(k + 1) % segs], r1[k])); slot_of[f] = slot
+    rings = []
+    for i in range(7):
+        u = i / 6
+        if shape in ('dome', 'bonnet'): taper = math.cos(u * 1.2) ** 0.5
+        elif shape == 'flare': taper = 1 + 0.06 * u
+        elif shape == 'soft': taper = 1 - 0.14 * u ** 1.6
+        else: taper = 1 - 0.1 * u ** 1.3
+        pinch = (lambda a, u=u: 1 - 0.12 * u * max(0.0, -math.cos(a)) ** 3) if shape == 'pinch' else (lambda a: 1.0)
+        grow = 1.06 if shape == 'bonnet' else 1.0
+        rings.append([bm.verts.new((cx + rx * grow * taper * pinch(a) * math.sin(a), cy - ry * grow * taper * pinch(a) * math.cos(a),
+                                    seat + rim(a) * (1 - u) + H * u)) for a in ang])
+    for i in range(6): bridge(rings[i], rings[i + 1], 'hat')
+    top = rings[-1]
+    cen = bm.verts.new((cx, cy, seat + H - crease))
+    for k in range(segs):
+        f = bm.faces.new((top[k], top[(k + 1) % segs], cen)); slot_of[f] = 'hat'
+    if shape in ('pinch', 'soft'):
+        for k, v in enumerate(top): v.co.z -= crease * 0.55 * abs(math.cos(ang[k])) ** 2
+    if shape != 'bonnet':
+        bh = 0.035 if style == 'top' else 0.03
+        b0 = ring(rx + 0.002, ry + 0.002, lambda a: seat + 0.002); b1 = ring(rx * 0.995 + 0.002, ry * 0.995 + 0.002, lambda a: seat + bh)
+        bridge(b0, b1, 'band')
+        droop = 0.02 if shape == 'soft' else 0.0
+        def brim_ring(f, dz=0.0):
+            return ring(rx + brim[0] * f, ry + brim[1] * f, lambda a: seat - 0.002 + dz + curl * (f ** 2) * abs(math.sin(a)) ** 2.2
+                        - (0.012 + droop) * f * abs(math.cos(a)) ** 2)
+        top_r = [ring(rx, ry, lambda a: seat - 0.002)] + [brim_ring(f) for f in (0.33, 0.66, 1.0)]
+        bot_r = [ring(rx, ry, lambda a: seat - 0.007)] + [brim_ring(f, -0.005) for f in (0.33, 0.66, 1.0)]
+    else:  # a poke brim framing the face, fading out towards the back; a ribbon along the rim
+        fw = [max(0.0, math.cos(a)) ** 0.7 for a in ang]
+        def poke(f, dz=0.0):
+            return [bm.verts.new((cx + (rx * 1.06 + brim[0] * f * fw[k]) * math.sin(a), cy - (ry * 1.06 + brim[1] * f * fw[k]) * math.cos(a),
+                                  seat + rim(a) + 0.03 * f * fw[k] + dz)) for k, a in enumerate(ang)]
+        b0 = [bm.verts.new((cx + rx * 1.07 * math.sin(a), cy - ry * 1.07 * math.cos(a), seat + rim(a) + 0.001)) for a in ang]
+        b1 = [bm.verts.new((cx + rx * 1.065 * math.sin(a), cy - ry * 1.065 * math.cos(a), seat + rim(a) + 0.018)) for a in ang]
+        bridge(b0, b1, 'band')
+        top_r = [poke(0.0)] + [poke(f) for f in (0.5, 1.0)]
+        bot_r = [poke(0.0, -0.004)] + [poke(f, -0.004) for f in (0.5, 1.0)]
+    for i in range(len(top_r) - 1):
+        bridge(top_r[i], top_r[i + 1], 'hat')
+        bridge(bot_r[i + 1], bot_r[i], 'hat')
+    bridge(top_r[-1], bot_r[-1], 'hat')
+    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-5)
+    bmesh.ops.dissolve_degenerate(bm, edges=bm.edges[:], dist=1e-6)
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    me = bpy.data.meshes.new(name); bm.to_mesh(me)
+    slots = np.zeros(len(me.vertices), np.int32)
+    for f, s_ in slot_of.items():
+        if not f.is_valid: continue
+        for v in f.verts: slots[v.index] = max(slots[v.index], SLOT[s_])
+    bm.free()
+    ob = new_object(name, me)
+    a = me.attributes.new('slot', 'INT', 'POINT'); a.data.foreach_set('value', slots)
+    a = me.attributes.new('piece', 'INT', 'POINT'); a.data.foreach_set('value', np.full(len(me.vertices), HAT_STYLES.index(style), np.int32))
+    set_game_weights(ob, [{'hat': 1.0}] * len(me.vertices))
+    _metric_uv(ob)
+    for p in me.polygons: p.use_smooth = True
+    return ob
+
+def _split_by_piece(A, n):
+    """Corner-split arrays -> one array dict per piece value 0..n-1 (triangles by their first corner)."""
+    tri = A['index'].reshape(-1, 3); tp = A['piece'][tri[:, 0]]
+    out = []
+    for k in range(n):
+        t = tri[tp == k]
+        if not len(t): out.append(None); continue
+        used = np.unique(t); remap = np.full(len(A['position']), -1, np.int64); remap[used] = np.arange(len(used))
+        B = {kk: A[kk][used] for kk in ('position', 'normal', 'uv', 'skinIndex', 'skinWeight', 'slot')}
+        B['piece'] = np.zeros(len(used), np.uint8); B['index'] = remap[t].reshape(-1).astype(np.uint32); B['morphs'] = {}
+        out.append(B)
+    return out
+
+def build_hats(size=1024):
+    """assets/people/hats.sdm (every style, two LODs) and hats_albedo|normal|orm.webp: the hats everyone wears."""
+    t0 = time.time()
+    for o in [o for o in bpy.data.objects if o.name.startswith('SDP_hats')]: bpy.data.objects.remove(o, do_unlink=True)
+    hats = [hat_mesh(f'SDP_hats.{st}', st) for st in HAT_STYLES]
+    felt, ribbon = fabric('felt'), fabric('silk')
+    for h in hats:
+        h.data.materials.clear(); h.data.materials.append(felt); h.data.materials.append(ribbon)
+        sl = np.zeros(len(h.data.vertices), np.int32); h.data.attributes['slot'].data.foreach_get('value', sl)
+        for p in h.data.polygons: p.material_index = 1 if sl[p.vertices[0]] == SLOT['band'] else 0
+    allh = join(hats, 'SDP_hats_all')
+    me = allh.data
+    pc = np.zeros(len(me.vertices), np.int32); me.attributes['piece'].data.foreach_get('value', pc)
+    co = _coords(allh); shift = np.zeros_like(co); shift[:, 0] = (pc - (len(HAT_STYLES) - 1) / 2) * 0.5 - 60.0
+    me.vertices.foreach_set('co', (co + shift).ravel()); me.update()  # apart (and away from the people) for the bake
+    if not me.uv_layers.get('atlas'): me.uv_layers.new(name='atlas')
+    me.uv_layers.active = me.uv_layers['atlas']
+    for o in bpy.context.view_layer.objects: o.select_set(False)
+    allh.select_set(True); bpy.context.view_layer.objects.active = allh
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.003, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
+    bpy.ops.uv.average_islands_scale(); bpy.ops.uv.pack_islands(rotate=True, margin=0.004)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    me.attributes['piece'].name = 'hatstyle'  # (not wardrobe pieces: one AO pass)
+    baked = bake_textures(allh, size)
+    me.attributes['hatstyle'].name = 'piece'
+    sizes = _write_textures('hats', baked, '')
+    me.vertices.foreach_set('co', co.ravel()); me.update()
+    A = mesh_arrays(allh)
+    lods = [[(st, 'hat', B) for st, B in zip(HAT_STYLES, _split_by_piece(A, len(HAT_STYLES))) if B is not None]]
+    low = decimated(allh, 0.4, 'SDP_hats_lod1')
+    lods.append([(st, 'hat', B) for st, B in zip(HAT_STYLES, _split_by_piece(mesh_arrays(low), len(HAT_STYLES))) if B is not None])
+    bpy.data.objects.remove(low, do_unlink=True)
+    allh.hide_render = True; allh.hide_viewport = True
+    meta = {'kind': 'hats', 'name': 'Hats', 'ref': list(HAT_REF), 'styles': HAT_STYLES,
+            'textures': {'albedo': 'hats_albedo.webp', 'normal': 'hats_normal.webp', 'orm': 'hats_orm.webp'}}
+    path, nbytes = write_sdm('hats', {'root': (0.0, 0.0, 0.0)}, lods, meta)
+    write_index()
+    return {'seconds': round(time.time() - t0, 1), 'bytes': nbytes, 'tex': sizes, 'tris': [sum(len(B['index']) // 3 for _, _, B in l) for l in lods]}
+
 def write_index():
     """assets/people/people.json: every exported model with what the game needs to pick it (roles, named people)."""
     models = []
@@ -2005,11 +2416,13 @@ def write_index():
         with open(os.path.join(OUT, f), 'rb') as fh:
             head = fh.read(8); hl = struct.unpack('<I', head[4:8])[0]; h = json.loads(fh.read(hl).decode('utf-8'))
         cid = h['id']; spec = CAST.get(cid, {})
+        if h.get('kind') == 'hats': continue
         models.append({'id': cid, 'file': f, 'name': h.get('name', cid), 'gender': h.get('gender'), 'style': h.get('style', 'real'),
                        'roles': spec.get('roles', h.get('roles', [])), 'people': spec.get('people', []), 'height': h.get('height'),
                        'tris': [l['tris'] for l in h['lods']], 'bytes': os.path.getsize(os.path.join(OUT, f)),
                        'textures1k': all(os.path.exists(os.path.join(OUT, h['textures'][k].replace('.webp', '_1k.webp'))) for k in ('albedo', 'normal', 'orm'))})
-    data = {'format': 'sundown-people', 'version': 1, 'hairAtlas': 'hair_atlas.webp', 'models': models}
+    data = {'format': 'sundown-people', 'version': 2, 'hairAtlas': 'hair_atlas.webp', 'models': models,
+            'hats': 'hats.sdm' if os.path.exists(os.path.join(OUT, 'hats.sdm')) else None}
     with open(os.path.join(OUT, 'people.json'), 'w', encoding='utf-8') as fh: json.dump(data, fh, indent=1)
     return len(models)
 

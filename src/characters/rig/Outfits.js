@@ -135,8 +135,17 @@ function applyOverrides(look, opts) {
   else if (o === 'shirt') { look.coat = null; }
   if (opts.hat !== undefined) look.hat = { ...look.hat, style: opts.hat || 'none' };
   const c = opts.colors || {};
+  // Added in Part 20 (wardrobe, tailor, barber): pieces on or off, the beard style and its growth (0..1)
+  if (opts.vest === true) look.vest = look.vest || { color: c.vest || '#3a2c22' }; else if (opts.vest === false) look.vest = null;
+  if (opts.bandana === true) look.bandana = look.bandana || { color: c.bandana || '#8a3b1e' }; else if (opts.bandana === false) look.bandana = null;
+  if (opts.shawl === true) look.shawl = look.shawl || { color: c.shawl || '#6a4a5a' }; else if (opts.shawl === false) look.shawl = null;
+  if (opts.apron === true) look.apron = look.apron || { color: c.apron || '#d8d0c0' }; else if (opts.apron === false) look.apron = null;
+  if (opts.beard && look.beard) look.beard = { ...look.beard, style: opts.beard };
+  if (typeof opts.beardGrow === 'number' && look.beard) look.beard = { ...look.beard, grow: Math.max(0, Math.min(1, opts.beardGrow)) };
+  if (c.band) look.hat = { ...look.hat, band: c.band };
+  if (c.fleece && look.coat) look.coat = { ...look.coat, fleece: c.fleece };
   const set = (key, field = 'color') => { if (c[key] && look[key]) look[key] = { ...look[key], [field]: c[key] }; };
-  ['shirt', 'vest', 'coat', 'pants', 'boots', 'bandana', 'dress', 'gloves'].forEach((k) => set(k));
+  ['shirt', 'vest', 'coat', 'pants', 'boots', 'bandana', 'dress', 'gloves', 'shawl', 'apron', 'belt'].forEach((k) => set(k));
   if (c.hat) look.hat = { ...look.hat, color: c.hat };
   if (c.hair) { look.hair = { ...look.hair, color: c.hair }; look.beard = { ...look.beard, color: c.hair }; }
   if (c.skin) look.skin = c.skin;

@@ -36,14 +36,22 @@
   <div id="ui-root"></div>
   <div id="touch-root"></div>
   <aside class="sd-panel tc-help" id="help">
-    <h2 class="sd-title">Part 19 test: real people</h2>
-    <p>The Blender-made cast (tools/blender/people.py) in a row: every named character and every townsfolk model. Pick one (or All), then a state or a face. "Townsfolk" spawns a crowd of generic people (same models, their own faces, colours, hats and beards). F1: every TUNING value.</p>
+    <h2 class="sd-title">Part 19–20 test: real people and their wardrobe</h2>
+    <p>The Blender-made cast (tools/blender/people.py) in a row: every named character and every townsfolk model. Pick one (or All), then a state, a face or clothes (Part 20: coats, hats, vest, bandana, shawl, apron, beard; what a model doesn't have is skipped). "Townsfolk" spawns a crowd of generic people (same models, their own faces, colours, hats and beards). "death" falls as a physics ragdoll. F1: every TUNING value.</p>
     <div class="tc-row">
       <select id="who" aria-label="Which person"></select>
       <button class="sd-button" type="button" id="crowd">Townsfolk</button>
       <button class="sd-button" type="button" id="cast">The cast</button>
     </div>
     <div class="tc-row tc-states" id="faces"></div>
+    <div class="tc-row" id="wear">
+      <select id="wCoat" aria-label="Coat"><option value="">no coat</option><option>duster</option><option>frock</option><option>jacket</option><option>sheepskin</option></select>
+      <select id="wHat" aria-label="Hat"><option value="">no hat</option><option>flat</option><option>cattleman</option><option>stetson</option><option>bowler</option><option>gambler</option><option>slouch</option><option>top</option><option>bonnet</option></select>
+      <select id="wBeard" aria-label="Beard"><option>none</option><option>stubble</option><option>short</option><option>full</option><option>mustache</option><option>goatee</option><option>chops</option></select>
+      <label><input type="checkbox" id="wVest"> vest</label><label><input type="checkbox" id="wBandana"> bandana</label>
+      <label><input type="checkbox" id="wShawl"> shawl</label><label><input type="checkbox" id="wApron"> apron</label>
+      <button class="sd-button" type="button" id="wApply">Dress</button>
+    </div>
     <div class="tc-row tc-states" id="states"></div>
     <div class="tc-slider"><span>Walk speed</span><input type="range" id="speed" min="0" max="7" step="0.1" value="0"><span id="speedOut">0</span></div>
     <div class="tc-row">
@@ -124,6 +132,14 @@
       }));
       $('states').append(b);
     }
+    // ---------- Part 20: clothes (opts.wear overrides what the look or the model's defaults say)
+    const dress = (list = targets()) => {
+      const wear = { coat: $('wCoat').value || null, hat: $('wHat').value || null, beard: $('wBeard').value, grow: 0,
+        vest: $('wVest').checked, bandana: $('wBandana').checked, shawl: $('wShawl').checked, apron: $('wApron').checked };
+      list.forEach((h) => h.setLook({ wear }));
+    };
+    $('wApply').addEventListener('click', () => dress());
+    window.__dress = (wear, which = 'all') => { const list = which === 'all' ? people.map((n) => n.h) : [people[which]?.h].filter(Boolean); list.forEach((h) => h.setLook({ wear })); window.__tick(2); };
     let walkSpeed = 0;
     $('speed').addEventListener('input', (e) => { $('speedOut').textContent = e.target.value; walkSpeed = Number(e.target.value); });
     let skel = null;
@@ -169,7 +185,10 @@
         const h = n.h, rig = h.rig, f = rig.faceMeshes[0];
         r.people.push({ label: n.label, model: h.modelId, lods: rig.tris, faceMorphs: f ? Object.keys(f.morphTargetDictionary || {}).length : 0,
           hips: rig.skel ? +rig.skel.rest[3 * 1 + 1].toFixed(3) : null, skirt: h.animator.hasSkirt, scale: +h.object3d.scale.x.toFixed(3),
-          expr: Array.from(h.animator.expr).map((v) => +v.toFixed(2)) });
+          expr: Array.from(h.animator.expr).map((v) => +v.toFixed(2)),
+          wear: rig.person?.wear ? { coat: rig.person.wear.coat, hat: rig.person.wear.hat, beard: rig.person.wear.beard, mask: rig.person.mask } : null,
+          hatShown: !!rig.hatMesh?.visible, drawnTris: rig.meshes?.[0]?.children.reduce((a, m) => a + (m.geometry.index ? m.geometry.index.count / 3 : 0), 0) | 0,
+          ragdoll: h.animator.phys?.active ? { settled: h.animator.phys.settled } : null });
       }
       return r;
     };

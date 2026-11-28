@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { BONES, B, OFFSET, PARENT, TUNING as BONE_TUNING } from './rig/Bones.js';
 import { buildHumanGeometry, LODS, LOD_HERO, LOD_HIGH, LOD_HERO_HIGH } from './rig/BodyParts.js';
 import { DETAIL } from '../render/TextureDetail.js';
-import { personalize, personMaterials, TUNING as PEOPLE_TUNING } from './people/RealPeople.js';
+import { personalize, personMaterials, acquireSubset, releaseSubset, hatGeometry, PEOPLE, TUNING as PEOPLE_TUNING } from './people/RealPeople.js';
 
 /**
- * A procedural, skinned, mid-poly human: one THREE.Skeleton (32 bones) shared by three SkinnedMesh LODs,
+ * A procedural, skinned, mid-poly human: one THREE.Skeleton (34 bones) shared by three SkinnedMesh LODs,
  * attach points for weapons and props, and invisible hit boxes that carry the entity contract's hitZone.
  * Geometry is cached by look, so identical NPCs share buffers. The animator (HumanAnimator.js) poses the bones.
  */
@@ -130,6 +130,7 @@ export class HumanRig {
     const root = this.object3d;
     this.person = personalize(model, look, opts);
     this.materials = personMaterials(model, this.person);
+    this._parts = []; // Part 20: [{ part, meshes }] so a change of clothes can swap in another subset
     const make = (geo, mat, name) => {
       const m = new THREE.SkinnedMesh(geo, mat);
       m.name = name; m.bind(this.skeleton);
@@ -140,24 +141,43 @@ export class HumanRig {
     this.meshes = model.lods.map((parts, i) => {
       const grp = new THREE.Group(); grp.name = `${root.name}:LOD${i}`;
       for (const part of parts) {
-        const hair = part.material === 'hair';
-        const m = make(part.geo, hair ? this.materials.hair : this.materials.body, `${grp.name}:${part.name}`);
+        const hair = part.material === 'hair', geo = acquireSubset(part, this.person.mask), entry = { part, geo, meshes: [] };
+        const m = make(geo, hair ? this.materials.hair : this.materials.body, `${grp.name}:${part.name}`);
         m.castShadow = !hair && i < TUNING.castShadowLods; m.receiveShadow = i === 0;
-        grp.add(m);
+        grp.add(m); entry.meshes.push(m);
         if (part.morphs.length) this._faceMesh(m);
         if (this.materials.outline && !hair && i < 2) {
-          const o = make(part.geo, this.materials.outline, `${grp.name}:${part.name}:outline`);
-          o.castShadow = false; o.receiveShadow = false; grp.add(o);
+          const o = make(geo, this.materials.outline, `${grp.name}:${part.name}:outline`);
+          o.castShadow = false; o.receiveShadow = false; grp.add(o); entry.meshes.push(o);
           if (part.morphs.length) this._faceMesh(o);
         }
+        this._parts.push(entry);
       }
       grp.visible = i === 0;
       root.add(grp);
       return grp;
     });
     this.tris = model.tris;
-    if (this.person.hatOff) this.bones[B.hat].scale.setScalar(1e-4);
+    if (model.pieces) this._hat(); // Part 20: the shared hat on this head
+    else if (this.person.hatOff) this.bones[B.hat].scale.setScalar(1e-4);
   }
+  /** Part 20: puts on, swaps or takes off the person's hat (a shared mesh on the hat bone, sized to their head). */
+  _hat() {
+    const style = this.person.wear?.hat, seat = this.model.hatSeat;
+    if (!style || !seat || !this.materials.hat) { if (this.hatMesh) this.hatMesh.visible = false; return; }
+    const lod = this.lod ?? 0, geo = hatGeometry(style, lod > 0 ? 1 : 0); if (!geo) return;
+    if (!this.hatMesh) {
+      const m = new THREE.Mesh(geo, this.materials.hat); m.name = 'hat'; m.raycast = () => {};
+      const j = this.model.header.joints.hat, ref = PEOPLE.hats.ref, sx = seat[3] / ref[0], sz = seat[4] / ref[1];
+      m.position.set(seat[0] - j[0], seat[1] - j[1], seat[2] - j[2]); m.scale.set(sx, (sx + sz) / 2, sz);
+      m.castShadow = true; m.receiveShadow = false;
+      this.bones[B.hat].add(m); this.hatMesh = m;
+    }
+    this.hatMesh.geometry = geo; this.hatMesh.userData.style = style;
+    this.hatMesh.visible = lod < 3;
+  }
+  /** Part 20: the coat tails swing (the animator asks). */
+  get hasTails() { return this.model ? !!(this.model.skirt || this.person?.wear?.tails || (!this.model.pieces && this.model.header.outfit?.coat?.tails)) : false; }
   _faceMesh(m) {
     const dict = m.morphTargetDictionary || {}, inf = m.morphTargetInfluences;
     for (const [name, v] of Object.entries(this.person.face)) if (dict[name] !== undefined) inf[dict[name]] = v;
@@ -171,6 +191,7 @@ export class HumanRig {
     if (i === this.lod) return;
     this.lod = i;
     this.meshes.forEach((m, k) => { m.visible = k === i; });
+    if (this.hatMesh) { this.hatMesh.visible = i < 3 && !!this.person?.wear?.hat; this.hatMesh.castShadow = i < TUNING.castShadowLods; if (this.hatMesh.visible) this._hat(); }
   }
 
   /** Picks a LOD from camera distance with hysteresis. Returns the LOD. */
@@ -185,10 +206,19 @@ export class HumanRig {
 
   /** Added in Part 13: swaps in the body for a new look (same skeleton, so poses and attachments carry over). */
   setLook(look, hero = false, opts = {}) {
-    if (this.model) { // real people keep their clothes; colours, hat on/off and beard follow the look
+    if (this.model) { // real people: colours, wardrobe pieces, hat and beard follow the look
       const p = personalize(this.model, look, opts);
-      this.person.tints.set(p.tints); this.person.vis.set(p.vis); this.person.hatOff = p.hatOff;
-      this.bones[B.hat].scale.setScalar(p.hatOff ? 1e-4 : 1);
+      this.person.tints.set(p.tints); this.person.vis.set(p.vis); this.person.hatOff = p.hatOff; this.person.stubble.set(p.stubble);
+      this.person.wear = p.wear;
+      if (p.mask !== this.person.mask) {
+        this.person.mask = p.mask;
+        for (const e of this._parts) {
+          const g = acquireSubset(e.part, p.mask);
+          for (const m of e.meshes) m.geometry = g;
+          releaseSubset(e.part, e.geo); e.geo = g;
+        }
+      }
+      if (this.model.pieces) this._hat(); else this.bones[B.hat].scale.setScalar(p.hatOff ? 1e-4 : 1);
       this.look = look;
       return;
     }
@@ -201,6 +231,7 @@ export class HumanRig {
     this.skeleton.dispose();
     if (this._geo) release(this._geo);
     if (this.materials) for (const m of Object.values(this.materials)) m?.dispose(); // per-person materials; textures and geometry are shared
+    if (this._parts) { for (const e of this._parts) releaseSubset(e.part, e.geo); this._parts.length = 0; }
     this.meshes.length = 0; this.faceMeshes.length = 0;
   }
 }

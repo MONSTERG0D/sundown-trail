@@ -27,6 +27,9 @@ const STORE_TONICS = [...TONICS, 'snake_oil', 'chewing_tobacco'];
 const DOCTOR_TONICS = [...TONICS, 'potent_health_tonic'];
 const HORSE_CARE = ['hay', 'carrots', 'horse_brush', 'horse_reviver', 'sugar_cubes', 'horse_ointment', 'horse_stimulant'];
 const CLOTHES = ['hat_flat_brim', 'hat_cattleman', 'hat_bowler', 'hat_gambler', 'coat_duster', 'coat_sheepskin', 'vest'];
+// Added in Part 20: the tailor carries every hat and coat (the wardrobe wears them; dyes and the barber are services)
+const TAILOR = { Hats: ['hat_flat_brim', 'hat_cattleman', 'hat_stetson', 'hat_bowler', 'hat_gambler', 'hat_slouch', 'hat_top'],
+  Coats: ['coat_duster', 'coat_frock', 'coat_jacket', 'coat_sheepskin'], Other: ['vest', 'bandana'] };
 const DRINKS = [{ id: 'whiskey', name: 'Whiskey', price: 0.25, drunk: 1, text: 'Burns all the way down.' }, { id: 'beer', name: 'Beer', price: 0.15, drunk: 0.5, text: 'Warm, flat, welcome.' }, { id: 'mezcal', name: 'Mezcal', price: 0.3, drunk: 1.3, text: 'Smoke and fire.' }, { id: 'coffee_cup', name: 'Coffee', price: 0.1, drunk: -1, text: 'Black as tar. Clears the head.' }];
 
 /** Every shop and counter. hours [open, close) on a 24 h clock; close may pass midnight. */
@@ -46,6 +49,10 @@ export const SHOPS = {
   cb_saloon: { name: 'The Brass Rail Saloon', keeperName: 'Lou Tanner', keeperRole: 'bartender', hours: [10, 2], sells: { Food: ['canned_beans', 'coffee', 'cornbread'] }, buys: [], drinks: ['whiskey', 'beer', 'coffee_cup'], rumors: true },
   cb_sheriff: { name: "Sheriff's Office", keeper: false, hours: [0, 24], sells: {}, buys: [], services: ['bounty'] },
   cb_post: { name: 'Post Office & Telegraph', keeperName: 'June Whitfield', keeperRole: 'townswoman', hours: [7, 19], sells: {}, buys: [], services: ['bounty'], rumors: true },
+  cb_tailor: { name: 'Pemberton Tailoring & Hats', keeperName: 'Agnes Pemberton', keeperRole: 'townswoman', hours: [8, 19], sells: TAILOR, buys: [], services: ['tailor'],
+    welcome: ['Mind the pins. What are we making you?', 'A man is half his hat, Mr. Hale.', 'Good cloth, honest seams. Have a look.'] },
+  cb_barber: { name: "Sal's Barber & Bathhouse", keeperName: 'Sal Moretti', keeperRole: 'townsman', hours: [7, 20], sells: {}, buys: [], services: ['barber', 'bath'], rumors: true,
+    welcome: ['Sit, sit. Hot towel?', 'You look like a man who slept on the trail.', 'Shave and a haircut, two bits!'] },
   cb_doctor: { name: 'Dr. Abernathy, Physician', keeperName: 'Dr. Silas Abernathy', keeperRole: 'gentleman', hours: [8, 18], sells: { Tonics: DOCTOR_TONICS }, buys: [], services: ['doctor'] },
   sm_store: { name: 'Saltmesa Trading Post', keeperName: 'Rosa Ibarra', keeperRole: 'ranchwoman', hours: [7, 20], sells: { Food: SM_PANTRY, Tonics: STORE_TONICS, Ammunition: ALL_AMMO, Horse: HORSE_CARE }, buys: ['valuable', 'pelt'] },
   sm_butcher: { name: 'Saltmesa Butcher', keeperName: 'Tomas Reyes', keeperRole: 'worker', hours: [6, 18], sells: { Food: ['meat_small_cooked'] }, buys: ['pelt', 'material'] },
@@ -226,7 +233,7 @@ export default class Shops extends System {
     const g = this.game, wallet = g.sys('wallet'), pl = g.player, sky = g.sys('sky');
     const pay = (amt, why) => { if (wallet.spend(amt, why)) return true; g.ui.notify("You can't afford that."); return false; };
     if (kind === 'bath') {
-      if (!this.isOpen('cb_hotel') || !pay(0.75, 'bath')) return false;
+      if (!this.isOpen(SHOPS[shopId]?.services?.includes('bath') ? shopId : 'cb_hotel') || !pay(0.75, 'bath')) return false;
       g.ui.closeAll(); await g.ui.fade(true, 0.6);
       sky.setTime(((sky.timeOfDay ?? 12) + 0.5) % 24); pl.stamina = 100; pl.dirt = 0;
       await g.ui.fade(false, 0.6); g.ui.notify('A long hot bath. You feel like a new man.');
@@ -363,6 +370,8 @@ export default class Shops extends System {
         if (h) { this.sel = `horse${i}`; prev.innerHTML = `<img src="${this._icon('horse')}" alt=""><b>${h.name}</b><div>A ${h.coat} ${h.breed}. ${BREED_NOTES[h.breed] || ''}</div><div class="sd-hint">Your current horse stays here at the livery.</div>`; prev.append(ui.button('Buy this horse', () => this.buyHorse(i), { primary: true })); }
       } else if (this.tab === 'services') {
         const sv = S.services || [];
+        if (sv.includes('tailor')) prev.append(ui.button('Dye and alter your clothes', () => ui.openScreen('tailor'), { primary: true }), ui.button('Your wardrobe (what you own)', () => ui.openScreen('wardrobe')));
+        if (sv.includes('barber')) prev.append(ui.button("Sit in the barber's chair", () => ui.openScreen('barber'), { primary: true }));
         if (sv.includes('bath')) prev.append(ui.button('Take a bath ($0.75)', () => this.service('bath')));
         if (sv.includes('room')) prev.append(ui.button('Rent a room and sleep ($1.00)', () => this.service('room')));
         if (sv.includes('doctor')) prev.append(ui.button(`See the doctor ($2.00) · health ${Math.round(g.player.health)}`, () => this.service('doctor')));

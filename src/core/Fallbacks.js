@@ -83,6 +83,7 @@ export const FALLBACKS = {
   sfx: {}, ambience: {}, music: { setMood: noop },
   ranch: { level: () => 0, upgrade: no, dailyIncome: () => 0 },
   companions: { recruit: no, has: no, list: empty },
+  wardrobe: { wear: no, dye: no, shave: no, owned: empty, coldFactor: () => 1, beardGrowth: () => 0, open: no }, // Part 20
   hud: {}, map: {}, menus: {},
   missions: { active: null, register: noop, start: no, complete: noop, fail: noop, available: empty },
   encounters: { active: null, trigger: no },

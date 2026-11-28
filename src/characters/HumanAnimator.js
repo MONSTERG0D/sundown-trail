@@ -4,15 +4,16 @@ import { sampleTrack, smoother01 } from './anim/Curves.js';
 import { qFromEuler, qMul, qSlerp, qIdentity, qInvert, qRotate, qAxisAngle } from './anim/QMath.js';
 import { solveTwoBone } from './anim/IK.js';
 import { Locomotion, TUNING as LOCO } from './anim/Locomotion.js';
-import { CoatSprings, Kick, HitReaction, Ragdoll, TUNING as SEC } from './anim/Secondary.js';
+import { CoatSprings, HairSprings, Kick, HitReaction, Ragdoll, TUNING as SEC } from './anim/Secondary.js';
 import { EXPRESSIONS } from './people/RealPeople.js';
+import { PhysRagdoll } from './anim/PhysRagdoll.js';
 
 /**
- * Drives a HumanRig's 32 bones. Layers, in order:
+ * Drives a HumanRig's 34 bones. Layers, in order:
  *   1. base: procedural locomotion (idle/walk/run/sprint/crouch) or a keyframed clip (Hermite-sampled)
  *   2. upper body: aim, reload, wave, talk… clips override only the bones they key (masked)
  *   3. additive procedural: breathing, lean into turns, landing squash, hit reactions, recoil, aim and look-at
- *   4. ragdoll-lite death, 5. two-bone foot IK on terrain, 6. duster/dress/hat springs, 7. blinks and jaw
+ *   4. ragdoll-lite death, 5. two-bone foot IK on terrain, 6. duster/dress/hat/hair springs, 7. blinks and jaw
  * State changes never pop: the difference between the last shown pose and the new one decays to zero over
  * the transition time (inertial blending), so the new motion plays live while the old pose fades out.
  */
@@ -28,7 +29,11 @@ export const TUNING = {
     deadEyes: 0.75, deadMouth: 0.25, mood: 0.18 },
   landKick: 1.6, landRate: 10, reachMargin: 0.985, groundClamp: 0.45, footSmoothing: 22, pelvisSmoothing: 16,
   fade: { loco: 0.25, revive: 0.35 },
+  physicsRagdoll: true, // Part 20: deaths fall as a physics ragdoll (particles + constraints) instead of the scripted topple
 };
+// the bones the physics ragdoll poses (the rest keep their procedural motion: fingers, face, hat, coat, hair)
+const PHYS_BONES = ['hips', 'spine', 'chest', 'neck', 'head', 'shoulderL', 'shoulderR', 'upperArmL', 'lowerArmL', 'upperArmR', 'lowerArmR',
+  'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'].map((n) => B[n]);
 
 const N = BONES.length, DEG = Math.PI / 180, RAD = 180 / Math.PI;
 const LEGS = [[B.thighR, B.shinR, B.footR, 1], [B.thighL, B.shinL, B.footL, -1]];
@@ -55,7 +60,8 @@ export class HumanAnimator {
   /** @param {{bones: THREE.Bone[], look: object}} rig */
   constructor(rig) {
     this.rig = rig; this.bones = rig.bones;
-    this.hasSkirt = rig.model ? rig.model.skirt : !!(rig.look?.dress || (rig.look?.coat && (rig.look.coat.style === 'duster' || rig.look.coat.style === 'frock')));
+    // coat tails and skirts swing on the coat bones; real people (Part 20) change coats, so the rig answers each frame
+    this._skirt = rig.model ? null : !!(rig.look?.dress || (rig.look?.coat && (rig.look.coat.style === 'duster' || rig.look.coat.style === 'frock')));
     // Part 19: proportions (real people differ from the 1.80 m procedural rest) and the face morphs
     this.sk = rig.skel || DEFAULT_SKEL;
     this.hipsDiff = REST[B.hips * 3 + 1] - this.sk.rest[B.hips * 3 + 1]; // seats and saddles were posed for the procedural hips
@@ -70,7 +76,8 @@ export class HumanAnimator {
     this.pelvis = [0, 0, 0]; this.rootE = [0, 0, 0]; this.rootPos = [0, 0, 0]; this.rootQ = new Float32Array([0, 0, 0, 1]);
     this.outPelvis = [0, 0, 0]; this.outRootPos = [0, 0, 0]; this.outRootQ = new Float32Array([0, 0, 0, 1]);
     this.dPelvis = [0, 0, 0]; this.dRootPos = [0, 0, 0]; this.dRootQ = new Float32Array([0, 0, 0, 1]);
-    this.loco = new Locomotion(); this.coat = new CoatSprings(); this.hitR = new HitReaction(); this.rag = new Ragdoll();
+    this.loco = new Locomotion(); this.coat = new CoatSprings(); this.hitR = new HitReaction(); this.rag = new Ragdoll(); this.phys = new PhysRagdoll();
+    this.hair = rig.model?.hairSwing ? new HairSprings() : null; // Part 20: ponytails and braids
     this.recoil = new Kick(SEC.recoil.omega); this.land = { x: 0, v: 0 }; this.hatK = new Kick(SEC.hat.omega);
     this.base = { kind: 'loco', clip: null, t: 0, rate: 1 };
     this.upper = null; this._upperResume = null; this.state = 'idle'; this.upperName = null; this.crouchTarget = 0;
@@ -94,7 +101,7 @@ export class HumanAnimator {
     if (name === 'fire') { this.fire(opts); return true; }
     if (name === 'hit') { this.hit(opts); return true; }
     if (name === 'death') { this.ragdoll(opts.impulse || null, opts.strength ?? 1); return true; }
-    if (this.rag.active) { this.rag.stop(); this.coat.reset(); this._fade(TUNING.fade.revive); }
+    if (this.rag.active) { this.rag.stop(); this.phys.stop(); this.coat.reset(); this._fade(TUNING.fade.revive); }
     if (LOCO_STATES.includes(name)) {
       this.crouchTarget = name.startsWith('crouch') ? 1 : 0;
       if (this.base.kind !== 'loco') { this.base = { kind: 'loco', clip: null, t: 0, rate: 1 }; this._fade(opts.fade ?? TUNING.fade.loco); }
@@ -141,7 +148,18 @@ export class HumanAnimator {
     this.rag.start(d, strength * (1 + mag));
     this.upper = null; this.upperName = null; this.state = 'death';
     this._limpSide = Math.random() < 0.5 ? 1 : -1;
-    this._fade(0.12);
+    if (TUNING.physicsRagdoll && this._ground && this._hasOut) this._startPhys(d, strength * (1 + mag));
+    else this._fade(0.12);
+  }
+  /** Part 20: the physics ragdoll starts from the pose on screen, on the ground under the body (or the floor it stood on). */
+  _startPhys(dir, strength) {
+    const xf = this.xf, x0 = xf.x, z0 = xf.z, yaw = xf.yaw, s = xf.s, y0 = this._envY, gw = this._ground;
+    const toWorld = (lx, lz, o) => { const c = Math.cos(yaw), sn = Math.sin(yaw); o[0] = x0 + (lx * c + lz * sn) * s; o[1] = z0 + (-lx * sn + lz * c) * s; return o; };
+    const w = [0, 0], terrainAt = (lx, lz) => { toWorld(lx, lz, w); return (gw(w[0], w[1]) - y0) / s; };
+    // model y 0 is the floor the feet stood on: if that is a porch or a saloon floor above the terrain, it holds the body up
+    const raised = terrainAt(0, 0) < -0.1;
+    const ground = raised ? (lx, lz) => (Math.hypot(lx, lz) < 3.5 ? Math.max(terrainAt(lx, lz), 0) : terrainAt(lx, lz)) : terrainAt;
+    this.phys.start({ Q: this.OUT, rootQ: this.outRootQ, rootPos: this.outRootPos, pelvis: this.outPelvis, offset: this.sk.offset }, this.vel, dir, strength, ground);
   }
   /**
    * Added in Part 5: the horse tells its rider how it moves, so the seat follows the gait
@@ -177,7 +195,7 @@ export class HumanAnimator {
   update(dt, env) {
     if (!(dt > 0)) return;
     const xf = this.xf, s = env.scale || 1;
-    xf.yaw = env.yaw; xf.x = env.x; xf.z = env.z; xf.s = s; this._envY = env.y;
+    xf.yaw = env.yaw; xf.x = env.x; xf.z = env.z; xf.s = s; this._envY = env.y; this._ground = env.ground || null;
     this._measure(dt, env); // real elapsed time (far humans update every few frames)
     dt = Math.min(dt, 0.1);
     this._time += dt;
@@ -233,8 +251,15 @@ export class HumanAnimator {
     this.land.v += (-TUNING.landRate * TUNING.landRate * this.land.x - 2 * TUNING.landRate * this.land.v) * dt;
     this.land.x += this.land.v * dt;
     this.pelvis[1] += Math.max(-0.25, Math.min(0.05, this.land.x * 0.1));
-    // ---------- 4. ragdoll-lite
-    if (this.rag.active) {
+    // ---------- 4. ragdoll: physics (Part 20) or the scripted topple
+    if (this.rag.active && this.phys.active) {
+      this.rag.update(dt); this.phys.update(dt, this.sk.offset);
+      const o = this.phys.out;
+      for (const b of PHYS_BONES) this.Q.set(o.subarray(b * 4, b * 4 + 4), b * 4);
+      qIdentity(this.rootQ, 0); this.rootPos[0] = this.rootPos[1] = this.rootPos[2] = 0;
+      for (let k = 0; k < 3; k++) this.pelvis[k] = this.phys.pelvis[k];
+      feet = 'fk'; eyes = this.rag.t > 0.5 ? 'closed' : eyes;
+    } else if (this.rag.active) {
       this.rag.update(dt);
       const r = this.rag, limp = smoother01(r.limp), buckle = sm(r.t, 0, 0.14) * (1 - sm(r.t, 0.3, 0.75));
       qAxisAngle(this.rootQ, 0, r.axis[0], r.axis[1], r.axis[2], r.angle);
@@ -257,6 +282,7 @@ export class HumanAnimator {
     if (this.ikW > 0 && (env.lod ?? 0) < 3) this._legIK(dt, env);
     // ---------- 6. springs
     if (this.hasSkirt) this._coat(dt, env);
+    if (this.hair) this._hair(dt);
     const hat = this.hatK.update(dt);
     qFromEuler(this.Q, B.hat * 4, Math.max(-SEC.hat.max, Math.min(SEC.hat.max, hat)), 0, 0);
     // ---------- 7. face
@@ -474,10 +500,29 @@ export class HumanAnimator {
     const m = this._coatIn || (this._coatIn = {});
     m.hipPitch = hipPitch; m.hipRoll = hipRoll; m.legL = fa(B.thighL); m.legR = fa(B.thighR);
     m.fwdSpeed = -this.vel[2]; m.sideSpeed = this.vel[0]; m.fwdAccel = -this.acc[2]; m.sideAccel = this.acc[0]; m.windF = wf; m.windS = ws;
+    // Part 20: the hips' vertical acceleration (running strides, landings) and time for wind flutter
+    const py = this.pelvis[1], pv = (py - (this._py ?? py)) / Math.max(dt, 1e-3); this._py = py;
+    this._pa = (this._pa || 0) + (((pv - (this._pv ?? pv)) / Math.max(dt, 1e-3)) - (this._pa || 0)) * Math.min(1, dt * 12); this._pv = pv;
+    m.vertAccel = Math.max(-20, Math.min(20, this._pa)); m.time = this._time;
     const o = this.coat.update(dt, m);
     qFromEuler(Q, B.coatL1 * 4, o.L[0], 0, o.L[1]); qFromEuler(Q, B.coatL2 * 4, o.L[2], 0, o.L[3]);
     qFromEuler(Q, B.coatR1 * 4, o.R[0], 0, o.R[1]); qFromEuler(Q, B.coatR2 * 4, o.R[2], 0, o.R[3]);
     qFromEuler(Q, B.coatB1 * 4, o.B[0], 0, o.B[1]); qFromEuler(Q, B.coatB2 * 4, o.B[2], 0, o.B[3]);
+  }
+
+  get hasSkirt() { return this._skirt ?? !!this.rig.hasTails; }
+
+  /** Part 20: long hair hangs with gravity in head space and swings with the head's motion (two springs). */
+  _hair(dt) {
+    const Q = this.Q;
+    qMul(_q, 0, this.rootQ, 0, Q, B.hips * 4);
+    for (const b of [B.spine, B.chest, B.neck, B.head]) { qMul(_q2, 0, _q, 0, Q, b * 4); _q.set(_q2); }
+    qInvert(_inv, 0, _q, 0);
+    _v[0] = -this.acc[0] * 0.05; _v[1] = -1; _v[2] = -this.acc[2] * 0.05; // gravity minus the body's acceleration (hair lags)
+    qRotate(_v, _inv, 0, _v);
+    const tx = Math.atan2(-_v[2], -_v[1]) * RAD, tz = Math.atan2(_v[0], -_v[1]) * RAD;
+    const o = this.hair.update(dt, tx, tz, this.yawRate * RAD);
+    qFromEuler(Q, B.hair1 * 4, o[0], 0, o[1]); qFromEuler(Q, B.hair2 * 4, o[2], 0, o[3]);
   }
 
   _face(dt, eyes, jaw) {

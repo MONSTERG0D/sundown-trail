@@ -6,7 +6,7 @@ import * as THREE from 'three';
  * from a seed (face shape, hat, brows, eyes, nose, moustache or beard, scars), a name, the crime and the reward.
  * Text uses the Rye display font once it has loaded (redrawn then), Georgia before that.
  */
-export const TUNING = { signW: 512, signH: 64, cols: 2, rows: 16, posterW: 256, posterH: 352, posterCols: 4, posterRows: 2 };
+export const TUNING = { signW: 512, signH: 64, cols: 2, rows: 24, posterW: 256, posterH: 352, posterCols: 4, posterRows: 2 };
 
 export const SIGNS = [
   { id: 'saloon', text: 'SALOON', style: 'red' }, { id: 'general', text: 'GENERAL STORE', style: 'cream' },
@@ -24,6 +24,8 @@ export const SIGNS = [
   { id: 'mercantile', text: 'MEHTAB & CO. MERCANTILE', style: 'cream' }, { id: 'telegraph', text: 'TELEGRAPH · LAND OFFICE', style: 'cream' },
   { id: 'boarding', text: 'BOARDING HOUSE', style: 'red' }, { id: 'mining', text: 'COPPER GULCH MINING CO.', style: 'dark' },
   { id: 'assay', text: 'ASSAY OFFICE', style: 'stone' },
+  // Added in Part 20: the tailor and the barber
+  { id: 'tailor', text: 'TAILOR · HATS', style: 'green' }, { id: 'barber', text: 'BARBER · BATHS', style: 'red' },
 ];
 const STYLES = {
   red: { bg: '#7a2a1c', fg: '#f1e2bf', trim: '#d9b36a' }, cream: { bg: '#e2d3ae', fg: '#3a2414', trim: '#7a4a2a' },
