@@ -71,6 +71,8 @@ const items = {
   forged_deed: { name: 'Forged deed', category: 'quest', basePrice: 0 },
   original_deed: { name: 'Original deed', category: 'quest', basePrice: 0 },
   pike_ledger: { name: "Pike's ledger", category: 'quest', basePrice: 0 },
+  // Added in Part 22: what the gunsmith's bench builds guns from (springs, pins, screws, a barrel blank or two)
+  gun_parts: { name: 'Gun parts', category: 'material', basePrice: 3 },
 };
 
 export const PELT_PRICES = Object.freeze({

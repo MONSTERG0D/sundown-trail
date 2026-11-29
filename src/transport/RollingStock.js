@@ -34,6 +34,8 @@ export function vehicleKit() {
   m.canvas = std({ color: 0xcfc4a8, roughness: 1, side: THREE.DoubleSide });
   m.ore = std({ color: 0x6b4a36, roughness: 1 });
   m.white = std({ color: 0xe6e0d2, roughness: 0.6 });
+  m.rubber = std({ color: 0x161514, roughness: 0.85 }); // Part 22: tyres
+  m.lampLit = std({ color: 0xfff1c8, emissive: 0xffd890, emissiveIntensity: 0.0, roughness: 0.2 }); // Part 22: vehicle lamps the garage lights at dusk
   const coach = paintTex('#5b1d18', '#c9a14a'), mail = paintTex('#2b3b2a', '#c9a14a'), freight = paintTex('#8a3a22', '#e8dcc4', true), yellow = paintTex('#b5822c', '#3a2414');
   Object.assign(base.tex, { coach, mail, boxcar: freight, stage: yellow }); // UV scale (metres per repeat)
   m.coach = std({ map: coach, roughness: 0.5 }); m.mail = std({ map: mail, roughness: 0.5 }); m.boxcar = std({ map: freight, roughness: 0.85 }); m.stage = std({ map: yellow, roughness: 0.5 });
@@ -62,7 +64,8 @@ export function vehicleKit() {
     dispose() {
       if (--this.users > 0) return;
       for (const t of textures) t.dispose(); for (const v of letters.values()) v.dispose();
-      for (const k of ['black', 'jacket', 'red', 'green', 'brass', 'steel', 'glass', 'lamp', 'coal', 'leather', 'canvas', 'ore', 'white', 'coach', 'mail', 'boxcar', 'stage']) m[k].dispose();
+      for (const k of ['black', 'jacket', 'red', 'green', 'brass', 'steel', 'glass', 'lamp', 'coal', 'leather', 'canvas', 'ore', 'white', 'coach', 'mail', 'boxcar', 'stage', 'rubber', 'lampLit']) m[k].dispose();
+      for (const k of Object.keys(m)) if (m[k]?.userData?.sdExtra) m[k].dispose(); // Part 22: paints and double-sided copies
       base.dispose(); _shared = null;
     },
   };

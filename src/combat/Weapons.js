@@ -47,12 +47,15 @@ export class Arsenal {
     this._anims = []; // { obj, prop, from, to, t, dur }
     this.lastLong = null; this.prevLong = null;
     this.unarmed = false; // Added in Part 6: holstered on purpose → fists (aim guards, fire punches)
+    this.custom = null; // Part 22: id → the gunsmith's stats for Eli's reworked guns (NPCs carry factory guns)
   }
+  /** Part 22: a weapon's stats as this arsenal carries it (the gunsmith's work, or the factory numbers). */
+  statsOf(id) { return this.custom?.[id] || WEAPONS[id]; }
 
   /** Adds a weapon (full magazine). */
   give(id, { fill = true } = {}) {
     if (!WEAPONS[id] || this.owned.has(id)) return false;
-    this.owned.add(id); this.mags[id] = fill ? WEAPONS[id].mag : 0;
+    this.owned.add(id); this.mags[id] = fill ? this.statsOf(id).mag : 0;
     if (!this.current) this.current = id;
     if (weaponClass(id) === 'long' || id === 'bow') this._noteLong(id);
     this.refreshSlots();
@@ -65,11 +68,11 @@ export class Arsenal {
     if (this.current === id) { this.current = this.owned.values().next().value || null; this.drawn = false; }
     this.refreshSlots();
   }
-  get weapon() { return this.current ? WEAPONS[this.current] : null; }
+  get weapon() { return this.current ? this.statsOf(this.current) : null; }
   get cls() { return weaponClass(this.current); }
   get rounds() { return this.current ? this.mags[this.current] ?? 0 : 0; }
   get busy() { return this.state === 'drawing' || this.state === 'holstering' || this.state === 'reloading'; }
-  reserve(id = this.current) { const w = WEAPONS[id]; return w?.ammo ? this.source.ammoCount(w.ammo) : Infinity; }
+  reserve(id = this.current) { const w = this.statsOf(id); return w?.ammo ? this.source.ammoCount(w.ammo) : Infinity; }
 
   model(id) {
     if (!this.models[id]) { const m = this.source.buildModel(id); if (!m) return null; this.models[id] = m; }
@@ -94,7 +97,7 @@ export class Arsenal {
   draw() {
     if (!this.current || this.drawn || this.state === 'drawing') return false;
     const cls = this.cls;
-    this.state = 'drawing'; this.t = TUNING.drawTime[cls] ?? 0.4;
+    this.state = 'drawing'; this.t = (TUNING.drawTime[cls] ?? 0.4) / (this.statsOf(this.current)?.handling || 1); // Part 22: a cut-down barrel comes out quicker
     if (cls === 'pistol') this.human?.setState('draw');
     this._swapAt = this.t * 0.45; // the model jumps from holster to hand partway through
     return true;
@@ -113,7 +116,7 @@ export class Arsenal {
   /** Consumes a round and animates the gun. Returns false when it can't fire (empty → dry fire is the caller's job). */
   fire() {
     if (!this.canFire()) return false;
-    const id = this.current, w = WEAPONS[id], m = this.models[id];
+    const id = this.current, w = this.statsOf(id), m = this.models[id];
     this.mags[id]--; this.cool = 1 / (w.rate || 1);
     this.human?.setState('fire', { weapon: RECOIL[id] || 'pistol', strength: id === 'shotgun' ? 1.2 : 1 });
     if (m) {
@@ -139,7 +142,7 @@ export class Arsenal {
     return true;
   }
   _finishReload() {
-    const id = this.current, w = WEAPONS[id];
+    const id = this.current, w = this.statsOf(id);
     const want = w.mag - this.mags[id], got = this.source.takeAmmo(w.ammo, want);
     this.mags[id] += got;
     const P = this.models[id]?.parts;
@@ -221,9 +224,11 @@ export class Arsenal {
   deserialize(d) {
     if (!d) return;
     if (Array.isArray(d.owned)) for (const id of d.owned) this.give(id, { fill: false });
-    if (d.mags) for (const [k, v] of Object.entries(d.mags)) if (this.owned.has(k)) this.mags[k] = Math.max(0, Math.min(WEAPONS[k].mag || 0, v | 0));
+    if (d.mags) for (const [k, v] of Object.entries(d.mags)) if (this.owned.has(k)) this.mags[k] = Math.max(0, Math.min(this.statsOf(k).mag || 0, v | 0));
     if (d.current && this.owned.has(d.current)) this.current = d.current;
     this.drawn = false; this.state = 'idle'; this.refreshSlots();
   }
+  /** Part 22: drops a weapon's model so the next refresh builds it again (after the gunsmith's work). */
+  rebuildModel(id) { const m = this.models[id]; if (m) { m.root.removeFromParent(); delete this.models[id]; } this.refreshSlots(); }
   dispose() { for (const m of Object.values(this.models)) m.root.removeFromParent(); this.models = {}; }
 }

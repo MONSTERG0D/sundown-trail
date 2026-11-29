@@ -24,6 +24,8 @@ export const MODULES = Object.freeze([
   { id: 'towns', file: 'town/TownSystem.js', part: 9, order: 50 },
   { id: 'shops', file: 'town/Shops.js', part: 9, order: 51 },
   { id: 'activities', file: 'town/Activities.js', part: 21, order: 52 }, // Added in Part 21
+  { id: 'garage', file: 'transport/Garage.js', part: 22, order: 53 }, // Added in Part 22: buggies, the steam runabout, No. 7's refit
+  { id: 'gunsmith', file: 'combat/Gunsmith.js', part: 22, order: 54 }, // Added in Part 22: the workbench
   { id: 'wildlife', file: 'wildlife/Wildlife.js', part: 10, order: 55 },
   { id: 'hunting', file: 'wildlife/Hunting.js', part: 10, order: 56 },
   { id: 'survival', file: 'survival/Survival.js', part: 10, order: 57 },
@@ -34,6 +36,7 @@ export const MODULES = Object.freeze([
   { id: 'ranch', file: 'ranch/Ranch.js', part: 13, order: 65 },
   { id: 'companions', file: 'ranch/Companions.js', part: 13, order: 66 },
   { id: 'wardrobe', file: 'characters/Wardrobe.js', part: 20, order: 67 }, // Added in Part 20
+  { id: 'homestead', file: 'ranch/Homestead.js', part: 22, order: 68 }, // Added in Part 22: houses on your own land
   { id: 'hud', file: 'ui/HUD.js', part: 14, order: 70 },
   { id: 'map', file: 'ui/MapScreen.js', part: 14, order: 71 },
   { id: 'menus', file: 'ui/Menus.js', part: 14, order: 72 },

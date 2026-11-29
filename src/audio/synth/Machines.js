@@ -93,6 +93,53 @@ export const MACHINE_SOUNDS = {
     const n = samples(3.5), d = chime(n, [148, 186, 222], 0.4, r, 0.04); shape(d, (t) => ahr(t, 0.12, 2.6, 0.6));
     return finish(d, 0.85, { fadeIn: 20, fadeOut: 300 });
   },
+  // ---------------------------------------------------------------- Part 22: the garage, the gunsmith's bench, the builders
+  steamcar_chuff: (r) => { // a little two-cylinder steam engine: a soft quick puff
+    const n = samples(0.22), d = white(n, r); biquad(d, 'bandpass', (t) => 1600 + 800 * Math.exp(-t / 0.03), 0.9); shape(d, (t) => ad(t, 0.003, 0.05));
+    const k = brown(n, r); lp1(k, 500); shape(k, (t) => ad(t, 0.004, 0.04)); mix(d, k, 0.6);
+    return finish(d, 0.55, { fadeOut: 20 });
+  },
+  steamcar_burner_loop: (r) => { // the kerosene burner roaring under the boiler, a simmer and the feed pump ticking
+    const make = () => {
+      const n = samples(3), d = pink(n, r); biquad(d, 'bandpass', 420, 0.6); shape(d, (t) => 0.8 + 0.2 * Math.sin(t * 23) * Math.sin(t * 3.1));
+      const hiss = white(n, r); hp1(hiss, 3000); gain(hiss, 0.12); mix(d, hiss, 1);
+      for (let i = 0; i < 6; i++) { const t0 = i * 0.5, c = white(n, r); biquad(c, 'bandpass', 2400, 4); shape(c, (t) => ad(t - t0, 0.001, 0.02)); mix(d, c, 0.2); }
+      return finish(loopify(d, 0.3), 0.4, { fadeIn: 0, fadeOut: 0 });
+    };
+    return make();
+  },
+  bulb_horn: (r) => { // a rubber bulb squeezed through a brass reed: "honk-honk"
+    const n = samples(0.9), d = new Float32Array(n);
+    for (const t0 of [0, 0.36]) {
+      const reed = osc(n, (t) => (t < t0 ? 0 : 330 * (1 + 0.06 * Math.exp(-(t - t0) / 0.05)) * (1 - 0.04 * (t - t0))), 'saw');
+      biquad(reed, 'bandpass', 900, 1.4); biquad(reed, 'peak', 1700, 2, 6); shape(reed, (t) => ahr(t - t0, 0.02, 0.18, 0.08)); mix(d, reed, 0.8);
+    }
+    return finish(softClip(d, 1.5), 0.75, { fadeOut: 40 });
+  },
+  chime_whistle: (r) => { // a five-chime whistle, bright and sweet
+    const n = samples(1.6), d = chime(n, [392, 494, 587, 698, 784], 0.25, r, 0.015); shape(d, (t) => ahr(t, 0.05, 1.0, 0.4));
+    return finish(d, 0.75, { fadeIn: 10, fadeOut: 160 });
+  },
+  wrench_clank: (r) => { // a spanner on a nut, then set down on iron
+    const n = samples(0.6), d = new Float32Array(n);
+    for (const [t0, f] of [[0, 2100], [0.12, 1700], [0.4, 900]]) { const c = fm(n, f, 1.43, (t) => 2.4 * Math.exp(-Math.max(0, t - t0) / 0.05)); shape(c, (t) => ad(t - t0, 0.001, t0 > 0.3 ? 0.18 : 0.06)); mix(d, c, t0 > 0.3 ? 0.6 : 0.4); }
+    return finish(d, 0.55, { fadeOut: 40 });
+  },
+  file_rasp: (r) => { // a gunsmith's file drawn along steel: three strokes
+    const n = samples(1.3), d = white(n, r); biquad(d, 'bandpass', 3600, 1.5); biquad(d, 'peak', 6200, 2, 5);
+    shape(d, (t) => { const k = t % 0.42; return k < 0.3 ? Math.sin((k / 0.3) * Math.PI) * (0.7 + 0.3 * Math.sin(t * 180)) : 0; });
+    return finish(d, 0.4, { fadeIn: 5, fadeOut: 60 });
+  },
+  hammer_nail: (r) => { // two taps and a solid strike into timber
+    const n = samples(0.8), d = new Float32Array(n);
+    for (const [t0, a] of [[0, 0.4], [0.18, 0.45], [0.42, 1]]) { const k = brown(n, r); lp1(k, 900); shape(k, (t) => ad(t - t0, 0.001, 0.05) * a); mix(d, k, 1); const p = fm(n, 1250, 2.1, (t) => 1.5 * Math.exp(-Math.max(0, t - t0) / 0.03)); shape(p, (t) => ad(t - t0, 0.001, 0.04) * a); mix(d, p, 0.35); }
+    return finish(softClip(d, 1.3), 0.7, { fadeOut: 30 });
+  },
+  saw_wood: (r) => { // a hand saw through a board: four strokes
+    const n = samples(1.8), d = pink(n, r); biquad(d, 'bandpass', (t) => 1100 + 500 * Math.sin(t * Math.PI / 0.45), 1.2);
+    shape(d, (t) => Math.abs(Math.sin(t * Math.PI / 0.45)) * (0.6 + 0.4 * Math.sin(t * 90)));
+    return finish(d, 0.5, { fadeIn: 10, fadeOut: 120 });
+  },
 };
 
 /** Catalog options for each sound (bus, loop, priority, variants). */
@@ -102,4 +149,7 @@ export const MACHINE_OPTS = {
   rail_clack: { priority: 0, variants: 3, pitchVar: 0.08 }, rail_roll_loop: { priority: 2, loop: true },
   wagon_roll_loop: { priority: 2, loop: true }, traction_chuff: { priority: 1, variants: 3, pitchVar: 0.04 }, traction_idle_loop: { priority: 2, loop: true },
   paddle_loop: { priority: 2, loop: true }, boat_whistle: { priority: 3 },
+  // Part 22
+  steamcar_chuff: { priority: 1, variants: 3, pitchVar: 0.06 }, steamcar_burner_loop: { priority: 2, loop: true }, bulb_horn: { priority: 3 }, chime_whistle: { priority: 3 },
+  wrench_clank: { priority: 1, variants: 2, pitchVar: 0.08 }, file_rasp: { priority: 1, variants: 2, pitchVar: 0.05 }, hammer_nail: { priority: 1, variants: 3, pitchVar: 0.08 }, saw_wood: { priority: 1, variants: 2, pitchVar: 0.05 },
 };

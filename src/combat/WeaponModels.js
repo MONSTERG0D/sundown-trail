@@ -318,13 +318,89 @@ const BUILDERS = { revolver, repeater, shotgun, rifle, bow, knife, lasso };
  * @param {string} id a data/weapons.js id @param {THREE.Material} material the shared weapon material
  * @param {THREE.Material} lineMaterial for the bow string
  */
-export function buildWeapon(id, material, lineMaterial) {
+export function buildWeapon(id, material, lineMaterial, look = null) {
   const fn = BUILDERS[id];
   if (!fn) return null;
   const w = fn(material, lineMaterial);
   w.root.name = `weapon:${id}`;
   for (const [k, g] of Object.entries(w.parts)) g.name = `part:${k}`;
+  if (look) applyLook(w, id, look, material); // Part 22: the gunsmith's work
   w.tris = tris(w.root);
+  return w;
+}
+
+// ---------------------------------------------------------------- Part 22: the gunsmith's work on a model
+/** Metal colours per finish (by the palette colour the part was built in); grips, bow limbs and wraps. */
+const FINISH = {
+  nickel: { blued: '#b9bec2', casehard: '#a7acb0', steel: '#c4c8cc' },
+  black: { blued: '#18191b', casehard: '#222224', steel: '#2a2b2d', brass: '#2e2a26', nickel: '#2a2b2d' },
+  copper: { casehard: '#a8643a', brass: '#b06a3a' },
+  silver: { blued: '#c9ccd0', casehard: '#c3c6ca', steel: '#d0d3d6', brass: '#d9dcdf', nickel: '#d0d3d6' },
+  gold: { blued: '#c9a04a', casehard: '#d4a84a', steel: '#d8b25c', brass: '#e0b85a', nickel: '#d8b25c' },
+};
+const GRIPS = { dark: ['#3e2214'], rosewood: ['#5a2418'], ebony: ['#1c1612'], stag: ['#c8b69a', 'horn'], ivory: ['#e6dac0', 'horn'], pearl: ['#efe9e6', 'horn'] };
+const LIMBS = { hickory: '#a87848', osage: '#c9922e', sinew: '#6a4a2a' }, WRAPS = { red: '#7a2a1e', beads: '#2f6f8f' };
+/** Where each gun's barrel starts (in the frame of the mesh named), for cutting it down or lengthening it. */
+const BARREL_CUT = { revolver: ['revolver', -0.06], repeater: ['repeater', -0.12], rifle: ['rifle', -0.088], shotgun: ['barrels', -0.06] };
+const GRID = 4;
+const cellOf = (u, v) => [Math.min(GRID - 1, Math.floor(u * GRID)), Math.min(GRID - 1, Math.floor((1 - v) * GRID))];
+
+/**
+ * Recolours the metal and wood (vertex colours keyed by the palette colour each part was built in), moves metal onto
+ * the engraved swatch of the atlas, stretches or shortens the barrel (and the muzzle and foregrip with it) and adds a
+ * telescope. look: { finish, grip, engraved, inlay, barrel (length factor), scope, limbs, wrap }.
+ */
+export function applyLook(w, id, look, material) {
+  const P = PALETTE, map = new Map(), regionTo = new Map();
+  const set = (key, hex, region) => { if (P[key] && hex) map.set(key, [new THREE.Color(hex), region]); };
+  for (const [k, hex] of Object.entries(FINISH[look.finish] || {})) set(k, hex);
+  if (look.inlay) set('brass', '#e0b85a');
+  if (look.grip && GRIPS[look.grip]) { const [hex, region] = GRIPS[look.grip]; set('walnut', hex, region); set('walnutDark', hex, region); }
+  if (look.limbs && LIMBS[look.limbs]) set('ash', LIMBS[look.limbs]);
+  if (look.wrap && WRAPS[look.wrap]) set('leather', WRAPS[look.wrap]);
+  if (look.engraved) for (const r of [R.steel, R.casehard]) regionTo.set(r, R.engraved);
+  const metal = new Set(['blued', 'casehard', 'nickel', 'steel']);
+  const keys = Object.keys(P).map((k) => [k, P[k]]);
+  w.root.traverse((o) => {
+    if (!o.isMesh || !o.geometry.getAttribute('color')) return;
+    const col = o.geometry.getAttribute('color'), uv = o.geometry.getAttribute('uv');
+    for (let i = 0; i < col.count; i++) {
+      const r = col.getX(i), g = col.getY(i), b = col.getZ(i);
+      let key = null;
+      for (const [k, c] of keys) if (Math.abs(c.r - r) + Math.abs(c.g - g) + Math.abs(c.b - b) < 2e-4) { key = k; break; }
+      if (!key) continue;
+      const m = map.get(key);
+      if (m) col.setXYZ(i, m[0].r, m[0].g, m[0].b);
+      let region = m?.[1] ? R[m[1]] : null;
+      if (region == null && regionTo.size && metal.has(key) && uv) { const [cx, cy] = cellOf(uv.getX(i), uv.getY(i)); const from = cy * GRID + cx; if (regionTo.has(from)) region = regionTo.get(from); }
+      if (region != null && uv) { // move the vertex into another swatch, keeping its place inside the cell
+        const [cx, cy] = cellOf(uv.getX(i), uv.getY(i)), tx = region % GRID, ty = (region / GRID) | 0;
+        uv.setXY(i, uv.getX(i) + (tx - cx) / GRID, uv.getY(i) - (ty - cy) / GRID);
+      }
+    }
+    col.needsUpdate = true; if (uv) uv.needsUpdate = true;
+  });
+  // barrel length: everything ahead of the breech moves out (or in) along −Z
+  const cut = BARREL_CUT[id], k = look.barrel;
+  if (cut && k && Math.abs(k - 1) > 1e-3) {
+    const m = w.root.getObjectByName(cut[0]), z0 = cut[1], stretch = (z) => (z < z0 ? z0 + (z - z0) * k : z);
+    if (m?.isMesh) { const pos = m.geometry.getAttribute('position'); for (let i = 0; i < pos.count; i++) pos.setZ(i, stretch(pos.getZ(i))); pos.needsUpdate = true; m.geometry.computeBoundingSphere(); }
+    for (const sk of ['muzzle', 'foregrip']) {
+      const s = w.sockets[sk]; if (!s) continue;
+      if (s.parent === m?.parent) s.position.z = stretch(s.position.z);
+      else if (m && s.parent === m.parent?.parent) { const off = m.parent.position.z; s.position.z = stretch(s.position.z - off) + off; } // the shotgun's foregrip sits on the stock, the barrels on their hinge
+    }
+  }
+  // a telescope over the receiver, on two ring mounts
+  if (look.scope && (id === 'repeater' || id === 'rifle')) {
+    const BORE = id === 'repeater' ? 0.052 : 0.05, y = BORE + 0.042, b = new SkinBuilder(), z0 = -0.015, z1 = -0.36;
+    part(b, [zr(z0 + 0.03, y, 0.012, 0.012), zr(z0 + 0.005, y, 0.0145, 0.0145), zr(z0 - 0.03, y, 0.0105, 0.0105), zr(z1 + 0.06, y, 0.0105, 0.0105), zr(z1 + 0.01, y, 0.0165, 0.0165), zr(z1, y, 0.016, 0.016)], { region: R.steel, color: P.blued, segs: 14 });
+    for (const z of [-0.07, -0.27]) part(b, [zr(z, y - 0.022, 0.006, 0.012, 0.012, 0, 0.5), zr(z - 0.012, y - 0.022, 0.006, 0.012, 0.012, 0, 0.5)], { region: R.steel, color: P.blued, segs: 8 });
+    const sc = mesh(b, material, 'scope'), body = w.root.getObjectByName(id);
+    (body?.parent || w.root).add(sc);
+    if (look.finish && FINISH[look.finish]?.blued) { const c = new THREE.Color(FINISH[look.finish].blued), col = sc.geometry.getAttribute('color'); for (let i = 0; i < col.count; i++) col.setXYZ(i, c.r, c.g, c.b); }
+  }
+  w.look = look;
   return w;
 }
 export const MODEL_IDS = Object.keys(BUILDERS);

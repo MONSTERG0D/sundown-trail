@@ -28,13 +28,13 @@ export const TOUCH_BUTTONS = [
   { action: 'aim', label: 'Aim', slot: 'r3', when: (g) => !!g.get('combat') },
   { action: 'reload', label: 'Reload', slot: 'r4', when: (g) => !!g.get('combat'), labelFn: (g) => (g.get('combat')?.mode === 'melee' ? 'Shove' : 'Reload') },
   { action: 'focus', label: 'Focus', slot: 'r5', when: (g) => !!g.get('focus') && !!g.sys('combat').isAiming },
-  { action: 'sprint', label: 'Sprint', slot: 'r6', when: (g) => g.player?.state === 'mounted' },
+  { action: 'sprint', label: 'Sprint', slot: 'r6', when: (g) => g.player?.state === 'mounted' || !!g.get('garage')?.driving, labelFn: (g) => (g.get('garage')?.driving ? 'Hurry' : 'Sprint') }, // Part 22: open her up
   { action: 'weaponWheel', label: 'Guns', slot: 'r7', when: (g) => !!g.get('combat') },
   { action: 'interact', label: 'Use', slot: 'ctx', context: true },
   { action: 'map', label: 'Map', slot: 't0', when: (g) => !!g.get('map') },
   { action: 'satchel', label: 'Bag', slot: 't1', when: (g) => !!g.get('hud') },
   { action: 'camera', label: 'Cam', slot: 't2' },
-  { action: 'whistle', label: 'Horse', slot: 't3', when: (g) => !!g.get('horses') },
+  { action: 'whistle', label: 'Horse', slot: 't3', when: (g) => !!g.get('horses'), labelFn: (g) => (g.player?.state === 'vehicle' ? 'Horn' : 'Horse') }, // Part 22: the horn while driving
   { action: 'pause', label: 'Pause', slot: 't4' },
 ];
 

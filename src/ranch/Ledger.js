@@ -55,6 +55,18 @@ export function registerLedger(ranch) {
     }
     const left$ = STRUCTURES.filter((s) => !ranch.level(s) && !ranch.pending.includes(s)).reduce((a, s) => a + ranch.info(s).cost, 0);
     left.append(el('small', null, left$ ? `Still to do: ${money(left$)} of work.` : 'Every work on the place is done.'));
+    // Part 22: houses on the building plots round the ranch
+    const H = g.get('homestead');
+    if (H && !H.isFallback && H.plots?.length) {
+      left.append(el('h3', null, 'Building plots'));
+      for (const p of H.plots) {
+        const r = el('div', `sd-ledger-row${p.state === 'done' ? ' done' : ''}`);
+        r.append(el('b', null, p.name), el('span', 'cost', ''), el('span', 'st', p.state === 'empty' ? 'open ground' : p.state === 'building' ? `${Math.round(p.progress * 100)}% built` : 'built'));
+        r.append(el('span', 'fx', p.design ? H.designName?.(p.design) || p.design : 'Room for a house, a cabin or a carriage shed.'));
+        left.append(r);
+      }
+      left.append(ui.button('Plans for a house', () => { ui.closeScreen(); H.open(); }, { primary: true }));
+    }
     // ---- right page: the accounts
     right.append(el('h2', null, 'Accounts'), el('h3', null, 'Each morning'));
     const lines = ranch.incomeLines();

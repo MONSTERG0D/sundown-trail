@@ -2123,3 +2123,34 @@ Part 21 changed what the buildings were painted with; their shapes were still bo
 **Tests:**
 - **Node:** 77 pass (1 new): the kit loads; every part has two levels of detail in the game's materials, real indices and unit normals; the window, door leaves, posts and cornice are at their nominal sizes; every part the builders place is in the file; nothing is placed without the kit. The painted-trim set is checked like the siding (alpha paint mask, tile size, painted fallback at the same metres).
 - **tests/test-town.html:** all 60 buildings placed, nothing skipped, no errors, on High and on Low; facades, porches, cornices, the courthouse, the church, a door up close, Saltmesa and Ironhorn checked by screenshot.
+
+## Part 22: vehicles, weapon crafting and house building (29 Nov 2026)
+
+Things Eli can own, change and make. Three new systems, each with a workshop screen docked to the side so the thing being worked on stays in view while the camera turns round it.
+
+**The garage** (src/transport/Garage.js, data/garage.js; models in transport/Wagons.js)
+- The Copperbell Carriage Works (Lars Nyberg) sells a one-horse piano-box buggy ($120) with its own harness horse: hickory wheels, elliptic springs, a leather dash, a whip in its socket, shafts that swing with the steering and a horse in a collar and backband between them. Options: a light runabout body or a two-bench surrey, seven body paints and five wheel colours, a folding leather hood or a fringed canopy, rubber tyres or heavy wheels, carriage lamps that light at dusk, and three horses (Clover the Morgan, Pepper the trotter, Duke the draft cross).
+- The Ironhorn Engine Works (Hamish Doyle) sells a steam runabout ($480): a carriage body with the boiler under the seat, a two-cylinder engine and chain drive, tiller steering, a steam gauge, an exhaust vent that puffs as it goes. Options: a rear tonneau (four seats), paints, wire wheels with pneumatic tyres, a high-pressure or a racing flash boiler, a bulb horn, steam whistle or five-chime whistle, a folding top or a fringed canopy, brass lamps.
+- Doyle also refits the yard's traction engine No. 7: four liveries, canopy or none, the governor opened up or tied down, diagonal strakes or rubber road bands on the drivers, a chime whistle.
+- The screen shows each option on the vehicle as you pick it, the change to top speed, pull, handling, comfort and seats, and you pay only for the slots that change. Vehicles stay where you leave them (saved); a works sends for one for a dollar.
+- Driving: W / S go and stop (and back up), A / D steer (softer at speed), Shift hurries, H blows the horn (or hollers at the horse), E gets down when stopped. Hills slow the climb; walls and the horse's nose stop it; it fords shallow water and crosses bridges; it can run people down.
+
+**The gunsmith's workbench** (src/combat/Gunsmith.js, data/gunsmith.js; looks in combat/WeaponModels.js)
+- At Bramwell Gunsmith, Services › The workbench. The gun lies on the counter on a turntable while Otto works on it.
+- Every firearm: barrel (cut down, long, octagonal match), bore (precision rifling, full choke, heavy loads), action (smoothed, hair trigger), loading (quick-release cylinder, extended magazine +4, automatic ejectors, quick breech), sights (ivory bead, tang peep, a 6-power telescope), grips and stock (dark walnut, rosewood, ebony, stag, ivory, mother of pearl), finish (nickel, blackened, copper, silver, gold plate), engraving (scrollwork, gold inlay). The bow: hickory, osage or sinew-backed limbs, a silk string, a red or beaded grip wrap.
+- Each part changes the gun's damage, range, spread, rate, reload, capacity, handling (draw speed) or zoom, and you can name the gun; the HUD and the weapon wheel show the name. The model changes too: metal and wood recoloured, steel moved onto the engraved swatch, the barrel (with its muzzle and foregrip) stretched or cut, a telescope on ring mounts.
+- Build a gun: the frames Eli doesn't own (repeater, shotgun, rifle, bow) can be built from gun parts and Otto's time for less than a new one costs. Gun parts are on outlaws' bodies and on the counter.
+- Only Eli's guns carry the work; outlaws and lawmen keep factory guns.
+
+**Houses on your own land** (src/ranch/Homestead.js, HouseBuilder.js, data/homestead.js)
+- Four building plots round the Rourke Ranch, found on level, dry ground clear of the ranch, the roads and each other, each marked with a flag; the ranch ledger lists them.
+- Designs: a log cabin ($240, one morning), a farmhouse ($560), a two-storey house with a balcony ($980), a Queen Anne villa with a corner tower ($1,600, four mornings), an adobe house with a ramada ($420), a carriage shed ($260). Choices: siding paint, trim, shutters (or none), the roof's ridge, porch, chimney, inside walls, and a yard (picket fence with a gate, split rail, or a fence with a flower bed).
+- The plans screen stands the chosen house on the plot as a pale blue blueprint before you pay.
+- The crew builds over the mornings: the plot staked out with string lines, then the floor and the framing (studs, plates and rafters; the first courses of logs; adobe walls drying), then the house closed in, unpainted, behind scaffolding; men at work by day and hammers you can hear. Eli can lend a hand once a day (three hours, half a day's progress). A finished house is shown off with a camera sweep.
+- A finished house has a working door, a furnished inside (a bed to sleep in and save, a wardrobe, a table to sit at), lamps and chimney smoke in the evening, and can be repainted. The carriage shed brings the buggy or the runabout round to it.
+
+**Also:** new synthesized sounds (steam runabout chuffs and burner, bulb horn, five-chime whistle, spanner, file, hammer, saw); the sprint and horse buttons read Hurry and Horn while driving on touch; run-over damage happens once per pass, not every frame.
+
+**Tests:**
+- **Node:** 80 pass (3 new): garage options, stats, refit costs and saves; gunsmith parts per frame, stats, the arsenal's magazines and names, build costs and where gun parts come from; homestead designs, costs, repainting and stages. The new sounds render finite and click-free.
+- **In the game:** buying, refitting and driving both vehicles; the workbench reworking the revolver (gold plate, inlay, long barrel) and building a scoped repeater; all six designs built on the plots through every stage; inside the cabin and the two-storey house; save and load of all three systems. Checked by screenshot on Low and High, no errors.

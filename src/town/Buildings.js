@@ -220,7 +220,7 @@ export function buildBuilding(B, spec, signs) {
     if (kit) {
       L.piece(winKind, lx, ly, lz, { ry, sx: ww / 0.95, sy: wh / 1.35, trim: TR });
       if (spec.interior) L.piece('win_in', ...off(0, 0, -T), { ry: ry + Math.PI, sx: ww / 0.95, sy: wh / 1.35 });
-      if (homely && room >= ww / 2 + 0.66) for (const s of [-1, 1]) L.piece('shutter', ...off(s * (ww / 2 + 0.38), 0, 0.004), { ry, sy: (wh + 0.12) / 1.4, paint: shutterPaint });
+      if (homely && spec.shutters !== 'none' && room >= ww / 2 + 0.66) for (const s of [-1, 1]) L.piece('shutter', ...off(s * (ww / 2 + 0.38), 0, 0.004), { ry, sy: (wh + 0.12) / 1.4, paint: shutterPaint });
     } else {
       L.box('glass', ww, wh, 0.03, ...off(0, 0, 0.02), t);
       if (spec.interior) { // Part 21: from inside, daylight through the panes, the muntins and a sill

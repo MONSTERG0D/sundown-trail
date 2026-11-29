@@ -112,7 +112,7 @@ export default class HUD extends System {
   /** What the HUD shows, from the game systems (test pages override fields through hud.mock). */
   read() {
     const g = this.game, pl = g.player, sv = g.get('survival'), horse = g.get('horses')?.playerHorse, A = g.get('combat')?.arsenal, inv = g.sys('inventory');
-    const id = A?.drawn ? A.current : null, W = id && WEAPONS[id];
+    const id = A?.drawn ? A.current : null, W = id && (A.statsOf?.(id) || WEAPONS[id]); // Part 22: a reworked gun's name and magazine
     return {
       health: pl?.health ?? 100, stamina: pl?.stamina ?? 100, focus: pl?.focus ?? 100,
       cores: sv?.cores ? { ...sv.cores } : { health: 100, stamina: 100, focus: 100 },

@@ -73,7 +73,7 @@ export default class CombatSystem extends System {
     this.lasso = new Lasso(g, this);
     const inv = g.sys('inventory');
     this._source = {
-      buildModel: (id) => this._model(id),
+      buildModel: (id) => this._model(id, g.get('gunsmith')?.lookOf?.(id) || null), // Part 22: Eli's guns as the gunsmith left them
       ammoCount: (ammo) => inv.count?.(ammo) ?? 0,
       takeAmmo: (ammo, n) => { const have = Math.min(n, inv.count?.(ammo) ?? 0); if (have > 0) inv.remove(ammo, have); return have; },
     };
@@ -144,7 +144,7 @@ export default class CombatSystem extends System {
    */
   applyDamage(entity, info = {}) {
     if (!entity || entity.alive === false || typeof entity.takeDamage !== 'function') return { amount: 0, killed: false };
-    const w = WEAPONS[info.weaponId] || null, zone = info.zone || 'torso';
+    const w = info.stats || WEAPONS[info.weaponId] || null, zone = info.zone || 'torso'; // Part 22: a reworked gun's own numbers
     let amount = info.amount ?? (w ? w.damage * falloff(info.distance ?? 0, w.range) : 0);
     if (info.amount === undefined) amount *= HIT_ZONES[zone] ?? 1;
     const res = entity.takeDamage({ amount, zone, source: info.source || null, weaponId: info.weaponId || null, point: info.point || null, direction: info.direction || null }) || {};
@@ -165,7 +165,7 @@ export default class CombatSystem extends System {
    * the muzzle, tracer and impact effects and applies damage. @returns the hits
    */
   shootFrom({ shooter = null, weaponId, origin, direction, muzzle = null, spreadScale = TUNING.settled, power = 1 }) {
-    const w = WEAPONS[weaponId];
+    const w = (shooter && shooter === this.game.player.entity ? this.arsenal?.statsOf(weaponId) : null) || WEAPONS[weaponId]; // Part 22
     if (!w) return [];
     const g = this.game, from = muzzle || origin, hits = [];
     if (weaponId === 'bow') {
@@ -177,7 +177,7 @@ export default class CombatSystem extends System {
       const d = spreadDir(direction, w.spread * 0.5 * spreadScale, new THREE.Vector3());
       const hit = castShot(g, origin, d, w.range, shooter);
       hits.push(hit);
-      this._impact(hit, shooter, weaponId, i === 0);
+      this._impact(hit, shooter, weaponId, i === 0, w);
       if (i < 2) g.sys('vfx').spawn('tracer', { position: from, direction: _d2.subVectors(hit.point, from).normalize(), distance: from.distanceTo(hit.point) });
       this._flyby(origin, hit.point, shooter);
     }
@@ -233,13 +233,14 @@ export default class CombatSystem extends System {
     this._assist(rawDt, can);
     this._recoverKick(rawDt);
     const cam = g.cameraRig;
-    cam.zoomFov = this.isAiming ? (TUNING.zoom[A.current] ?? null) : null;
+    const zf = TUNING.zoom[A.current] ?? null;
+    cam.zoomFov = this.isAiming && zf ? zf * (A.weapon?.zoom ?? 1) : null; // Part 22: a telescope sight looks closer
     // HUD
     const w = A.weapon, spread = w ? w.spread * 0.5 * this._spreadScale() : 0;
     const fov = (g.camera.fov * Math.PI) / 360, gapPx = Math.tan((spread * Math.PI) / 180) / Math.tan(fov) * (window.innerHeight / 2) + 4;
     this.hud.update(rawDt, {
       aiming: this.isAiming && A.drawn, gap: A.current === 'bow' ? 4 + (1 - A.draw01) * 14 : gapPx, onTarget: !!this.onTarget, bow: A.current === 'bow',
-      rounds: A.rounds, reserve: A.reserve(), name: gun ? WEAPONS[A.current].name : '', show: A.drawn,
+      rounds: A.rounds, reserve: A.reserve(), name: gun ? A.weapon.name : '', show: A.drawn,
     });
   }
 
@@ -365,7 +366,7 @@ export default class CombatSystem extends System {
   }
 
   /** Effects and damage for one shot's hit. */
-  _impact(hit, shooter, weaponId, primary) {
+  _impact(hit, shooter, weaponId, primary, stats = null) {
     if (hit.miss) return;
     const g = this.game, vfx = g.sys('vfx'), e = hit.entity;
     _d2.copy(hit.direction).negate();
@@ -374,7 +375,7 @@ export default class CombatSystem extends System {
       if (e === shooter) return;
       const living = LIVING.has(e.type);
       vfx.spawn(living ? 'impact_flesh' : `impact_${SURFACE_IMPACT[e.surface] || 'wood'}`, { position: hit.point, direction: _d2 });
-      this.applyDamage(e, { weaponId, zone: hit.hitZone || 'torso', source: shooter, point: hit.point, direction: hit.direction, distance: hit.distance });
+      this.applyDamage(e, { weaponId, stats, zone: hit.hitZone || 'torso', source: shooter, point: hit.point, direction: hit.direction, distance: hit.distance });
       e.onHit?.({ point: hit.point, direction: hit.direction, weaponId, zone: hit.hitZone });
       return;
     }
@@ -392,7 +393,8 @@ export default class CombatSystem extends System {
     const g = this.game, vfx = g.sys('vfx'), e = hit.entity;
     if (e) {
       vfx.spawn(LIVING.has(e.type) ? 'impact_flesh' : 'impact_wood', { position: hit.point, direction: _d2.copy(hit.direction).negate(), scale: 0.7 });
-      this.applyDamage(e, { weaponId: 'bow', amount: WEAPONS.bow.damage * (0.45 + 0.55 * power) * (HIT_ZONES[hit.hitZone] ?? 1), zone: hit.hitZone || 'torso', source: shooter, point: hit.point, direction: hit.direction });
+      const bow = shooter && shooter === g.player.entity ? this.arsenal?.statsOf('bow') || WEAPONS.bow : WEAPONS.bow; // Part 22: limbs from the bench
+      this.applyDamage(e, { weaponId: 'bow', amount: bow.damage * (0.45 + 0.55 * power) * (HIT_ZONES[hit.hitZone] ?? 1), zone: hit.hitZone || 'torso', source: shooter, point: hit.point, direction: hit.direction });
       e.onHit?.({ point: hit.point, direction: hit.direction, weaponId: 'bow', zone: hit.hitZone });
       return;
     }
@@ -500,11 +502,17 @@ export default class CombatSystem extends System {
   }
 
   // ---------------------------------------------------------------- models
-  _model(id) {
+  _model(id, look = null) {
     if (!MODEL_IDS.includes(id)) return null;
-    if (!this._templates[id]) this._templates[id] = buildWeapon(id, this.material, this.lineMaterial);
-    return cloneWeapon(this._templates[id]);
+    const key = look ? `${id}|${JSON.stringify(look)}` : id; // Part 22: a reworked gun has its own template
+    if (!this._templates[key]) {
+      if (look) for (const k of Object.keys(this._templates)) if (k.startsWith(`${id}|`) && !this._keep?.has(k)) { this._templates[k].root.traverse((o) => { if (o.isMesh || o.isLine) o.geometry.dispose(); }); delete this._templates[k]; }
+      this._templates[key] = buildWeapon(id, this.material, this.lineMaterial, look);
+    }
+    return cloneWeapon(this._templates[key]);
   }
+  /** Part 22: Eli's gun changed at the bench: drop its model so the arsenal builds the new one. */
+  refreshModel(id) { this.arsenal?.rebuildModel(id); }
 
   serialize() { return this.arsenal ? this.arsenal.serialize() : null; }
   deserialize(d) { if (d && this.arsenal) this.arsenal.deserialize(d); }

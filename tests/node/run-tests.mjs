@@ -194,7 +194,7 @@ await test('loader: present modules register, missing ones fall back', async () 
   assert.deepEqual(registered, [['base', 5]]);
   assert.equal(g.sys('terrain').getHeightAt(5, 5), 0);
   assert.equal(g.sys('somethingNew').anyMethod(), null);
-  assert.equal(MODULES.length, 42); assert.equal(new Set(MODULES.map((m) => m.id)).size, 42); // Part 18: railroad, density, trains, traffic, vehicles; Part 20: wardrobe; Part 21: activities
+  assert.equal(MODULES.length, 45); assert.equal(new Set(MODULES.map((m) => m.id)).size, 45); // Part 18: railroad, density, trains, traffic, vehicles; Part 20: wardrobe; Part 21: activities; Part 22: garage, gunsmith, homestead
   for (const m of MODULES) assert.ok(FALLBACKS[m.id], `fallback for ${m.id}`);
 });
 await test('data: honor tiers, item catalog, pelts, ranch total', () => {
@@ -1390,6 +1390,103 @@ await test('building kit (Part 21b): the Blender parts load with two levels of d
   // without the kit loaded nothing is placed (the builders keep their boxes)
   assert.equal(KIT.loaded, false); assert.equal(hasPiece('win'), false);
   const B = {}; assert.equal(placePiece(B, { M: null }, 'win', 0, 0, 0), false); assert.equal(B.kitPieces, undefined);
+});
+
+// ---------------------------------------------------------------- Part 22
+await test('garage (Part 22): vehicles, options and refits — stats move the right way, you pay only for what changes, saves are cleaned', async () => {
+  const G = await import('../../src/data/garage.js'), { BREEDS, COATS: HC } = await import('../../src/horse/rig/Coats.js');
+  for (const [id, V] of Object.entries(G.GARAGE)) {
+    assert.ok(V.name && V.base.speed > 0 && V.base.accel > 0 && V.blurb, id);
+    for (const [slot, d] of Object.entries(V.slots)) {
+      const opts = Object.entries(d.options); assert.ok(opts.length >= 2 && d.label, `${id}.${slot}`);
+      assert.ok(!opts[0][1].price, `${id}.${slot}: the factory option is free`);
+      for (const [k, o] of opts) { assert.ok(o.name, `${id}.${slot}.${k}`); assert.ok((o.price ?? 0) >= 0); for (const f of Object.values(o.mod || {})) assert.ok(Number.isFinite(f) && f > 0); }
+    }
+    const def = G.defaultMods(id); assert.deepEqual(G.sanitizeMods(id, { nonsense: 'x', [Object.keys(V.slots)[0]]: 'nope' }), def);
+    assert.equal(G.refitCost(id, def, def), 0);
+    assert.ok(Object.values(G.WORKS).some((w) => w.vehicles.includes(id)), `${id} is looked after by a works`);
+  }
+  const run = (m) => G.vehicleStats('runabout', m);
+  assert.ok(run({ boiler: 'flash' }).speed > run({ boiler: 'high' }).speed && run({ boiler: 'high' }).speed > run({}).speed, 'a bigger boiler is faster');
+  near(run({ boiler: 'flash' }).speed, 9 * 1.42, 1e-9);
+  assert.equal(run({ body: 'tonneau' }).seats, 4); assert.ok(run({ wheels: 'wire' }).comfort > run({}).comfort);
+  assert.equal(G.refitCost('runabout', {}, { boiler: 'high', paint: 'cream' }), 90 + 12);
+  assert.equal(G.refitCost('runabout', { boiler: 'high' }, { boiler: 'high', horn: 'chime' }), 20, 'only the changed slot is paid for');
+  assert.ok(G.vehicleStats('engine', { governor: 'racing' }).speed > G.vehicleStats('engine', {}).speed * 1.5, 'the governor tied down');
+  const look = G.vehicleLook('buggy', { horse: 'trotter', top: 'fringe', paint: 'plum' });
+  assert.equal(look.top, 'fringe'); assert.equal(look.paint, G.PAINTS.plum.hex);
+  for (const o of Object.values(G.GARAGE.buggy.slots.horse.options)) { assert.ok(BREEDS[o.look.horse.breed], o.look.horse.breed); assert.ok(HC[o.look.horse.coat], o.look.horse.coat); }
+  assert.ok(SHOPS.cb_carriage.services.includes('carriage') && SHOPS.ih_engine.services.includes('engine'), 'the works open the garage');
+  assert.equal(G.WORKS.carriage.shop, 'cb_carriage'); assert.equal(G.WORKS.engine.shop, 'ih_engine');
+  // the new machine sounds render clean
+  const C = await import('../../src/audio/synth/Core.js'), M = await import('../../src/audio/synth/Machines.js');
+  for (const n of ['steamcar_chuff', 'bulb_horn', 'chime_whistle', 'wrench_clank', 'file_rasp', 'hammer_nail', 'saw_wood', 'steamcar_burner_loop']) {
+    assert.ok(M.MACHINE_OPTS[n], `${n} options`);
+    const d = M.MACHINE_SOUNDS[n](C.rng(n)), pk = C.peak(d);
+    assert.ok(d.every(Number.isFinite), `${n}: finite`); assert.ok(pk <= 1 && pk > 0.05, `${n}: peak ${pk}`);
+  }
+});
+
+await test('gunsmith (Part 22): parts per frame, stats from the bench, magazines and names on the arsenal, frames built from gun parts', async () => {
+  const fs = await import('node:fs');
+  const S = await import('../../src/data/gunsmith.js');
+  for (const id of S.BENCH_FRAMES) {
+    const slots = S.slotsFor(id); assert.ok(slots.length >= 3, id);
+    const f = S.factoryParts(id); assert.equal(Object.keys(f).length, slots.length);
+    assert.equal(S.gunLook(id, f), null, `${id}: a factory gun looks like one`);
+    const st = S.gunStats(id, f); for (const k of ['damage', 'rate', 'reload', 'range', 'spread']) near(st[k], WEAPONS[id][k], 1e-3, `${id}.${k}`);
+    for (const s of slots) for (const [k, o] of S.optionsFor(id, s)) { assert.ok(o.name, `${id}.${s}.${k}`); if (o.frames) assert.ok(o.frames.includes(id)); }
+  }
+  assert.ok(!S.optionsFor('revolver', 'sights').some(([k]) => k === 'scope'), 'no telescope on a revolver');
+  assert.ok(S.optionsFor('rifle', 'sights').some(([k]) => k === 'scope'));
+  assert.ok(!S.slotsFor('bow').includes('barrel') && S.slotsFor('bow').includes('limbs'), 'a bow has limbs, not a barrel');
+  const rep = S.gunStats('repeater', { loading: 'extended', sights: 'scope', barrel: 'octagon' }, "Mae's Answer");
+  assert.equal(rep.mag, 16); assert.equal(rep.name, "Mae's Answer"); assert.ok(rep.spread < WEAPONS.repeater.spread * 0.5); assert.ok(rep.zoom < 1 && rep.range > WEAPONS.repeater.range);
+  assert.deepEqual(S.sanitizeParts('shotgun', { bore: 'precision', grip: 'pearl' }), S.factoryParts('shotgun'), 'rifling and pearl grips are not shotgun parts');
+  assert.equal(S.workCost('revolver', {}, { finish: 'gold', engraving: 'inlay' }), 160);
+  assert.equal(S.workCost('revolver', { finish: 'gold' }, { finish: 'gold', grip: 'ivory' }), 25);
+  assert.deepEqual(S.gunLook('revolver', { finish: 'nickel', grip: 'pearl', barrel: 'short' }), { barrel: 0.72, grip: 'pearl', finish: 'nickel' });
+  const bc = S.buildCost('repeater', { sights: 'scope' }); assert.equal(bc.parts, 4); assert.equal(bc.dollars, 92 + 60);
+  assert.ok(S.buildCost('repeater', {}).dollars + 4 * ITEMS.gun_parts.basePrice < WEAPONS.repeater.price, 'building is cheaper than buying');
+  assert.equal(S.buildCost('revolver', {}), null, 'Eli starts with his revolver');
+  // the arsenal carries the bench's numbers; NPC arsenals don't
+  const src = { buildModel: () => null, ammoCount: () => 99, takeAmmo: (a, n) => n }, A = new Arsenal(src, null), N = new Arsenal(src, null);
+  A.custom = { repeater: rep }; A.give('repeater'); N.give('repeater');
+  assert.equal(A.mags.repeater, 16); assert.equal(N.mags.repeater, 12); assert.equal(A.statsOf('repeater').name, "Mae's Answer"); assert.equal(N.statsOf('repeater'), WEAPONS.repeater);
+  A.deserialize({ owned: ['repeater'], mags: { repeater: 15 }, current: 'repeater' }); assert.equal(A.mags.repeater, 15, 'a full extended tube survives a load');
+  // the model builder knows every finish, grip, limb and wrap the bench offers
+  const wm = fs.readFileSync(new URL('../../src/combat/WeaponModels.js', import.meta.url), 'utf8');
+  for (const [slot, key] of [['finish', 'finish'], ['grip', 'grip'], ['limbs', 'limbs'], ['wrap', 'wrap']]) for (const o of Object.values(S.GUN_SLOTS[slot].options)) if (o.look?.[key]) assert.ok(new RegExp(`\\b${o.look[key]}:`).test(wm), `WeaponModels has ${key} ${o.look[key]}`);
+  // the bench, the parts and where they come from
+  assert.ok(SHOPS.cb_gunsmith.services.includes('workbench') && SHOPS.cb_gunsmith.sells.Workbench.includes('gun_parts'));
+  const { LOOT } = await import('../../src/data/loot.js');
+  assert.ok(['outlaw', 'cinder', 'blackstone'].every((f) => LOOT[f].pool.some(([i]) => i === 'gun_parts')), 'outlaws carry gun parts');
+});
+
+await test('homestead (Part 22): designs, choices and costs, repainting, the building stages, and plots that keep clear of the ranch', async () => {
+  const fs = await import('node:fs');
+  const H = await import('../../src/data/homestead.js'), { LAYOUT } = await import('../../src/ranch/RanchBuilder.js');
+  for (const [k, D] of Object.entries(H.DESIGNS)) {
+    assert.ok(D.cost > 0 && D.days >= 1 && D.w >= 6 && D.d >= 6 && D.blurb, k);
+    assert.ok(['frame', 'log', 'adobe', 'shed'].includes(D.builder), k);
+    const o = H.defaultOptions(k); assert.equal(H.houseCost(k, o), D.cost, `${k}: the default choices cost nothing extra`);
+    assert.deepEqual(H.sanitizeOptions(k, { paint: 'purple', nonsense: 1 }), o);
+    for (const [, c] of H.optionsFor(k)) assert.ok(Object.keys(c.options).length >= 2 && c.label);
+  }
+  assert.ok(H.DESIGNS.shed.garage, 'the carriage shed keeps vehicles');
+  assert.equal(H.houseCost('farmhouse', { paint: 'paintBlue', yard: 'picket' }), 560 + 15 + 30);
+  assert.ok(!H.optionsFor('adobe').some(([k]) => k === 'paint'), 'adobe is not painted');
+  assert.equal(H.repaintCost('farmhouse', {}, {}), 0);
+  assert.equal(H.repaintCost('farmhouse', {}, { paint: 'paintGreen', trim: 'trimRed' }), 15 + 10 + H.REPAINT.labour);
+  assert.equal(H.stageOf(0), 'staked'); assert.equal(H.stageOf(0.4), 'frame'); assert.equal(H.stageOf(0.7), 'shell'); assert.equal(H.stageOf(1), 'done');
+  assert.ok(H.PLOT_NAMES.length >= 6);
+  // the plot finder's rules stand clear of every ranch structure's footprint
+  const src = fs.readFileSync(new URL('../../src/ranch/Homestead.js', import.meta.url), 'utf8');
+  assert.ok(/structs\.some/.test(src) && /roadClear/.test(src) && /ranchRadius/.test(src), 'plots avoid the ranch, the roads and the boundary');
+  assert.ok(Object.values(LAYOUT).filter((p) => p.w).every((p) => Math.hypot(p.x, p.z) + Math.hypot(p.w, p.d) / 2 < 31 + 8.5 + 4 + 30), 'the ranch is small enough for a ring of plots');
+  // the ledger offers the plans, the town kit has no-shutter houses
+  assert.ok(/Plans for a house/.test(fs.readFileSync(new URL('../../src/ranch/Ledger.js', import.meta.url), 'utf8')));
+  assert.ok(/spec\.shutters !== 'none'/.test(fs.readFileSync(new URL('../../src/town/Buildings.js', import.meta.url), 'utf8')));
 });
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

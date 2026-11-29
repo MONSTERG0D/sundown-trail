@@ -85,6 +85,9 @@ export const FALLBACKS = {
   companions: { recruit: no, has: no, list: empty },
   wardrobe: { wear: no, dye: no, shave: no, owned: empty, coldFactor: () => 1, beardGrowth: () => 0, open: no }, // Part 20
   activities: { label: () => '', run: no, sit: no, stand: noop, headlines: empty }, // Part 21
+  garage: { open: no, buy: no, refit: no, drive: no, fetch: no, has: no, stats: none, owned: new Map(), list: [] }, // Part 22
+  gunsmith: { open: no, fit: no, build: no, lookOf: none, statsOf: none, builds: {} }, // Part 22
+  homestead: { open: no, start: no, help: no, repaint: no, plot: none, plots: [] }, // Part 22
   hud: {}, map: {}, menus: {},
   missions: { active: null, register: noop, start: no, complete: noop, fail: noop, available: empty },
   encounters: { active: null, trigger: no },

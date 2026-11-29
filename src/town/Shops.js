@@ -35,7 +35,7 @@ const DRINKS = [{ id: 'whiskey', name: 'Whiskey', price: 0.25, drunk: 1, text: '
 /** Every shop and counter. hours [open, close) on a 24 h clock; close may pass midnight. */
 export const SHOPS = {
   cb_general: { name: 'Kettle & Sons General Store', keeperName: 'Hiram Kettle', keeperRole: 'townsman', hours: [7, 20], sells: { Food: PANTRY, Tonics: STORE_TONICS, Ammunition: ['ammo_revolver', 'ammo_repeater', 'ammo_shotgun', 'ammo_arrow'], Horse: HORSE_CARE, Clothing: CLOTHES }, buys: ['valuable'] },
-  cb_gunsmith: { name: 'Bramwell Gunsmith', keeperName: 'Otto Bramwell', keeperRole: 'worker', hours: [8, 19], sells: { Guns: ['repeater', 'shotgun', 'rifle', 'bow'], Ammunition: ALL_AMMO }, buys: [] },
+  cb_gunsmith: { name: 'Bramwell Gunsmith', keeperName: 'Otto Bramwell', keeperRole: 'worker', hours: [8, 19], sells: { Guns: ['repeater', 'shotgun', 'rifle', 'bow'], Ammunition: ALL_AMMO, Workbench: ['gun_parts'] }, buys: [], services: ['workbench'] }, // Part 22: the bench
   cb_butcher: { name: 'Ferro Meats', keeperName: 'Gus Ferro', keeperRole: 'worker', hours: [6, 18], sells: { Food: ['meat_small_cooked', 'meat_big_cooked'] }, buys: ['pelt', 'material'] },
   cb_stable: { name: 'Copperbell Livery', keeperName: 'Wes Darrow', keeperRole: 'rancher', hours: [6, 21], sells: { Horse: HORSE_CARE }, buys: [], horses: [
     { breed: 'mustang', coat: 'palomino', name: 'Biscuit', price: 60 }, { breed: 'morgan', coat: 'chestnut', name: 'Sorrel Jim', price: 120 },
@@ -394,6 +394,7 @@ export default class Shops extends System {
         if (sv.includes('show')) prev.append(ui.button(A?.label('show') || 'The show', () => { ui.closeScreen(); A?.run('show'); }, { primary: true }));
         if (sv.includes('register')) prev.append(ui.button('Read the register of the dead', () => A?.run('register'), { primary: true }));
         if (sv.includes('portrait')) prev.append(ui.button('Sit for a portrait ($1.00)', () => { ui.closeAll(); A?.run('portrait'); }, { primary: true }));
+        if (sv.includes('workbench')) prev.append(ui.button('The workbench: rework or build a gun', () => { ui.closeScreen(); g.get('gunsmith')?.open?.() ?? ui.notify('Otto is busy at the bench. Come back soon.'); }, { primary: true })); // Part 22
         if (sv.includes('carriage') || sv.includes('engine')) prev.append(ui.button(sv.includes('engine') ? 'The engine shop' : 'The workshop', () => { ui.closeScreen(); g.get('garage')?.open?.(sv.includes('engine') ? 'engine' : 'carriage') ?? ui.notify('The works are busy. Come back soon.'); }, { primary: true }));
         if (sv.includes('bath')) prev.append(ui.button('Take a bath ($0.75)', () => this.service('bath')));
         if (sv.includes('room')) prev.append(ui.button('Rent a room and sleep ($1.00)', () => this.service('room')));
@@ -443,6 +444,10 @@ export default class Shops extends System {
     else if (cat === 'pelt') { x.fillStyle = '#8a6a4a'; x.beginPath(); x.moveTo(10, 20); x.lineTo(54, 16); x.lineTo(50, 48); x.lineTo(14, 52); x.closePath(); x.fill(); x.stroke(); }
     else if (cat === 'valuable') { x.fillStyle = '#d8b040'; x.beginPath(); x.arc(32, 32, 16, 0, 7); x.fill(); x.stroke(); }
     else if (cat === 'drink') { x.fillStyle = id === 'coffee_cup' ? '#3a2410' : '#c88a30'; rr(20, 22, 24, 30, 3); x.strokeStyle = 'rgba(255,255,255,0.5)'; x.beginPath(); x.moveTo(24, 26); x.lineTo(24, 46); x.stroke(); }
+    else if (id === 'gun_parts') { // Part 22: a coil spring, a pin and a screw on a cloth
+      x.fillStyle = '#c8b898'; rr(6, 34, 52, 22, 3); x.strokeStyle = '#3a3a3a'; x.lineWidth = 3; x.beginPath();
+      for (let i = 0; i <= 8; i++) x.lineTo(12 + i * 3.6, i % 2 ? 18 : 30); x.stroke(); x.fillStyle = '#6a6a6a'; x.fillRect(42, 14, 6, 22); x.fillRect(38, 12, 14, 5); x.fillRect(14, 40, 22, 4);
+    }
     else { x.fillStyle = '#7a6a5a'; rr(14, 14, 36, 36); }
     const url = c.toDataURL(); this._icons.set(id, url);
     return url;

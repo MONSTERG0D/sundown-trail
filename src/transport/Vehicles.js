@@ -41,18 +41,11 @@ export default class Vehicles extends System {
 
   // ---------------------------------------------------------------- traction engine
   _engine() {
-    const g = this.game, v = finishVehicle(buildTractionEngine(this.kit), this.kit);
-    const e = this.engine = { id: 'engine', model: v, group: v.group, position: new THREE.Vector3(141, 0, 452), yaw: Math.PI, speed: 0, steer: 0, throttle: 0, phase: 0, idleT: 0 };
-    this.group.add(v.group);
-    // the flywheel turns with the crank
-    const fw = v.parts.flywheel, fly = new THREE.Mesh(new THREE.CylinderGeometry(fw.r, fw.r, 0.12, 20), this.kit.materials.black);
-    fly.rotation.x = Math.PI / 2; fly.position.set(fw.x, fw.y, fw.z); fly.castShadow = true;
-    const spokeMat = this.kit.materials.red, hub = new THREE.Group(); hub.position.copy(fly.position);
-    for (let i = 0; i < 6; i++) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.06, fw.r * 1.8, 0.05), spokeMat); s.rotation.z = (i / 6) * Math.PI; s.position.z = 0.07; hub.add(s); }
-    v.group.add(fly, hub); e.fly = hub;
-    // footplate seat for the driver; a stoker who sits on the bunker when nobody drives
-    e.seat = new THREE.Object3D(); e.seat.position.set(-1.75, 0.8, 0.25); e.seat.rotation.y = Math.PI / 2; v.group.add(e.seat);
+    const g = this.game;
+    const e = this.engine = { id: 'engine', position: new THREE.Vector3(141, 0, 452), yaw: Math.PI, speed: 0, steer: 0, throttle: 0, phase: 0, idleT: 0, look: {} };
+    this._engineModel(e, {});
     const yard = this._clearSpot(141, 452, 16) || { x: 141, z: 452 };
+    this.engineHome = { x: yard.x, z: yard.z }; // Part 22: where the engine works send her back to
     e.position.set(yard.x, this.terrain.getHeightAt(yard.x, yard.z), yard.z);
     this._placeEngine(0);
     this._engineCollider(true);
@@ -61,6 +54,40 @@ export default class Vehicles extends System {
       condition: () => g.player.state === 'onFoot' && !this.driving, onInteract: () => this.drive(),
     });
     this.list.push(e);
+  }
+  /** The engine's model (Part 22: rebuilt with the engine works' refit): body, wheels, the turning flywheel, the footplate seat. */
+  _engineModel(e, look) {
+    if (e.group) { e.group.removeFromParent(); e.group.traverse((o) => { if (o.isMesh && !o.geometry.userData.cached) o.geometry.dispose(); }); }
+    const v = finishVehicle(buildTractionEngine(this.kit, look), this.kit);
+    e.model = v; e.group = v.group; e.look = look;
+    this.group.add(v.group);
+    // the flywheel turns with the crank
+    const fw = v.parts.flywheel, fly = new THREE.Mesh(new THREE.CylinderGeometry(fw.r, fw.r, 0.12, 20), this.kit.materials.black);
+    fly.rotation.x = Math.PI / 2; fly.position.set(fw.x, fw.y, fw.z); fly.castShadow = true;
+    const spokeMat = this.kit.materials[v.parts.paint] || this.kit.materials.red, hub = new THREE.Group(); hub.position.copy(fly.position);
+    for (let i = 0; i < 6; i++) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.06, fw.r * 1.8, 0.05), spokeMat); s.rotation.z = (i / 6) * Math.PI; s.position.z = 0.07; hub.add(s); }
+    v.group.add(fly, hub); e.fly = hub;
+    // footplate seat for the driver
+    e.seat = new THREE.Object3D(); e.seat.position.set(-1.75, 0.8, 0.25); e.seat.rotation.y = Math.PI / 2; v.group.add(e.seat);
+  }
+  /**
+   * Part 22: Hamish Doyle's refit (the garage system calls this): a new livery, canopy or road wheels, and the
+   * governor's speed. Not while someone's driving her. @returns {boolean}
+   */
+  refitEngine(look = {}, stats = null) {
+    const e = this.engine; if (!e || this.driving) return false;
+    this._engineModel(e, look);
+    e.maxSpeed = stats?.speed; e.accel = stats?.accel; e.handling = stats?.handling;
+    this._placeEngine(0); this._engineCollider(true);
+    return true;
+  }
+  /** Part 22: puts her back in the Ironhorn yard (the engine works' lads steam her home). */
+  returnEngine() {
+    const e = this.engine; if (!e || this.driving) return false;
+    const yard = this.engineHome || { x: 141, z: 452 };
+    e.position.set(yard.x, 0, yard.z); e.yaw = Math.PI; e.speed = 0;
+    this._placeEngine(0); this._engineCollider(true);
+    return true;
   }
   /** A spot near (x, z) that is dry, off the roads and tracks, and clear of colliders. */
   _clearSpot(x, z, R) {
@@ -98,12 +125,12 @@ export default class Vehicles extends System {
     let throttle = 0, steerIn = 0;
     if (this.driving && g.state === 'playing' && !g.ui.isScreenOpen()) {
       throttle = input.move.y; steerIn = -input.move.x;
-      if (input.pressed('whistle')) this._sound('loco_whistle_short', e.group.position, 1, 1.25);
+      if (input.pressed('whistle')) this._sound(e.look?.horn === 'chime' ? 'chime_whistle' : 'loco_whistle_short', e.group.position, 1, e.look?.horn === 'chime' ? 1 : 1.25);
     }
-    const target = throttle > 0.1 ? T.engineMax * throttle : throttle < -0.1 ? T.engineReverse * throttle : 0;
-    const rate = Math.abs(target) > Math.abs(e.speed) && Math.sign(target || 1) === Math.sign(e.speed || target || 1) ? T.engineAccel : T.engineBrake;
+    const target = throttle > 0.1 ? (e.maxSpeed ?? T.engineMax) * throttle : throttle < -0.1 ? T.engineReverse * throttle : 0; // Part 22: the governor's setting
+    const rate = Math.abs(target) > Math.abs(e.speed) && Math.sign(target || 1) === Math.sign(e.speed || target || 1) ? (e.accel ?? T.engineAccel) : T.engineBrake;
     e.speed += Math.max(-rate * dt, Math.min(rate * dt, target - e.speed));
-    e.steer += Math.max(-T.steerRate * dt, Math.min(T.steerRate * dt, steerIn * T.steerMax - e.steer));
+    e.steer += Math.max(-T.steerRate * dt, Math.min(T.steerRate * dt, steerIn * T.steerMax * (e.handling ? e.handling / 0.9 : 1) - e.steer));
     if (Math.abs(e.speed) > 0.01) {
       e.yaw += (e.speed / T.wheelbase) * Math.tan(e.steer) * dt;
       const fx = Math.cos(e.yaw), fz = -Math.sin(e.yaw); // +X forward rotated by yaw
@@ -148,7 +175,7 @@ export default class Vehicles extends System {
     for (const n of this.game.get('npcs')?.list || []) {
       if (n.dead || n.position.distanceTo(e.group.position) > 4.5) continue;
       e.group.worldToLocal(_p.copy(n.position));
-      if (Math.abs(_p.z) < 1.4 && _p.x > -3 && _p.x < 3.4) n.takeDamage?.({ amount: 40, source: 'player', direction: _d.set(Math.cos(e.yaw), 0.3, -Math.sin(e.yaw)) });
+      if (Math.abs(_p.z) < 1.4 && _p.x > -3 && _p.x < 3.4 && !((n._runOverT || 0) > this.game.now) && (n._runOverT = this.game.now + 1.2)) n.takeDamage?.({ amount: 40, source: this.game.player.entity, direction: _d.set(Math.cos(e.yaw), 0.3, -Math.sin(e.yaw)) });
     }
   }
 
