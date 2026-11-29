@@ -187,10 +187,10 @@ const STATES = {
   },
   // ---------- talking with Eli (Part 8): listening, chatting or squaring up to him
   social: {
-    enter(b) { const n = b.npc; n.stop(); n.clearPose(); n.facePoint(n.game.player.position); if (b.d.angry) n.setAlert(Math.max(1, n.alert)); b.d.timer = b.d.timer ?? 5; },
+    enter(b) { const n = b.npc; n.stop(); if (!b.d.keepPose) { n.clearPose(); n.facePoint(n.game.player.position); } if (b.d.angry) n.setAlert(Math.max(1, n.alert)); b.d.timer = b.d.timer ?? 5; },
     update(b) {
       const n = b.npc, pl = n.game.player, d = pl.position.distanceTo(n.position);
-      n.facePoint(pl.position); n.human?.lookAt(_c.copy(pl.position).setY(pl.position.y + 1.6));
+      if (!b.d.keepPose) n.facePoint(pl.position); n.human?.lookAt(_c.copy(pl.position).setY(pl.position.y + 1.6)); // keepPose: seated, only the head turns
       if (b.t > b.d.timer || (d > (b.d.angry ? 18 : 10) && b.t > 1)) {
         if (b.d.angry) { n.say?.('lost'); b.set('returning'); } else b.set(b.prev && CALM.has(b.prev) && b.prev !== 'returning' ? b.prev : 'idle');
       }

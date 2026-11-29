@@ -17,6 +17,8 @@ import { Wagon } from './Wagon.js';
  */
 export const TUNING = { fire: { light: 0xff7a2a, intensity: 26, distance: 26, flicker: 0.35 }, pickupMesh: true };
 const _v = new THREE.Vector3();
+/** Part 23: mission people who are named characters wear their own model (RealPeople picks named models by seed). */
+const NAMED = { okafor: 'okafor', crane: 'crane', vane: 'vane', pruitt: 'pruitt', kiku: 'kiku', mae: 'mae-dorsey', hollis: 'hollis-grant', june: 'june-whitfield', abel: 'abel-hutchins' };
 
 export class Stage {
   constructor(sys, def) {
@@ -34,7 +36,7 @@ export class Stage {
     const p = this._pos(def.at || def.position);
     const id = `m:${this.def.id}:${key}`;
     const old = npcs.byId.get(id); if (old) npcs.despawn(old);
-    const n = npcs.spawn({ persistent: true, wander: false, faction: def.hostile ? 'outlaw' : 'civilian', ...def, id, position: p ? { x: p.x, z: p.z } : undefined, home: p ? [p.x, p.z] : undefined });
+    const n = npcs.spawn({ persistent: true, wander: false, faction: def.hostile ? 'outlaw' : 'civilian', seed: NAMED[key], ...def, id, position: p ? { x: p.x, z: p.z } : undefined, home: p ? [p.x, p.z] : undefined });
     if (!n) return null;
     n.missionKey = key; this.npcs.set(key, n);
     const tag = def.tag || (def.hostile ? 'enemy' : null);

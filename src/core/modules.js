@@ -37,6 +37,7 @@ export const MODULES = Object.freeze([
   { id: 'companions', file: 'ranch/Companions.js', part: 13, order: 66 },
   { id: 'wardrobe', file: 'characters/Wardrobe.js', part: 20, order: 67 }, // Added in Part 20
   { id: 'homestead', file: 'ranch/Homestead.js', part: 22, order: 68 }, // Added in Part 22: houses on your own land
+  { id: 'romance', file: 'social/Romance.js', part: 23, order: 69 }, // Added in Part 23: courting June or Marshal Okafor
   { id: 'hud', file: 'ui/HUD.js', part: 14, order: 70 },
   { id: 'map', file: 'ui/MapScreen.js', part: 14, order: 71 },
   { id: 'menus', file: 'ui/Menus.js', part: 14, order: 72 },

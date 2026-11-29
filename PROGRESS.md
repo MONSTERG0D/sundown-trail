@@ -2154,3 +2154,47 @@ Things Eli can own, change and make. Three new systems, each with a workshop scr
 **Tests:**
 - **Node:** 80 pass (3 new): garage options, stats, refit costs and saves; gunsmith parts per frame, stats, the arsenal's magazines and names, build costs and where gun parts come from; homestead designs, costs, repainting and stages. The new sounds render finite and click-free.
 - **In the game:** buying, refitting and driving both vehicles; the workbench reworking the revolver (gold plate, inlay, long barrel) and building a scoped repeater; all six designs built on the plots through every stage; inside the cabin and the two-storey house; save and load of all three systems. Checked by screenshot on Low and High, no errors.
+
+## Part 23a: courting June or Marshal Okafor (29 Nov 2026)
+
+**Romance** (src/social/Romance.js, data/romance.js)
+- Eli can court June Whitfield or Marshal Ruth Okafor, one at a time.
+  - **June:** once she lives on the ranch, ask her for "a minute, just us" in her conversation.
+  - **Ruth:** after the payroll road she stays in Copperbell, on the courthouse porch by day and at the hotel in the evening. She starts warmer if Eli rode with her wagon, and she won't court a man who took the outlaw's road at the end.
+- **Talk:** once a day. Each of them has six things on her mind, unlocked as they grow closer, each with three ways to answer.
+- **Gifts:** once a day. Kettle & Sons now sells a posy, chocolates, a book of poems, a silk ribbon, scent and a gold ring. A locket, a watch, peaches and coffee can be given too. June loves poems and the locket; Ruth loves a pocket watch, after her father's. Each also has gifts she can't abide.
+- **Evenings out:** once a day, each written for each of them.
+  - supper at the hotel ($3), at a new table for two in the lobby
+  - a show at the opera house ($2), side by side in the front row
+  - the shore of Mirror Lake at sundown
+  - once courting: the stars from the ranch lookout
+  
+  Two hours pass. The first evening out makes it courting, and a kiss at the end of a later one makes them sweethearts.
+- **The ring and the wedding:** with a gold ring and enough affection, Eli can propose. The wedding is at the Copperbell church: Reverend Abbott at the altar, the ranch folk in the pews, the bell.
+- **Married:**
+  - June sleeps in the house Eli built, if he has built one. Every few days her friends on the wire send a little money.
+  - Ruth lives at the ranch. About once a week she squares a small bounty with the county.
+- Courting one of them cools things with the other, and the other one mentions it.
+
+**Fixes found on the way**
+- **Facing:** many interiors had people facing the wrong way, all now fixed.
+  - Shopkeepers stood with their backs to the counter in 13 shops, and customers faced away from the keeper.
+  - Saloon chairs faced away from the tables.
+  - The church and courthouse pews were sat on backwards.
+  - The opera audience faced the door.
+  - The jury faced the wall, and the judge faced away from the room.
+  - The pianist faced away from the piano.
+  - The desk chairs in the sheriff's office, the bank, the newspaper and the school faced away from their desks, and the house chairs faced away from the table.
+  
+  The rule is written in Interiors.js, and a test checks it for every interior.
+- **Named characters in missions:** Okafor, Crane, Vane, Pruitt, Hollis, June, Abel and Kiku now wear their own models instead of a stranger's.
+- **Dialogue:**
+  - A seated person can stay seated through a conversation.
+  - A line can be spoken by someone other than the main speaker (the bride's vows, in her own voice).
+  - Choice text can change with the situation.
+- Sitting down no longer ends when you pick an answer with W or S.
+
+**Tests:**
+- **Node:** 81 pass (1 new): stages, gifts, every evening written for both, one at a time, saves. The interiors test also checks who faces where.
+- **In the game:** June's conversation; supper, the lookout, the lake and the opera; Ruth on the courthouse porch with her own model; the proposal; the wedding with Mae and Hollis in the pews. No errors.
+

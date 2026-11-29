@@ -161,7 +161,7 @@ export default class Activities extends System {
 
   update() {
     // stand up when the player moves away from the seat
-    if (this.sitting) { const inp = this.game.input; if (inp.pressed?.('jump') || Math.hypot(inp.move?.x || 0, inp.move?.y || 0) > 0.5) this.stand(); }
+    if (this.sitting && !this.game.get('dialogue')?.active) { const inp = this.game.input; if (inp.pressed?.('jump') || Math.hypot(inp.move?.x || 0, inp.move?.y || 0) > 0.5) this.stand(); } // Part 23: not mid-conversation (a supper)
     // bank interest each week
     const day = Math.floor(this._day());
     if (this.lastInterestDay == null) this.lastInterestDay = day;

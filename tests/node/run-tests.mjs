@@ -194,7 +194,7 @@ await test('loader: present modules register, missing ones fall back', async () 
   assert.deepEqual(registered, [['base', 5]]);
   assert.equal(g.sys('terrain').getHeightAt(5, 5), 0);
   assert.equal(g.sys('somethingNew').anyMethod(), null);
-  assert.equal(MODULES.length, 45); assert.equal(new Set(MODULES.map((m) => m.id)).size, 45); // Part 18: railroad, density, trains, traffic, vehicles; Part 20: wardrobe; Part 21: activities; Part 22: garage, gunsmith, homestead
+  assert.equal(MODULES.length, 46); assert.equal(new Set(MODULES.map((m) => m.id)).size, 46); // Part 18: railroad, density, trains, traffic, vehicles; Part 20: wardrobe; Part 21: activities; Part 22: garage, gunsmith, homestead; Part 23: romance
   for (const m of MODULES) assert.ok(FALLBACKS[m.id], `fallback for ${m.id}`);
 });
 await test('data: honor tiers, item catalog, pelts, ranch total', () => {
@@ -1322,7 +1322,18 @@ await test('interiors (Part 21): every building you can enter is furnished, its 
       assert.ok(Math.abs(ac.pos.x) <= I.w / 2 && Math.abs(ac.pos.z) <= I.d / 2, `${lot.id}: ${ac.kind} is inside the room`);
       assert.equal(ac.building, lot.id); assert.equal(ac.home, lot.kind === 'house');
     }
+    // Part 23: who faces where (yaw a faces (−sin a, −cos a); the room's yaw is 0 here)
+    const fw = (yaw) => ({ x: -Math.sin(yaw), z: -Math.cos(yaw) }), toward = (from, yaw, to) => { const f = fw(yaw), dx = to.x - from.x, dz = to.z - from.z, d = Math.hypot(dx, dz) || 1; return (f.x * dx + f.z * dz) / d; };
+    if (a.keeper && a.counter) {
+      assert.ok(toward(a.keeper, a.keeperYaw, a.counter) > 0.7, `${lot.id}: the keeper faces the counter`);
+      assert.ok(toward(a.counter, a.counterYaw, a.keeper) > 0.7, `${lot.id}: the customer faces the keeper`);
+    }
+    if (lot.kind === 'opera') for (const st of a.seats) assert.ok(fw(st.yaw).z < -0.99, 'the audience faces the stage');
+    if (lot.kind === 'church') for (const st of a.seats) assert.ok(fw(st.yaw).z < -0.99, 'the pews face the altar');
+    if (lot.kind === 'hotel') { const [s0, s1] = a.seats; assert.ok(toward(s0.pos, s0.yaw, s1.pos) > 0.99 && toward(s1.pos, s1.yaw, s0.pos) > 0.99, 'supper for two: face to face'); }
+    if (lot.kind === 'saloon') for (const st of a.seats) assert.ok([[1.5, 2.5], [3.8, -1], [0.8, -4.2], [4.2, 3.6]].some(([tx, tz]) => toward(st.pos, st.yaw, { x: tx, z: tz }) > 0.99), 'saloon chairs face their table');
     if (lot.kind === 'courthouse') {
+      for (const j of a.extra.jury) assert.ok(fw(j.yaw).x > 0.99, 'the jury faces the room');
       assert.equal(a.extra.jury?.length, 12, 'twelve jurors');
       assert.equal(new Set(a.extra.jury.map((j) => `${j.pos.x.toFixed(2)},${j.pos.z.toFixed(2)}`)).size, 12, 'twelve chairs');
       for (const j of a.extra.jury) assert.ok(Math.abs(j.pos.x) < I.w / 2 && Math.abs(j.pos.z) < I.d / 2, 'the jury box is inside');
@@ -1487,6 +1498,40 @@ await test('homestead (Part 22): designs, choices and costs, repainting, the bui
   // the ledger offers the plans, the town kit has no-shutter houses
   assert.ok(/Plans for a house/.test(fs.readFileSync(new URL('../../src/ranch/Ledger.js', import.meta.url), 'utf8')));
   assert.ok(/spec\.shutters !== 'none'/.test(fs.readFileSync(new URL('../../src/town/Buildings.js', import.meta.url), 'utf8')));
+});
+await test('romance (Part 23): stages by affection and what happened, gifts each one loves, evenings for both, one at a time, saves', async () => {
+  const R = await import('../../src/data/romance.js'), { ITEMS } = await import('../../src/data/items.js');
+  const { default: Romance } = await import('../../src/social/Romance.js'), { EventBus } = await import('../../src/core/EventBus.js');
+  const { stageFor: st } = R;
+  assert.equal(st(10, {}), 'stranger'); assert.equal(st(20, {}), 'friend'); assert.equal(st(45, {}), 'friend', 'courting needs an evening out');
+  assert.equal(st(45, { dated: true }), 'courting'); assert.equal(st(70, { dated: true }), 'courting', 'sweethearts need a kiss');
+  assert.equal(st(70, { dated: true, kissed: true }), 'sweetheart'); assert.equal(st(85, { dated: true, kissed: true, ring: true }), 'engaged');
+  assert.equal(st(90, { dated: true, kissed: true, ring: true, wed: true }), 'married');
+  for (const id of R.GIVEABLE) assert.ok(ITEMS[id], `${id} is an item`);
+  for (const [k, S] of Object.entries(R.SUITORS)) {
+    for (const id of [...S.loves, ...S.likes, ...S.dislikes]) assert.ok(ITEMS[id] && R.GIVEABLE.includes(id), `${k}: ${id} can be given`);
+    assert.ok(S.talks.length >= 6 && S.talks.every((t) => R.stageIndex(t.stage) >= 0 && t.choices.length === 3), `${k}: talks`);
+    for (const g of ['loved', 'liked', 'neutral', 'disliked']) assert.ok(S.gifts[g], `${k}: a reaction when ${g}`);
+    for (const [dk, D] of Object.entries(R.DATES)) assert.ok(D.lines[k]?.length >= 2 && D.choices.length === 3 && R.stageIndex(D.minStage) >= 0, `${k}: ${dk}`);
+  }
+  assert.equal(R.giftReaction('june', 'poems'), 'loved'); assert.equal(R.giftReaction('okafor', 'pocket_watch'), 'loved'); assert.equal(R.giftReaction('okafor', 'posy'), 'disliked');
+  assert.equal(R.SUITORS.okafor.seed, 'okafor', 'Ruth wears her own model'); assert.equal(R.SUITORS.june.seed, 'june-whitfield');
+  // the system: affection moves stages, courting one cools the other, saves round-trip
+  const notes = [], ev = new EventBus(), seen = [];
+  const game = { events: ev, ui: { notify: (t) => notes.push(t) }, get: () => null, sys: (n) => (n === 'sky' ? { day: 3, timeOfDay: 12 } : null), state: 'menu' };
+  ev.on('romance:stage', (e) => seen.push(e.stage));
+  const r = new Romance(game);
+  r._add('okafor', 50); assert.equal(r.stage('okafor'), 'friend');
+  r._add('june', 20); assert.equal(r.stage('june'), 'friend'); assert.deepEqual(seen, ['friend', 'friend']);
+  const before = r.stage('june'); r.state.june.dated = true; r._add('june', 20); r._check('june', before);
+  assert.equal(r.stage('june'), 'courting'); assert.equal(r.partner, 'june');
+  assert.equal(r.affection('okafor'), 30, 'courting June cools things with Ruth'); assert.ok(r.state.okafor.jealous);
+  r.state.june.heard = [0, 2]; r.spouse = 'june';
+  const r2 = new Romance(game); r2.deserialize(JSON.parse(JSON.stringify(r.serialize())));
+  assert.equal(r2.affection('june'), 40); assert.equal(r2.spouse, 'june'); assert.deepEqual(r2.state.june.heard, [0, 2]); assert.equal(r2.stage('okafor'), 'friend');
+  r2.deserialize({ spouse: 'nobody', state: { june: { affection: 12 } } }); assert.equal(r2.spouse, null); assert.equal(r2.affection('june'), 12); assert.ok(Array.isArray(r2.state.okafor.heard));
+  assert.ok(!r2.available('june') && !r2.available('okafor'), 'nobody to court before they are about');
+  await new Promise((res) => setTimeout(res, 650)); // the settle timer
 });
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

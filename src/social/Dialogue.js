@@ -11,6 +11,8 @@ import { DIALOGUES } from './dialogues/index.js';
  *                              next, onEnter(game), timeout, timeoutChoice } } }
  *   text and next may also be functions of the game (dynamic lines, branches).
  *   speaker: 'eli', 'npc' (the person you're talking to; the default) or any name.
+ *   who (Part 23): another NPC who says this line (their voice, their talking, the camera on them), e.g. a bride's
+ *   vows in a conversation with the preacher.
  *   A node with choices waits for one (or picks `timeoutChoice` after `timeout` seconds); one without choices goes to
  *   `next` (or ends) after a timed read; clicking, Space or E skips the typing, then advances.
  * Presentation: over-the-shoulder framing that cuts between speakers, a parchment caption with the speaker's name,
@@ -78,7 +80,8 @@ export default class Dialogue extends System {
 
   /**
    * @param {object|string} tree a tree or a registered id
-   * @param {{ speaker?: object|string, onEnd?: (result) => void }} opts speaker: the NPC (framing and voice) or a name
+   * @param {{ speaker?: object|string, onEnd?: (result) => void, keepPose?: boolean }} opts speaker: the NPC (framing and voice) or a name;
+   *   keepPose (Part 23): the NPC keeps sitting where they are (a supper, a show) instead of standing to face Eli
    * @returns {boolean} started
    */
   start(tree, opts = {}) {
@@ -89,7 +92,8 @@ export default class Dialogue extends System {
     this.speaker = opts.speaker || null;
     this.npc = this.speaker && typeof this.speaker === 'object' ? this.speaker : null;
     this._hpStart = g.player.health;
-    if (this.npc) { this.npc.brain.set('social', { timer: 1e9 }); this.npc.stop(); }
+    this._keepPose = !!opts.keepPose;
+    if (this.npc) { const was = this.npc.posing; this.npc.brain.set('social', { timer: 1e9, keepPose: this._keepPose }); this.npc.stop(); if (this._keepPose && was) this.npc.pose(was); }
     g.player.velocity.set(0, 0, 0);
     if (g.player.aiming) g.player._setAiming?.(false);
     this._camInit = false;
@@ -112,7 +116,7 @@ export default class Dialogue extends System {
     if (g.cameraRig.override) { g.cameraRig.override = null; g.cameraRig.snap(); }
     g.ui.letterbox(false);
     if (!fromClose && g.ui.topScreen() === 'dialogue') g.ui.closeScreen();
-    if (npc && !npc.dead && npc.brain.state === 'social') npc.brain.set('social', { timer: 2 });
+    if (npc && !npc.dead && npc.brain.state === 'social') npc.brain.set('social', { timer: 2, keepPose: this._keepPose });
     const res = this._result ?? result;
     g.events.emit(EVENTS.DIALOGUE_END, { id: tree?.id, result: res });
     try { cb?.(res); } catch (err) { console.error('[dialogue] onEnd failed', err); }
@@ -136,11 +140,12 @@ export default class Dialogue extends System {
     this.$hint.textContent = 'Click or Space to continue · Esc to leave';
     // voice and talking animation
     const isEli = node.speaker === 'eli';
-    const voiceSpeaker = isEli ? { id: 'eli', position: g.player.position, voice: voiceFor('eli', { eli: true }) } : this.npc ? g.get('social')?.speaker(this.npc) || this.npc : { id: who, position: g.player.position };
+    const other = (!isEli && node.who && !node.who.dead) ? node.who : this.npc; this._who = other;
+    const voiceSpeaker = isEli ? { id: 'eli', position: g.player.position, voice: voiceFor('eli', { eli: true }) } : other ? g.get('social')?.speaker(other) || other : { id: who, position: g.player.position };
     g.get('social')?.voice?.speak(voiceSpeaker, text);
     g.audio.duck?.(TUNING.duck, Math.max(2, text.length * TUNING.readPerChar));
-    const h = isEli ? g.player.human : this.npc?.human;
-    for (const hu of [g.player.human, this.npc?.human]) if (hu && hu !== h && hu.upperState === 'talk') { hu.stopUpper(0.3); hu.talking = false; }
+    const h = isEli ? g.player.human : other?.human;
+    for (const hu of [g.player.human, this.npc?.human, other?.human]) if (hu && hu !== h && hu.upperState === 'talk') { hu.stopUpper(0.3); hu.talking = false; }
     if (h) { h.setState('talk'); h.talking = true; }
     // Part 19: a node's `face` ('smile' | 'sad' | 'angry' | 'surprise' | 'pain') shows on the speaker while the line plays
     if (node.face && h?.setExpression) h.setExpression(node.face, node.faceWeight ?? 0.85, Math.max(2.5, text.length * TUNING.readPerChar + 1));
@@ -149,6 +154,7 @@ export default class Dialogue extends System {
   _speakerName(node) {
     if (node.speaker === 'eli') return 'Eli';
     if (node.speaker && node.speaker !== 'npc') return node.speaker;
+    if (node.who?.name) return node.who.name;
     const s = this.speaker;
     return typeof s === 'string' ? s : s?.name || this.tree.speakerName || 'Stranger';
   }
@@ -158,7 +164,8 @@ export default class Dialogue extends System {
     this.$hint.textContent = '1–4 or click to answer · Esc to leave';
     this._choiceEls = this._choices.map((c, i) => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'sd-dlg-choice';
-      b.innerHTML = `<b>${i + 1}</b>`; b.append(document.createTextNode(c.text));
+      let label = c.text; try { if (typeof label === 'function') label = String(label(this.game)); } catch { label = '…'; } // Part 23: a choice's text may be a function too
+      b.innerHTML = `<b>${i + 1}</b>`; b.append(document.createTextNode(label));
       b.addEventListener('click', (e) => { e.stopPropagation(); this.choose(i); });
       this.$choices.append(b);
       return b;
@@ -197,7 +204,7 @@ export default class Dialogue extends System {
     const npc = this.npc;
     if (npc && (npc.dead || npc.brain.state === 'fight' || npc.brain.state === 'flee' || npc.position.distanceTo(g.player.position) > TUNING.abortRange)) { this.end('interrupted'); return; }
     if (g.player.health < this._hpStart - 1 || g.player.state === 'dead') { this.end('interrupted'); return; }
-    if (npc && npc.brain.state !== 'social') npc.brain.set('social', { timer: 1e9 });
+    if (npc && npc.brain.state !== 'social') npc.brain.set('social', { timer: 1e9, keepPose: this._keepPose });
     if (npc) { npc.facePoint(g.player.position); g.player.yaw = Math.atan2(-(npc.position.x - g.player.position.x), -(npc.position.z - g.player.position.z)); g.player.object3d.rotation.y = g.player.yaw; }
     this._t += rawDt;
     if (!this._doneTyping) {
@@ -238,7 +245,7 @@ export default class Dialogue extends System {
 
   /** Over-the-shoulder framing: behind the listener's shoulder, looking at whoever is talking. */
   _camera(cam, rawDt) {
-    const g = this.game, pl = g.player, npc = this.npc;
+    const g = this.game, pl = g.player, npc = (this._focus === 'npc' && this._who) || this._who || this.npc;
     if (!npc) { // nobody to frame: a close shot of Eli from the front
       _a.copy(pl.position); _d.set(-Math.sin(pl.yaw), 0, -Math.cos(pl.yaw));
       _cp.copy(_a).addScaledVector(_d, 2.2).setY(_a.y + 1.7); _ct.copy(_a).setY(_a.y + 1.55);

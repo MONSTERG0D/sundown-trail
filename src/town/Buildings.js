@@ -496,7 +496,7 @@ export function buildStable(B, spec, signs) {
   if (spec.sign && signs) L.geo('signs', signGeometry(signs.uv(spec.sign), Math.min(w * 0.6, 5.2), 0.7, 0.06), 0, H + 2.2, d / 2 + 0.2);
   for (const s of [-1, 1]) { lantern(L, s * (ow / 2 + 0.4), 2.9, d / 2 + 0.25); info.lamps.push(L.world(s * (ow / 2 + 0.4), 2.9, d / 2 + 0.25)); }
   info.inside = { w: w - 0.4, d: d - 0.4, h: H, y: F }; info.top = H; info.height = H + rise1 + rise2;
-  info.counter = L.world(ow / 2 + 1.2, 0, d / 2 + 1.6); info.counterYaw = spec.yaw + Math.PI;
+  info.counter = L.world(ow / 2 + 1.2, 0, d / 2 + 1.6); info.counterYaw = spec.yaw;
   B.objects++;
   return info;
 }

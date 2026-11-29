@@ -82,6 +82,7 @@ The `android/` folder is an Android Studio project (plain Java) that wraps the g
 | Drive the traction engine: climb on, regulator, steer, whistle, step down | E at the footplate, W / S, A / D, H, E when stopped | Context button, joystick, Horse button | X, left stick, Y |
 | Drive your buggy or steam runabout (Part 22): climb on, go and stop, steer, hurry, horn or holler, get down | E beside the seat, W / S, A / D, Shift, H, E when stopped | Context button, joystick, Hurry, Horn | X, left stick, L3, Y |
 | Garage, gunsmith's bench, house plans (Part 22) | Services at the carriage or engine works; the workbench at Bramwell Gunsmith; E at a plot's flag or the ranch ledger | Tap | A |
+| Court June or Marshal Okafor (Part 23): talk, give a gift, step out for the evening, propose | June: "Just us" in her conversation; Ruth: E on the courthouse porch or at the hotel | Context button | X |
 
 All keys can be rebound in Settings.
 

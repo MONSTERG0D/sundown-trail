@@ -88,6 +88,7 @@ export const FALLBACKS = {
   garage: { open: no, buy: no, refit: no, drive: no, fetch: no, has: no, stats: none, owned: new Map(), list: [] }, // Part 22
   gunsmith: { open: no, fit: no, build: no, lookOf: none, statsOf: none, builds: {} }, // Part 22
   homestead: { open: no, start: no, help: no, repaint: no, plot: none, plots: [] }, // Part 22
+  romance: { open: no, available: no, affection: () => 0, stage: () => 'stranger', stageName: () => '', scheduleFor: none, dateOpen: no, partner: null, spouse: null, state: {} }, // Part 23
   hud: {}, map: {}, menus: {},
   missions: { active: null, register: noop, start: no, complete: noop, fail: noop, available: empty },
   encounters: { active: null, trigger: no },

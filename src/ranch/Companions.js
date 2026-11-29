@@ -116,6 +116,10 @@ export default class Companions extends System {
   }
   /** Daily routine as NPC schedule slots, from ranch spots that exist right now. */
   _schedule(id) {
+    const over = this.game.get('romance')?.scheduleFor?.(id, () => this._baseSchedule(id)); if (over) return over; // Part 23: a wife's routine
+    return this._baseSchedule(id);
+  }
+  _baseSchedule(id) {
     const C = COMPANIONS[id], R = this.ranch, out = [];
     for (const [from, to, where, anim] of C.routine) {
       let p = null, yaw;
@@ -154,7 +158,7 @@ export default class Companions extends System {
       if (n.dead) continue;
       const slot = this._slotNow(n.def.schedule, h);
       // bunk: they go into the bunkhouse at night
-      const inBunk = !!slot?.bunk && n.arrived && n.brain?.state === 'schedule';
+      const inBunk = (!!slot?.bunk && n.arrived && n.brain?.state === 'schedule') || !!n._away; // Part 23: _away while her double is out on an evening with Eli
       if (n.object3d.visible === inBunk) n.object3d.visible = !inBunk;
       // never park in a doorway
       if (n.arrived && n.brain?.calm !== false) for (const d of doors) if (d.center && Math.hypot(d.center.x - n.position.x, d.center.z - n.position.z) < TUNING.doorClear) {

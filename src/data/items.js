@@ -73,6 +73,12 @@ const items = {
   pike_ledger: { name: "Pike's ledger", category: 'quest', basePrice: 0 },
   // Added in Part 22: what the gunsmith's bench builds guns from (springs, pins, screws, a barrel blank or two)
   gun_parts: { name: 'Gun parts', category: 'material', basePrice: 3 },
+  // Added in Part 23: gifts for someone you're sweet on (Kettle & Sons keeps them under the counter)
+  posy: { name: 'Posy of wildflowers', category: 'gift', basePrice: 0.5 },
+  chocolates: { name: 'Box of chocolates', category: 'gift', basePrice: 2.5 },
+  poems: { name: 'A book of poems', category: 'gift', basePrice: 3 },
+  ribbon: { name: 'Silk ribbon', category: 'gift', basePrice: 1.5 },
+  scent: { name: 'Bottle of scent', category: 'gift', basePrice: 4 },
 };
 
 export const PELT_PRICES = Object.freeze({

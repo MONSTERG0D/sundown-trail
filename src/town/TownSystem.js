@@ -436,7 +436,7 @@ export default class TownSystem extends System {
   _counterOut(t, B, info) {
     const F = info.local, d = info.spec.d, pd = info.porch ? info.porch.d : 1.6, cz = d / 2 + pd * 0.55, y0 = info.porch ? 0.25 : 0.3;
     F.box('trim', 2.4, 1.05, 0.55, 1.2, y0 + 0.52, cz); F.box('wood', 2.5, 0.06, 0.65, 1.2, y0 + 1.07, cz); F.col(2.4, 1.1, 0.55, 1.2, y0 + 0.55, cz, { tag: 'counter' });
-    info.anchors = { counter: F.world(1.2, y0, cz + 1.3), keeper: F.world(1.2, y0, cz - 0.8), keeperYaw: info.spec.yaw, counterYaw: info.spec.yaw + Math.PI, seats: [], lamps: [], extra: {} };
+    info.anchors = { counter: F.world(1.2, y0, cz + 1.3), keeper: F.world(1.2, y0, cz - 0.8), keeperYaw: info.spec.yaw + Math.PI, counterYaw: info.spec.yaw, seats: [], lamps: [], extra: {} };
     t.spots.work[info.id] = { keeper: info.anchors.keeper, yaw: info.anchors.keeperYaw, counter: info.anchors.counter };
     this._interactions(t, info);
   }

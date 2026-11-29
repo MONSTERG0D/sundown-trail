@@ -101,7 +101,7 @@ export default class Homestead extends System {
       const site = this._site(p, p.design), info = buildFinished(B, site, p.design, p.opts, { signs: this.signs });
       built.info = info;
       if (info.inside) {
-        const a = furnish(B, info, 'house');
+        const a = furnish(B, info, 'house'); built.anchors = a; // Part 23: a wife's seat at the table, her bed
         for (const l of a.lamps) built.lamps.push({ pos: l, town: place, interior: true, building: info.id });
         for (const ac of a.activities) {
           if (ac.kind === 'sit') reg(ac.pos, () => g.get('activities')?.label?.('sit', ac) || 'Sit', () => g.get('activities')?.run?.('sit', { ...ac, town: 'ranch', home: false }), null, 1.3, 0.3);

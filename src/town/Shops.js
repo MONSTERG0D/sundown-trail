@@ -34,7 +34,7 @@ const DRINKS = [{ id: 'whiskey', name: 'Whiskey', price: 0.25, drunk: 1, text: '
 
 /** Every shop and counter. hours [open, close) on a 24 h clock; close may pass midnight. */
 export const SHOPS = {
-  cb_general: { name: 'Kettle & Sons General Store', keeperName: 'Hiram Kettle', keeperRole: 'townsman', hours: [7, 20], sells: { Food: PANTRY, Tonics: STORE_TONICS, Ammunition: ['ammo_revolver', 'ammo_repeater', 'ammo_shotgun', 'ammo_arrow'], Horse: HORSE_CARE, Clothing: CLOTHES }, buys: ['valuable'] },
+  cb_general: { name: 'Kettle & Sons General Store', keeperName: 'Hiram Kettle', keeperRole: 'townsman', hours: [7, 20], sells: { Food: PANTRY, Tonics: STORE_TONICS, Ammunition: ['ammo_revolver', 'ammo_repeater', 'ammo_shotgun', 'ammo_arrow'], Horse: HORSE_CARE, Clothing: CLOTHES, Gifts: ['posy', 'chocolates', 'poems', 'ribbon', 'scent', 'gold_ring'] }, buys: ['valuable'] },
   cb_gunsmith: { name: 'Bramwell Gunsmith', keeperName: 'Otto Bramwell', keeperRole: 'worker', hours: [8, 19], sells: { Guns: ['repeater', 'shotgun', 'rifle', 'bow'], Ammunition: ALL_AMMO, Workbench: ['gun_parts'] }, buys: [], services: ['workbench'] }, // Part 22: the bench
   cb_butcher: { name: 'Ferro Meats', keeperName: 'Gus Ferro', keeperRole: 'worker', hours: [6, 18], sells: { Food: ['meat_small_cooked', 'meat_big_cooked'] }, buys: ['pelt', 'material'] },
   cb_stable: { name: 'Copperbell Livery', keeperName: 'Wes Darrow', keeperRole: 'rancher', hours: [6, 21], sells: { Horse: HORSE_CARE }, buys: [], horses: [
@@ -444,6 +444,13 @@ export default class Shops extends System {
     else if (cat === 'pelt') { x.fillStyle = '#8a6a4a'; x.beginPath(); x.moveTo(10, 20); x.lineTo(54, 16); x.lineTo(50, 48); x.lineTo(14, 52); x.closePath(); x.fill(); x.stroke(); }
     else if (cat === 'valuable') { x.fillStyle = '#d8b040'; x.beginPath(); x.arc(32, 32, 16, 0, 7); x.fill(); x.stroke(); }
     else if (cat === 'drink') { x.fillStyle = id === 'coffee_cup' ? '#3a2410' : '#c88a30'; rr(20, 22, 24, 30, 3); x.strokeStyle = 'rgba(255,255,255,0.5)'; x.beginPath(); x.moveTo(24, 26); x.lineTo(24, 46); x.stroke(); }
+    else if (cat === 'gift') { // Part 23: flowers, chocolates, a book, a ribbon, scent
+      if (id === 'posy') { for (const [cx, cy, c] of [[24, 22, '#e8c84a'], [38, 20, '#d0607a'], [31, 14, '#f0f0e8'], [30, 26, '#8a6ad0']]) { x.fillStyle = c; x.beginPath(); x.arc(cx, cy, 7, 0, 7); x.fill(); } x.strokeStyle = '#4a7a3a'; x.lineWidth = 3; for (const dx of [-6, 0, 6]) { x.beginPath(); x.moveTo(32 + dx, 30); x.lineTo(32, 54); x.stroke(); } }
+      else if (id === 'chocolates') { x.fillStyle = '#7a2a2a'; rr(10, 18, 44, 30, 4); x.fillStyle = '#d8b86a'; x.fillRect(10, 30, 44, 5); x.fillRect(30, 18, 5, 30); }
+      else if (id === 'poems') { x.fillStyle = '#2f4a6a'; rr(14, 10, 36, 44, 3); x.fillStyle = '#d8c48a'; x.fillRect(19, 18, 26, 3); x.fillRect(19, 24, 18, 2); }
+      else if (id === 'ribbon') { x.strokeStyle = '#c03a5a'; x.lineWidth = 6; x.beginPath(); x.moveTo(12, 44); x.bezierCurveTo(24, 10, 40, 54, 52, 18); x.stroke(); }
+      else { x.fillStyle = '#9ac0d8'; rr(22, 22, 20, 30, 6); x.fillStyle = '#c8a24a'; x.fillRect(27, 12, 10, 10); }
+    }
     else if (id === 'gun_parts') { // Part 22: a coil spring, a pin and a screw on a cloth
       x.fillStyle = '#c8b898'; rr(6, 34, 52, 22, 3); x.strokeStyle = '#3a3a3a'; x.lineWidth = 3; x.beginPath();
       for (let i = 0; i <= 8; i++) x.lineTo(12 + i * 3.6, i % 2 ? 18 : 30); x.stroke(); x.fillStyle = '#6a6a6a'; x.fillRect(42, 14, 6, 22); x.fillRect(38, 12, 14, 5); x.fillRect(14, 40, 22, 4);
