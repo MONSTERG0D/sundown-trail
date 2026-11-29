@@ -1051,8 +1051,8 @@ await test('traffic: every round trip follows the roads on the right-hand lane, 
   assert.ok(new Set(ROUTES.map((r) => r.id)).size === ROUTES.length);
 });
 await test('baked materials (Part 18g): every set and hair swatch is on disk, and the game tiles them at the bake size', async () => {
-  const { BAKED_MATERIALS, BAKED_HAIR, KIT_BAKED, VEHICLE_BAKED, BUILDING_MATERIALS } = await import('../../src/data/bakedMaterials.js');
-  const metresOf = (name) => BAKED_MATERIALS[name] ?? BUILDING_MATERIALS[name]; // Part 21: the kit's adobe and stone wear building sets
+  const { BAKED_MATERIALS, BAKED_HAIR, KIT_BAKED, VEHICLE_BAKED, BUILDING_MATERIALS, GUN_MATERIALS } = await import('../../src/data/bakedMaterials.js');
+  const metresOf = (name) => BAKED_MATERIALS[name] ?? BUILDING_MATERIALS[name] ?? GUN_MATERIALS[name]; // Part 21: adobe and stone; Part 24b: the gunsmith's leather
   const fs = await import('node:fs');
   const root = new URL('../../', import.meta.url);
   const webp = (rel) => { const b = fs.readFileSync(new URL(rel, root)); assert.ok(b.length > 4000, `${rel} has content`); assert.equal(b.toString('ascii', 0, 4), 'RIFF', `${rel} is RIFF`); assert.equal(b.toString('ascii', 8, 12), 'WEBP', `${rel} is WebP`); };
@@ -1592,6 +1592,95 @@ await test('guns (Part 24): the Blender kit has every gun, its moving parts at t
   assert.ok(GS.gunLook('repeater', { barrel: 'octagon' }).octagon && GS.gunLook('rifle', { sights: 'peep' }).peep && GS.gunLook('revolver', { sights: 'bead' }).bead);
   // the hammer falls from cocked (spur back, +x) to rest
   assert.ok(/_anim\(P\.hammer\.rotation, 'x', 0\.5, 0/.test(fs.readFileSync(new URL('../../src/combat/Weapons.js', import.meta.url), 'utf8')));
+});
+await test('vehicles (Part 24b): the Blender kit has every part with its rig; the physics drives, grips, slides, climbs, rolls, leans and bounces off walls', async () => {
+  const fs = await import('node:fs');
+  const { parseKit } = await import('../../src/town/BuildingKit.js');
+  const buf = fs.readFileSync(new URL('../../assets/vehicles/vehicles.sdk', import.meta.url));
+  const kit = parseKit(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)), P = kit.pieces;
+  const want = ['buggy_front', 'buggy_spring', 'buggy_shafts', 'buggy_lamp', 'car_spring', 'car_tiller', 'car_lamp', 'car_vent', 'car_boiler_high', 'car_boiler_flash', 'car_horn_bulb',
+    'car_whistle', 'car_fender_f', 'car_fender_r', 'te_body', 'te_front', 'te_canopy', 'te_rails', 'te_flywheel', 'te_crank', 'te_counter', 'te_conrod', 'te_crosshead', 'te_governor', 'te_wheelsteer'];
+  for (const b of ['pianobox', 'runabout', 'surrey']) want.push(`buggy_body_${b}`, `buggy_gear_${b}`, `buggy_hood_${b}`, `buggy_fringe_${b}`);
+  for (const b of ['runabout', 'tonneau']) want.push(`car_body_${b}`, `car_gear_${b}`, `car_hood_${b}`, `car_canopy_${b}`);
+  for (const w of ['buggy_f', 'buggy_r', 'buggy_f_rubber', 'buggy_r_rubber', 'buggy_f_heavy', 'buggy_r_heavy', 'car_wood', 'car_wire', 'te_front', 'te_front_rubber', 'te_rear', 'te_rear_strakes', 'te_rear_rubber',
+    'coach_f', 'coach_r', 'wagon_f', 'wagon_r']) want.push(`wheel_${w}`);
+  want.push('coach_body', 'coach_gear', 'coach_front', 'wagon_front', 'wagon_gear_long', 'wagon_gear_short', 'wagon_bed_long', 'wagon_bed_short');
+  for (const k of ['covered', 'lumber', 'ore', 'farm']) want.push(`wagon_load_${k}`);
+  const MATS = new Set(['paint', 'gear', 'black', 'iron', 'steel', 'brass', 'leather', 'patent', 'canvas', 'rubber', 'glass', 'lampLit', 'wood', 'coal', 'barn', 'barkOak', 'rope', 'ore', 'hay']);
+  for (const name of want) {
+    const p = P.get(name); assert.ok(p, `${name} in the kit`);
+    assert.equal(p.lods.length, 2, `${name} has two levels of detail`); assert.ok(p.tris[1] <= p.tris[0], `${name} LOD 1 is no heavier`);
+    for (const g of p.lods[0]) assert.ok(MATS.has(g.mat), `${name}: ${g.mat} is a vehicle material`);
+  }
+  // wheels are as big as they say, round the Z axis
+  for (const [name, p] of P) {
+    if (p.meta.role !== 'wheel') continue;
+    const b = p.bounds[0], r = Math.max(b[4], -b[1], b[3], -b[0]);
+    assert.ok(Math.abs(r - p.meta.r) < 0.06 * p.meta.r, `${name} radius ${r.toFixed(3)} ~ ${p.meta.r}`);
+  }
+  // rigs: seats, axles on their wheels, springs that fit between bed and body
+  const rb = P.get('buggy_body_pianobox').meta.rig, rs = P.get('buggy_body_surrey').meta.rig;
+  assert.equal(rb.seats.length, 2); assert.equal(rs.seats.length, 4); assert.equal(rb.seats.filter((s) => s[3] === 'driver').length, 1);
+  assert.equal(rb.rf, P.get('wheel_buggy_f').meta.r); assert.equal(rb.rr, P.get('wheel_buggy_r').meta.r);
+  for (const k of ['front', 'rear']) { const sp = rb.springs[k]; assert.ok(sp[2] > 0.15 && sp[2] < rb.springH * 1.2, `${k} spring ${sp[2]}`); }
+  const rc = P.get('car_body_tonneau').meta.rig; assert.equal(rc.seats.length, 4); assert.equal(rc.springs.length, 4); assert.equal(rc.r, P.get('wheel_car_wood').meta.r);
+  const rt = P.get('te_body').meta.rig; assert.equal(rt.rr, P.get('wheel_te_rear').meta.r); assert.equal(rt.rf, P.get('wheel_te_front').meta.r);
+  const rco = P.get('coach_body').meta.rig; assert.equal(rco.seats.length, 6); assert.equal(rco.rr, P.get('wheel_coach_r').meta.r); assert.ok(rco.pivot[1] > rco.rf, 'the coach rocks from its straps');
+  // the engine's motion: the rod keeps its length, the crosshead slides one stroke
+  const { engineMotion } = await import('../../src/transport/VehicleKit.js');
+  let lo = Infinity, hi = -Infinity;
+  for (let a = 0; a < Math.PI * 2; a += 0.1) {
+    const m = engineMotion(rt, a); near(Math.hypot(m.cx - m.px, rt.crank[1] - m.py), rt.rod, 1e-6); lo = Math.min(lo, m.cx); hi = Math.max(hi, m.cx);
+  }
+  near(hi - lo, 2 * rt.rc, 0.01);
+  // physics
+  const VP = await import('../../src/transport/VehiclePhysics.js');
+  const flat = { height: () => 0, surface: () => 'road' };
+  const run = (d, secs, input, env = flat) => { for (let i = 0; i < secs * 60; i++) d.step(1 / 60, input, env); return d; };
+  const bGeo = { front: rb.fx, rear: rb.rx, track: rb.tz, rf: rb.rf, rr: rb.rr, steer: 'axle', cgX: 0 };
+  const cGeo = { front: 0.78, rear: -0.74, track: 0.66, rf: 0.42, rr: 0.42, steer: 'knuckle', cgX: -0.1 };
+  const buggy = () => new VP.Dynamics(VP.SPECS.buggy, bGeo, {}, 'buggy').setStats({ speed: 6.2, accel: 1.3, handling: 0.8, comfort: 0.55 });
+  const car = (look = {}) => new VP.Dynamics(VP.SPECS.runabout, cGeo, look, 'runabout').setStats({ speed: 9, accel: 1.5, handling: 0.75, comfort: 0.5 });
+  let d = run(buggy(), 6, { throttle: 1 });
+  near(d.forward, 6.2, 0.4); assert.ok(Math.abs(d.lateral) < 0.01 && Math.abs(d.yaw) < 1e-3, 'straight on the flat');
+  run(d, 3, { throttle: 0 }); assert.ok(d.asleep && d.forward === 0, 'the horse stops and stands');
+  const down = { height: (x) => -0.1 * x, surface: () => 'road' }, up = { height: (x) => 0.15 * x, surface: () => 'road' };
+  d = run(car(), 2, { throttle: 0 }, down); assert.ok(d.asleep && Math.abs(d.x) < 1e-6, 'parked on a hill, she holds');
+  const steep = { height: (x) => -0.2 * x, surface: () => 'road' };
+  d.vx = 2; d.asleep = false; run(d, 3, { throttle: 0 }, steep); assert.ok(d.forward > 3, 'rolling, she runs away down a steep hill (the engine only holds her back a little)');
+  const upB = run(buggy(), 4, { throttle: 1 }, up), flatB = run(buggy(), 4, { throttle: 1 });
+  assert.ok(upB.forward < flatB.forward - 1, 'slower up a 15% hill');
+  d = run(car(), 3, { throttle: 0 }, up); assert.ok(d.asleep, 'the horse or the brakes hold on the climb');
+  // turning left: yaw goes up, the body leans out (right side down), the outside wheels carry the load
+  d = run(car(), 6, { throttle: 1 }); run(d, 1.5, { throttle: 1, steer: 1 });
+  assert.ok(d.yawRate > 0.3 && d.ay < -2, 'turning left'); assert.ok(d.susp.q > 0.01, 'leans to the outside');
+  assert.ok(d.wheels[1].load + d.wheels[3].load > 2 * (d.wheels[0].load + d.wheels[2].load), 'the outside wheels are loaded');
+  // braking dips the nose; acceleration squats
+  d = run(car(), 6, { throttle: 1 }); assert.ok(d.susp.p >= 0, 'squats under power'); run(d, 0.5, { throttle: -1 }); assert.ok(d.susp.p < 0, 'dives under the brakes');
+  // mud: less grip, slower away; wire wheels on pneumatics ride smoother than solid tyres
+  const mud = { height: () => 0, surface: () => 'mud' };
+  assert.ok(run(car(), 3, { throttle: 1 }, mud).forward < run(car(), 3, { throttle: 1 }).forward, 'mud holds her back');
+  assert.ok(VP.tyreFactor('runabout', { wheels: 'wire' }, 'road').bump < VP.tyreFactor('runabout', { wheels: 'wood' }, 'road').bump);
+  assert.ok(VP.tyreFactor('engine', { strakes: true }, 'grass').grip > VP.tyreFactor('engine', {}, 'grass').grip, 'strakes bite on grass');
+  // a wall: she stops at it with a knock and bounces back a little; a glancing blow turns her along it
+  const wall = { type: 'box', position: { x: 14, z: 0 }, size: { x: 2, z: 20 }, rotationY: 0 };
+  const envW = { ...flat, probes: [{ a: 1.0, r: 0.7 }, { a: 0, r: 0.7 }, { a: -1.0, r: 0.7 }], contacts: (x, z, r) => { const k = VP.circleContact(wall, x, z, r); return k ? [k] : []; } };
+  d = car(); let imp = 0, maxX = 0;
+  for (let i = 0; i < 300; i++) { d.step(1 / 60, { throttle: i < 200 ? 1 : 0 }, envW); imp = Math.max(imp, d.impact); maxX = Math.max(maxX, d.x); }
+  assert.ok(imp > 3 && maxX < 13 - 0.7 + 0.31, `hit at ${imp.toFixed(1)} m/s, never through`); assert.ok(d.forward < 0.05, 'bounced back');
+  d = car(); d.setPose(0, 0, -0.5); for (let i = 0; i < 360; i++) d.step(1 / 60, { throttle: 1 }, envW);
+  assert.ok(d.yaw < -1.0 && d.z > 5 && d.x < 13, 'turned along the wall');
+  // contacts and the springs
+  const c1 = VP.circleContact({ type: 'box', position: { x: 0, z: 0 }, size: { x: 2, z: 2 }, rotationY: 0 }, 1.5, 0, 0.7);
+  near(c1.nx, 1, 1e-9); near(c1.depth, 0.2, 1e-9);
+  assert.equal(VP.circleContact({ type: 'cylinder', position: { x: 0, z: 0 }, radius: 0.5 }, 3, 0, 1), null);
+  const S = new VP.Suspension({ hz: 1.6, zeta: 0.2, travel: 0.06 });
+  for (let i = 0; i < 60; i++) S.step(1 / 60, [0.03, 0.03, 0.03, 0.03], 0, 0);
+  const peak = S.z; for (let i = 0; i < 600; i++) S.step(1 / 60, [0.03, 0.03, 0.03, 0.03], 0, 0);
+  assert.ok(peak > 0.03 && Math.abs(S.z - 0.03) < 0.002, 'overshoots a step, then settles on it');
+  // the old builders give way to the kit only when it's loaded
+  const src = fs.readFileSync(new URL('../../src/transport/Wagons.js', import.meta.url), 'utf8');
+  for (const k of ['buggy', 'runabout', 'engine']) assert.ok(src.includes(`hasKitVehicle('${k}')`), `${k} prefers the kit`);
 });
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

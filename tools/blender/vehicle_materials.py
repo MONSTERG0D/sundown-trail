@@ -316,6 +316,47 @@ def stage_yellow(g):  # the Concord stagecoach body: road-dusty yellow with dark
                           crackCol='#6e4a18', grimeCol='#5c4524', dustCol='#a8926f', mudCol='#6d5940', gloss=0.34, dust=0.75, mud=0.7, grime=0.45), 721)
 
 
+# ------------------------------------------------------------------ Part 24b: the garage's vehicles
+def carriage_paint(g):  # coach varnish over paint, baked near white so the game tints it: orange peel, polish, dust, chips
+    base = g.ramp(g.noise(3, 4, 0.55, seed=801), [(0.45, '#e4e2de'), (0.55, '#eceae6')])
+    peel = g.noise(160, 2, 0.6, seed=802)                                                          # orange peel
+    swirl = g.mapr(g.noise(40, 3, 0.6, seed=803, ru=1.0, rv=0.15), 0.45, 0.62)                      # polishing marks
+    dust = g.mul(g.mapr(g.noise(2.6, 5, 0.6, seed=804), 0.56, 0.66), 0.55)
+    chip = g.mul(g.mapr(g.voronoi(26, seed=805), 0.22, 0.19), g.mapr(g.noise(4, 3, 0.55, seed=806), 0.57, 0.63))
+    col = g.mix(g.mul(dust, 0.5), base, '#cdc4b4')
+    col = g.mix(chip, col, '#55504c')
+    rough = g.add(0.14, g.mul(peel, 0.03), g.mul(swirl, 0.05), g.mul(dust, 0.4), g.mul(chip, 0.35))
+    height = g.add(g.mul(peel, 0.05), g.mul(chip, -0.3), g.mul(g.noise(5, 3, 0.5, seed=807), 0.2))
+    return dict(color=col, rough=rough, metal=0.0, height=height)
+
+def canvas(g):  # cotton duck (canopies, buggy tops, wagon covers): a plain weave, sun-bleached, rain-stained
+    N = 160
+    wu, wv = g.wave('u', N), g.wave('v', N)
+    over = g.mapr(g.mul(g.sub(g.wave('u', N // 2), 0.5), g.sub(g.wave('v', N // 2), 0.5)), -0.04, 0.04)   # which thread is on top
+    weave = g.m('MAXIMUM', g.mul(wu, g.add(0.55, g.mul(over, 0.45))), g.mul(wv, g.add(1.0, g.mul(over, -0.45))))
+    slub = g.mapr(g.noise(30, 3, 0.6, seed=902, ru=1.0, rv=0.06), 0.45, 0.7)                        # thick threads here and there
+    base = g.ramp(g.add(g.mul(g.noise(2, 4, 0.55, seed=903), 0.75), g.mul(slub, 0.25)), [(0.42, '#cbbd9c'), (0.5, '#d7cbad'), (0.58, '#e1d6bb')])
+    stain = g.mul(g.mapr(g.noise(1.4, 5, 0.6, seed=904), 0.56, 0.64), 0.6)                          # tide marks
+    dirt = g.mul(g.mapr(g.noise(3.5, 5, 0.6, seed=905), 0.55, 0.66), 0.5)
+    col = g.mix(g.mul(g.sub(1.0, weave), 0.3), base, '#a89a78')
+    col = g.mix(stain, col, '#a8956c'); col = g.mix(dirt, col, '#8a7c62')
+    rough = g.add(0.84, g.mul(weave, -0.06), g.mul(dirt, 0.06))
+    height = g.add(g.mul(weave, 0.5), g.mul(slub, 0.15), g.mul(g.noise(3, 3, 0.5, seed=906), 0.3))
+    return dict(color=col, rough=rough, metal=0.0, height=height)
+
+def rubber(g):  # tyres and mats: soft black, the grey bloom of old rubber, scuffs running round, dust
+    big = g.noise(3, 4, 0.55, seed=911)
+    base = g.ramp(big, [(0.42, '#151413'), (0.5, '#1b1a19'), (0.58, '#22201e')])
+    bloom = g.mul(g.mapr(g.noise(1.5, 4, 0.55, seed=912), 0.55, 0.65), 0.55)
+    scuff = g.mapr(g.noise(25, 3, 0.6, seed=913, ru=1.0, rv=0.08), 0.62, 0.7)
+    dust = g.mul(g.mapr(g.noise(2.2, 5, 0.6, seed=914), 0.54, 0.66), 0.35)
+    pore = g.mapr(g.voronoi(220, seed=915), 0.1, 0.35)
+    col = g.mix(bloom, base, '#33312f'); col = g.mix(dust, col, '#4a443c'); col = g.mix(g.mul(scuff, 0.5), col, '#2c2a28')
+    rough = g.add(0.78, g.mul(scuff, -0.18), g.mul(dust, 0.1))
+    height = g.add(g.mul(pore, 0.08), g.mul(scuff, -0.1), g.mul(big, 0.1))
+    return dict(color=col, rough=rough, metal=0.0, height=height)
+
+
 # name: (recipe, metres per repeat, relief depth in metres per height unit, cavity gain, cavity in albedo, cavity blur radius in metres)
 MATS = {
     'enamel_black': (enamel_black, 1.0, 0.0018, 1.5, 0.3, 0.004),
@@ -333,6 +374,9 @@ MATS = {
     'coach_maroon': (coach_maroon, 1.4, 0.003, 1.2, 0.25, 0.004),
     'coach_green': (coach_green, 1.4, 0.003, 1.2, 0.25, 0.004),
     'stage_yellow': (stage_yellow, 1.4, 0.003, 1.2, 0.25, 0.004),
+    'carriage_paint': (carriage_paint, 1.0, 0.0008, 1.0, 0.15, 0.003),   # Part 24b
+    'canvas': (canvas, 0.5, 0.0012, 1.6, 0.4, 0.002),
+    'rubber': (rubber, 0.3, 0.0006, 1.2, 0.3, 0.002),
 }
 
 

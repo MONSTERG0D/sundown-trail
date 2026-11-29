@@ -7,6 +7,8 @@ import { vehicleKit } from './RollingStock.js';
 import { buildTractionEngine, buildSteamboat, paddleWheel, finishVehicle } from './Wagons.js';
 import { rideOf } from './Ride.js';
 import { isBlocked } from '../ai/Navigation.js';
+import { Dynamics, SPECS } from './VehiclePhysics.js';
+import { vehicleEnv, vehicleEffects, placeOnWheels, poseRunningGear } from './VehicleWorld.js';
 
 /**
  * Machines Eli can use (Part 18):
@@ -46,7 +48,7 @@ export default class Vehicles extends System {
     this._engineModel(e, {});
     const yard = this._clearSpot(141, 452, 16) || { x: 141, z: 452 };
     this.engineHome = { x: yard.x, z: yard.z }; // Part 22: where the engine works send her back to
-    e.position.set(yard.x, this.terrain.getHeightAt(yard.x, yard.z), yard.z);
+    e.position.set(yard.x, this.terrain.getHeightAt(yard.x, yard.z), yard.z); e.dyn.setPose(yard.x, yard.z, e.yaw);
     this._placeEngine(0);
     this._engineCollider(true);
     g.interact?.register({
@@ -59,16 +61,22 @@ export default class Vehicles extends System {
   _engineModel(e, look) {
     if (e.group) { e.group.removeFromParent(); e.group.traverse((o) => { if (o.isMesh && !o.geometry.userData.cached) o.geometry.dispose(); }); }
     const v = finishVehicle(buildTractionEngine(this.kit, look), this.kit);
-    e.model = v; e.group = v.group; e.look = look;
+    e.model = v; e.group = v.group; e.look = look; e.fly = null;
     this.group.add(v.group);
-    // the flywheel turns with the crank
-    const fw = v.parts.flywheel, fly = new THREE.Mesh(new THREE.CylinderGeometry(fw.r, fw.r, 0.12, 20), this.kit.materials.black);
-    fly.rotation.x = Math.PI / 2; fly.position.set(fw.x, fw.y, fw.z); fly.castShadow = true;
-    const spokeMat = this.kit.materials[v.parts.paint] || this.kit.materials.red, hub = new THREE.Group(); hub.position.copy(fly.position);
-    for (let i = 0; i < 6; i++) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.06, fw.r * 1.8, 0.05), spokeMat); s.rotation.z = (i / 6) * Math.PI; s.position.z = 0.07; hub.add(s); }
-    v.group.add(fly, hub); e.fly = hub;
-    // footplate seat for the driver
-    e.seat = new THREE.Object3D(); e.seat.position.set(-1.75, 0.8, 0.25); e.seat.rotation.y = Math.PI / 2; v.group.add(e.seat);
+    if (!v.kit) { // the box-built engine: a flywheel that turns with the crank
+      const fw = v.parts.flywheel, fly = new THREE.Mesh(new THREE.CylinderGeometry(fw.r, fw.r, 0.12, 20), this.kit.materials.black);
+      fly.rotation.x = Math.PI / 2; fly.position.set(fw.x, fw.y, fw.z); fly.castShadow = true;
+      const spokeMat = this.kit.materials[v.parts.paint] || this.kit.materials.red, hub = new THREE.Group(); hub.position.copy(fly.position);
+      for (let i = 0; i < 6; i++) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.06, fw.r * 1.8, 0.05), spokeMat); s.rotation.z = (i / 6) * Math.PI; s.position.z = 0.07; hub.add(s); }
+      v.group.add(fly, hub); e.fly = hub;
+    }
+    // footplate seat for the driver (Part 24b: on the sprung body, so you feel her ride)
+    e.seat = new THREE.Object3D(); e.seat.position.set(-1.75, 0.8, 0.25); e.seat.rotation.y = Math.PI / 2; (v.seatParent || v.group).add(e.seat);
+    // Part 24b: the physics body, in the pose she had
+    const geo = v.geometry || { front: 2.1, rear: -1.15, track: 0.95, rf: 0.58, rr: 0.95, steer: 'axle', cgX: -0.25 };
+    e.dyn = new Dynamics(SPECS.engine, geo, look, 'engine').setStats({ speed: e.maxSpeed ?? TUNING.engineMax, accel: e.accel ?? TUNING.engineAccel, handling: e.handling ?? 0.9, comfort: 0.6 })
+      .setPose(e.position.x, e.position.z, e.yaw);
+    e._env = null; e.theta = e.theta || 0.6;
   }
   /**
    * Part 22: Hamish Doyle's refit (the garage system calls this): a new livery, canopy or road wheels, and the
@@ -76,8 +84,8 @@ export default class Vehicles extends System {
    */
   refitEngine(look = {}, stats = null) {
     const e = this.engine; if (!e || this.driving) return false;
-    this._engineModel(e, look);
     e.maxSpeed = stats?.speed; e.accel = stats?.accel; e.handling = stats?.handling;
+    this._engineModel(e, look);
     this._placeEngine(0); this._engineCollider(true);
     return true;
   }
@@ -85,7 +93,7 @@ export default class Vehicles extends System {
   returnEngine() {
     const e = this.engine; if (!e || this.driving) return false;
     const yard = this.engineHome || { x: 141, z: 452 };
-    e.position.set(yard.x, 0, yard.z); e.yaw = Math.PI; e.speed = 0;
+    e.position.set(yard.x, 0, yard.z); e.yaw = Math.PI; e.speed = 0; e.dyn?.setPose(yard.x, yard.z, Math.PI);
     this._placeEngine(0); this._engineCollider(true);
     return true;
   }
@@ -108,7 +116,7 @@ export default class Vehicles extends System {
       vehicle: e, pose: 'idle', camera: 'ride', boardText: 'W/S: regulator · A/D: steer · H: whistle',
       canLeave: () => Math.abs(e.speed) < 0.4, leaveLabel: 'Step down',
       exitPoint: () => { e.group.localToWorld(_p.set(-1.9, 0, 1.7)); _p.y = this.terrain.getHeightAt(_p.x, _p.z); return _p.clone(); },
-      onLeave: () => { this.driving = false; e.throttle = 0; this._engineCollider(true); },
+      onLeave: () => { this.driving = false; e.throttle = 0; e.dyn?.setPose(e.dyn.x, e.dyn.z, e.dyn.yaw); this._engineCollider(true); },
     });
     this.driving = ok;
     if (ok) this._sound('loco_hiss', e.group.position, 0.6);
@@ -120,54 +128,48 @@ export default class Vehicles extends System {
     if (!on) return;
     e.col = ph.addCollider({ type: 'box', position: _p.set(0.2, 1.5, 0).applyMatrix4(e.group.matrixWorld), size: new THREE.Vector3(5.4, 3, 2.3), rotationY: e.yaw, surface: 'wood', tag: 'engine' });
   }
+  /**
+   * Part 24b: No. 7 under the physics (transport/VehiclePhysics.js): nine tons on iron wheels, steam's pull from a
+   * standstill, strakes biting on grass and mud, rubber bands on the road; she stops at walls with a knock, can't
+   * climb a cliff or ford deep water. The crank turns with the rear wheels through the gear train, and she chuffs
+   * twice a revolution.
+   */
   _updateEngine(dt) {
-    const g = this.game, e = this.engine, T = TUNING, input = g.input;
+    const g = this.game, e = this.engine, input = g.input, d = e.dyn;
     let throttle = 0, steerIn = 0;
     if (this.driving && g.state === 'playing' && !g.ui.isScreenOpen()) {
       throttle = input.move.y; steerIn = -input.move.x;
       if (input.pressed('whistle')) this._sound(e.look?.horn === 'chime' ? 'chime_whistle' : 'loco_whistle_short', e.group.position, 1, e.look?.horn === 'chime' ? 1 : 1.25);
     }
-    const target = throttle > 0.1 ? (e.maxSpeed ?? T.engineMax) * throttle : throttle < -0.1 ? T.engineReverse * throttle : 0; // Part 22: the governor's setting
-    const rate = Math.abs(target) > Math.abs(e.speed) && Math.sign(target || 1) === Math.sign(e.speed || target || 1) ? (e.accel ?? T.engineAccel) : T.engineBrake;
-    e.speed += Math.max(-rate * dt, Math.min(rate * dt, target - e.speed));
-    e.steer += Math.max(-T.steerRate * dt, Math.min(T.steerRate * dt, steerIn * T.steerMax * (e.handling ? e.handling / 0.9 : 1) - e.steer));
-    if (Math.abs(e.speed) > 0.01) {
-      e.yaw += (e.speed / T.wheelbase) * Math.tan(e.steer) * dt;
-      const fx = Math.cos(e.yaw), fz = -Math.sin(e.yaw); // +X forward rotated by yaw
-      // deep water stops it: probe ahead
-      const ahead = Math.sign(e.speed) * 3.2, wx = e.position.x + fx * ahead, wz = e.position.z + fz * ahead;
-      if ((this.terrain.getWaterDepth?.(wx, wz) || 0) > T.maxWade) e.speed = 0;
-      else {
-        _v.set(fx * e.speed, 0, fz * e.speed);
-        const pos = _a.copy(e.position); pos.y = this.terrain.getHeightAt(pos.x, pos.z);
-        const res = g.physics.moveCapsule(pos, _v, 1.25, 2.6, dt, { stepHeight: 0.45 });
-        if (res.hitWall) { e.speed *= 0.2; if (Math.abs(e.speed) < 0.3) e.speed = 0; }
-        if (Math.abs(pos.x) > WORLD.wall - 3 || Math.abs(pos.z) > WORLD.wall - 3) { e.speed = 0; } else e.position.set(pos.x, 0, pos.z);
-      }
+    const awake = this.driving || !d.asleep;
+    if (awake) {
+      d.setStats({ speed: e.maxSpeed ?? TUNING.engineMax, accel: e.accel ?? TUNING.engineAccel, handling: e.handling ?? 0.9 });
+      if (!e._env) e._env = vehicleEnv(g, this.terrain, e, [{ a: -2.2, r: 0.9 }, { a: -0.6, r: 1.15 }, { a: 1.0, r: 1.15 }, { a: 2.55, r: 0.8 }]);
+      d.step(dt, { throttle, steer: steerIn, hold: true }, e._env.update());
+      e.position.set(d.x, 0, d.z); e.yaw = d.yaw; e.speed = d.forward; e.steer = d.steer;
+      const th = this.terrain.getHeightAt(d.x, d.z); e.deck = d.groundY > th + 0.25 ? d.groundY : null;
+      if (d.impact > 0.8) { this._sound('cart_crash', e.group.position, Math.min(1, 0.4 + d.impact / 4), 0.6); if (this.driving) g.cameraRig?.shake?.(0.15 + Math.min(0.3, d.impact * 0.1), 0.3); }
+      this._placeEngine(dt);
+      if (this.driving) this._hitPeople(e);
+      vehicleEffects(g, this.terrain, e, dt, 1.4);
     }
-    this._placeEngine(dt);
-    if (this.driving) this._hitPeople(e);
-    // stroke: two chuffs per flywheel turn; the flywheel turns ~2.2× the road wheels
-    const near = e.group.position.distanceTo(g.camera.position);
-    e.phase += Math.abs(e.speed) * dt / (2 * Math.PI * 0.95) * 2.2 * 2;
-    e.fly.rotation.z -= e.speed * dt / 0.95 * 2.2;
-    if (e.phase >= 1) { e.phase %= 1; this._puff(e, 2); if (near < 120) this._sound('traction_chuff', e.group.position, 0.7 + Math.min(0.3, Math.abs(e.speed) * 0.1)); }
+    // the crank: four turns to one of the drivers, two chuffs a turn
+    const near = e.group.position.distanceTo(g.camera.position), w = d.wheels[2];
+    const dTheta = (w.omega || 0) * dt * 4, before = Math.floor(e.theta / Math.PI);
+    e.theta += dTheta;
+    if (e.model.animate) e.model.animate(e.theta, d.steer);
+    if (e.fly) e.fly.rotation.z = -e.theta;
+    if (Math.floor(e.theta / Math.PI) !== before) { this._puff(e, 2); if (near < 120) this._sound('traction_chuff', e.group.position, 0.7 + Math.min(0.3, Math.abs(e.speed) * 0.1)); }
     e.idleT -= dt;
     if (e.idleT <= 0) { e.idleT = this.driving ? 0.9 : 2.2; if (Math.abs(e.speed) < 0.3) this._puff(e, 1, true); }
     this.loop('engineIdle', 'traction_idle_loop', e.group.position, near < 60 ? (this.driving ? 0.7 : 0.35) : 0);
     if (e.board) e.group.localToWorld(e.board.set(-2.3, 0.5, 1.3));
   }
   _placeEngine(dt) {
-    const e = this.engine, T = this.terrain, v = e.model;
-    const fx = Math.cos(e.yaw), fz = -Math.sin(e.yaw), rx = -fz, rz = fx; // forward and right (+Z local)
-    const at = (a, s) => T.getHeightAt(e.position.x + fx * a + rx * s, e.position.z + fz * a + rz * s);
-    const hF = (at(2.1, -0.95) + at(2.1, 0.95)) / 2, hB = (at(-1.15, -0.95) + at(-1.15, 0.95)) / 2, hL = (at(2.1, -0.95) + at(-1.15, -0.95)) / 2, hR = (at(2.1, 0.95) + at(-1.15, 0.95)) / 2;
-    _x.set(fx * 3.25, hF - hB, fz * 3.25).normalize(); _z.set(rx * 1.9, hR - hL, rz * 1.9).normalize();
-    _y.crossVectors(_z, _x).normalize(); _z.crossVectors(_x, _y).normalize();
-    _m.makeBasis(_x, _y, _z);
-    e.group.position.set(e.position.x, Math.min(hF, hB, hL, hR) * 0.3 + (hF + hB) * 0.35, e.position.z);
-    e.group.quaternion.setFromRotationMatrix(_m);
-    for (const w of v.wheelMeshes) { w.mesh.rotation.z -= (e.speed * dt) / w.r * (w.z < 0 ? -1 : 1); if (w.steer) w.pivot.rotation.y = e.steer; }
+    const e = this.engine, v = e.model, d = e.dyn;
+    if (dt === 0) { if (!e._env) e._env = vehicleEnv(this.game, this.terrain, e, []); d._ground(e._env.update()); }
+    placeOnWheels(e, v, d, this._basis || (this._basis = { x: _x, y: _y, z: _z, m: _m }));
+    poseRunningGear(v, d, v.fore || null);
     e.group.updateMatrixWorld(true);
   }
   _hitPeople(e) {
@@ -302,7 +304,7 @@ export default class Vehicles extends System {
   serialize() { const e = this.engine; return e ? { engine: { x: +e.position.x.toFixed(2), z: +e.position.z.toFixed(2), yaw: +e.yaw.toFixed(3) } } : null; }
   deserialize(d) {
     const e = this.engine; if (!e || !d?.engine) return;
-    e.position.set(d.engine.x, 0, d.engine.z); e.yaw = d.engine.yaw ?? e.yaw; e.speed = 0;
+    e.position.set(d.engine.x, 0, d.engine.z); e.yaw = d.engine.yaw ?? e.yaw; e.speed = 0; e.dyn?.setPose(e.position.x, e.position.z, e.yaw);
     this._placeEngine(0); if (!this.driving) this._engineCollider(true);
   }
   dispose() {

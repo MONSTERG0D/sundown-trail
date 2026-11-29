@@ -2228,3 +2228,79 @@ Things Eli can own, change and make. Three new systems, each with a workshop scr
 - **Node:** 82 pass (1 new): every gun, moving part, pivot and material is in the kit, and each material choice picks the right set. Zeroed bullets cross the line of aim at the zero and drop beyond it. A bullet hits a wall 100 m away after its flight time, and one fired into the sky is gone after its range.
 - **In the game:** the bench showing each gun with finishes, grips, engraving, the long barrel and the octagonal barrel with a scope; Eli holding the revolver and the repeater; a long rifle shot hitting after its flight time; the kick springing back; cases bouncing and coming to rest. No errors.
 
+## Part 24b: the vehicles remodelled in Blender, and their physics (29 Nov 2026)
+
+**Models** (tools/blender/vehicle_kit.py → assets/vehicles/vehicles.sdk, loaded by src/transport/VehicleKit.js)
+- Every road vehicle is modelled in Blender at two levels of detail, with the far model used beyond 42 m. Each one is built from separate pieces for what moves: the sprung body, the unsprung gear, the steered front axle, the springs, and the moving parts.
+  - **Nyberg's buggy:**
+    - three bodies (piano box, light runabout with spindle sides, surrey with two seats), with panel beads and a curved patent-leather dash in an iron frame
+    - seats with flared risers, padded backs made of rolls, and seat wings
+    - full-elliptic springs (leaf stacks, clips and bolted eyes), and both halves of the fifth wheel on a king bolt
+    - a reach with braces; tapered shafts with ferrules, a crossbar and singletree, tugs, backband and traces
+    - a folding top on four bows with quarters, a back curtain with a window, and S-iron props; or a fringed canopy on turned posts
+    - square carriage lamps, a whip, and iron steps
+  - **Doyle's steam runabout:**
+    - a tubular reach frame, with four full-elliptic springs at the wheels
+    - a panelled seat box over the boiler, with louvres for the burner
+    - a foot well with a rubber mat, a brass-railed dash with a steam gauge and water glass, and a little bonnet over the water tank
+    - the two-cylinder engine with its chain drive to the differential, sprocket and band brake
+    - mudguards that steer with the front wheels on their knuckles, and a tiller that swings as you steer
+    - options: the rear tonneau with its door, a folding top or canopy, the brass-banded high-pressure boiler or the tall brass flash-boiler drum, a bulb horn or whistle, and brass acetylene lamps
+  - **No. 7:**
+    - the barrel lagged and painted in the livery, with brass bands
+    - a smokebox with a domed, bolted door, hinge straps and a dart handle; the chimney with a brass cap
+    - a round-topped firebox with its gauges; hornplates; the lagged cylinder with its steam chest and safety valves
+    - slide bars, a belly tank, the perch bracket, and the steering drum and chains
+    - a tender with coal, a toolbox and a coiled water-lifter hose; a reversing lever; a full canopy or rails
+    - moving parts: the crank, the connecting rod and crosshead (they follow the crank angle), the flywheel, the gear train, the governor balls and the steering wheel
+    - the name plate now curves round the boiler
+  - **The Overland stagecoach:** an egg-shaped Concord body with windows and a door, the driver's box and footboard, a leather boot, the roof rail and baggage, and lamps. Its leather thoroughbraces hang between iron jacks, and it has a pole and doubletree.
+  - **Freight wagons:** one running gear with a box bed and sideboards, a spring seat and a water barrel, carrying a covered, lumber, ore or farm load.
+  - **Wheels:**
+    - carriage wheels (steel tyres, rubber tyres in a channel, or heavy hickory)
+    - wire wheels on pneumatic tyres, and artillery wheels
+    - the engine's wide drivers with staggered flat spokes and the gear ring, with plain, straked or rubber-banded treads
+    - coach wheels and wagon wheels
+- **New baked textures** (vehicle_materials.py):
+  - carriage paint, baked white so the works' colours can tint it
+  - cotton duck canvas
+  - tyre rubber
+  - The leather now covers the vehicles too, and a black patent leather is used on dashes, tops and mudguards.
+- **Files to open in Blender:** blender/guns.blend and blender/vehicles.blend, made by tools/blender/blend_preview.py and kept out of git.
+
+**Physics** (src/transport/VehiclePhysics.js and VehicleWorld.js; the buggy, the runabout and No. 7)
+- **Tyres and ground:** each wheel grips the ground under it with a slip curve, limited by its load and by:
+  - the surface: road, dirt, grass, sand, rock, mud, snow, plank bridges or water, plus how wet it is
+  - the tyres: rubber, pneumatic wire, heavy hickory, iron, strakes or rubber road bands
+  - Past the limit the wheels slide on bends, spin in mud, or lock and skid under hard braking.
+- **Load transfer:** loads shift with acceleration, braking, cornering and the slope. A high buggy unloads its inside wheels in a hard turn and an inside wheel can lift.
+- **Drive:**
+  - The horse pulls along the shafts at the kingpin, keeps the front from sliding, slows on the climb and holds back on hills.
+  - The runabout and No. 7 have steam's full pull from a standstill, fading toward their top speed. A shut regulator holds them back a little. Brakes can lock on loose ground. A parked vehicle holds on a hill, but one that is rolling runs away down a steep one.
+- **Steering:** the buggy, coach and No. 7 turn their whole front axle about the kingpin, while the runabout steers each wheel on its knuckle, the inside one more.
+- **Collisions:** circles along the vehicle, and the buggy's horse, push against:
+  - buildings and other colliders
+  - cliffs, deep water and the world's edge
+  - A contact pushes the vehicle out and takes an impulse at that point: it bounces back a little, a glancing blow turns it along the wall, and there is a crash sound and a camera shake scaled to the speed.
+  - Bridges and decks carry the wheels.
+- **Suspension:** each body heaves, pitches and rolls on its own springs, shaken by the road under each wheel. It squats under power, dives under the brakes and leans out on the bends. The springs visibly squash and the riders ride with the body.
+  - On the road traffic, the stagecoach rocks fore and aft on its thoroughbraces and the wagons ride stiffly.
+- **Effects:** the wheels each turn at their own speed, locking or spinning. The rear wheels throw dust off dry ground, mud when it's wet, spray when wading, and snow. A skid sound plays when the tyres scrub.
+- **No. 7's motion:** the crank turns four times to each turn of the drivers, and the chuffs are timed to it.
+
+**Tests:**
+- **Node:** 83 pass (1 new). The new test checks:
+  - every vehicle piece is in the kit at two levels of detail, with only known materials
+  - the wheels are their stated size, and the rigs' seats, axles and springs fit
+  - the connecting rod keeps its length through a revolution, and the crosshead slides one stroke
+  - the physics: reaching top speed straight; the horse stopping; holding on a hill; running away down a steep one; slower up a 15% grade; turning left with the body leaning out and the outside wheels loaded; squat and dive; mud holding her back; wire wheels riding smoother and strakes biting on grass
+  - hitting a wall and bouncing back without passing through; a glancing hit turning the car along the wall; the springs settling after a step
+- **In the game:**
+  - all five vehicle kinds are built from the kit
+  - the runabout was driven, turned hard on grass (skidding, body leaning) and braked (nose diving)
+  - the surrey's horse walked on, turned and pulled up
+  - No. 7 was driven with her crosshead sliding a full stroke
+  - the runabout was driven into a building: a 4.8 m/s knock and a dead stop
+  - the box-built fallback still drives without the kit file
+  - No errors.
+

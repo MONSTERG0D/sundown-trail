@@ -6,6 +6,7 @@ import { ROUTES, buildRoute } from './Routes.js';
 import { vehicleKit } from './RollingStock.js';
 import { buildStagecoach, buildWagon, finishVehicle } from './Wagons.js';
 import { rideOf } from './Ride.js';
+import { Suspension, SPECS, roadNoise } from './VehiclePhysics.js';
 
 /**
  * Road traffic (Part 18): the Overland stagecoach and freight wagons drawn by teams of horses, running round trips
@@ -33,7 +34,11 @@ class Vehicle {
     const model = route.kind === 'stage' ? buildStagecoach(kit) : buildWagon(kit, route.kind);
     finishVehicle(model, kit);
     this.model = model; this.group = model.group; this.group.name = route.name; sys.group.add(this.group);
-    this.seats = model.seats.map((s) => { const o = new THREE.Object3D(); o.position.set(s.x, s.y, s.z); o.rotation.y = Math.PI / 2 + (s.yaw || 0); o.userData.role = s.role; this.group.add(o); return o; });
+    this.seats = model.seats.map((s) => { const o = new THREE.Object3D(); o.position.set(s.x, s.y, s.z); o.rotation.y = Math.PI / 2 + (s.yaw || 0); o.userData.role = s.role; (model.seatParent || this.group).add(o); return o; });
+    // Part 24b: the body rides its thoroughbraces (the stage rocks fore and aft) or its bolster springs
+    const sp = SPECS[route.kind === 'stage' ? 'coach' : 'wagon'];
+    this.susp = new Suspension({ hz: sp.springHz, zeta: sp.zeta, travel: sp.travel, pitchGain: sp.pitchGain, rollGain: sp.rollGain, length: model.wheelbase || 2.4, track: (model.track || 0.9) * 2 });
+    this.ax = 0; this.ay = 0; this._pv = 0; this._pyaw = null;
     this._team(); this._crew(); this._nextStop();
     this.steer = 0;
   }
@@ -130,9 +135,22 @@ class Vehicle {
     const hl = T.getHeightAt(c.x - _z.x * 0.9, c.z - _z.z * 0.9), hr = T.getHeightAt(c.x + _z.x * 0.9, c.z + _z.z * 0.9), roll = Math.atan2(hl - hr, 1.8) * 0.8;
     _m.makeBasis(_x, _y, _z);
     this.group.position.copy(c); this.group.quaternion.setFromRotationMatrix(_m); this.group.rotateX(roll);
-    // body sway on the thoroughbraces (stage) or springs
-    const sway = Math.sin(this.S * 0.9) * 0.012 * Math.min(1, this.v / 3);
-    this.model.body.rotation.x = sway * (this.route.kind === 'stage' ? 2.5 : 1); this.model.body.rotation.z = Math.sin(this.S * 0.53) * 0.01 * Math.min(1, this.v / 3);
+    // Part 24b: the body on its thoroughbraces (stage) or springs: it pitches when the team pulls away or pulls up, leans out
+    // on the bends and bounces over the ruts (VehiclePhysics' Suspension)
+    if (dt > 0) {
+      const yaw = Math.atan2(-_x.z, _x.x); let dy = this._pyaw == null ? 0 : yaw - this._pyaw;
+      if (dy > Math.PI) dy -= Math.PI * 2; else if (dy < -Math.PI) dy += Math.PI * 2;
+      const k = Math.min(1, dt * 6);
+      this.ax += ((this.v - this._pv) / dt - this.ax) * k; this.ay += (-this.v * dy / dt - this.ay) * k;
+      this._pv = this.v; this._pyaw = yaw;
+      const bump = (this.route.kind === 'stage' ? 0.014 : 0.01) * Math.min(1, this.v / 2), s0 = this.S;
+      const ins = this._ins || (this._ins = [0, 0, 0, 0]);
+      ins[0] = roadNoise(s0 + 1.1, 0.3) * bump; ins[1] = roadNoise(s0 + 1.1, 2.1) * bump; ins[2] = roadNoise(s0 - 1.2, 4.2) * bump; ins[3] = roadNoise(s0 - 1.2, 5.9) * bump;
+      this.susp.step(dt, ins, this.ax, this.ay);
+    }
+    const S = this.susp, body = this.model.body;
+    if (this.model.kit) { body.position.y = this.model.hRoll + S.z; body.rotation.set(S.q, 0, S.p); }
+    else { body.position.y = S.z; body.rotation.x = S.q; body.rotation.z = S.p; }
     // wheels turn, front wheels steer into the bend
     P.at(((this.S + 3) % C + C) % C, _r, _d);
     const steer = Math.max(-0.5, Math.min(0.5, Math.atan2(_d.x * _x.z - _d.z * _x.x, _d.x * _x.x + _d.z * _x.z) * 2));

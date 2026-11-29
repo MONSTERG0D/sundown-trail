@@ -140,6 +140,23 @@ export const MACHINE_SOUNDS = {
     shape(d, (t) => Math.abs(Math.sin(t * Math.PI / 0.45)) * (0.6 + 0.4 * Math.sin(t * 90)));
     return finish(d, 0.5, { fadeIn: 10, fadeOut: 120 });
   },
+  // Part 24b: the road vehicles' physics
+  wheel_skid_loop: (r) => { // tyres scrubbing sideways over grit and gravel: a hiss with stones skittering in it
+    const make = () => {
+      const n = samples(2.5), d = white(n, r); biquad(d, 'bandpass', 1100, 0.6); shape(d, (t) => 0.75 + 0.25 * Math.sin(t * 17) * Math.sin(t * 5.3)); gain(d, 0.6);
+      const grit = crackle(n, 260, r, 1.2, [0.1, 0.6]); biquad(grit, 'bandpass', 2600, 0.9); mix(d, grit, 0.7);
+      const low = brown(n, r); lp1(low, 260); mix(d, low, 0.5);
+      return finish(loopify(d, 0.4), 0.45, { fadeIn: 0, fadeOut: 0 });
+    };
+    return make();
+  },
+  cart_crash: (r) => { // a vehicle hitting something solid: a wooden thud, the body rattling, iron clanking
+    const n = samples(1.1), d = brown(n, r); lp1(d, (t) => 140 + 500 * Math.exp(-t / 0.03)); shape(d, (t) => ad(t, 0.002, 0.18)); gain(d, 1.6);
+    const thud = osc(n, (t) => 70 + 60 * Math.exp(-t / 0.04), 'sine'); shape(thud, (t) => ad(t, 0.001, 0.12)); mix(d, thud, 0.9);
+    const wood = crackle(samples(0.4), 120, r, 3, [0.3, 1]); biquad(wood, 'bandpass', 900, 1.2); mix(d, wood, 0.7);
+    for (let i = 0; i < 4; i++) { const t0 = 0.03 + r() * 0.3, c = fm(n, 380 + r() * 500, 2.3, (t) => 2.5 * Math.exp(-(t - t0) / 0.05)); shape(c, (t) => ad(t - t0, 0.001, 0.09)); mix(d, c, 0.12); }
+    return finish(softClip(d, 1.3), 0.8, { fadeOut: 60 });
+  },
 };
 
 /** Catalog options for each sound (bus, loop, priority, variants). */
@@ -151,5 +168,6 @@ export const MACHINE_OPTS = {
   paddle_loop: { priority: 2, loop: true }, boat_whistle: { priority: 3 },
   // Part 22
   steamcar_chuff: { priority: 1, variants: 3, pitchVar: 0.06 }, steamcar_burner_loop: { priority: 2, loop: true }, bulb_horn: { priority: 3 }, chime_whistle: { priority: 3 },
+  wheel_skid_loop: { priority: 2, loop: true }, cart_crash: { priority: 2, variants: 3, pitchVar: 0.08 }, // Part 24b
   wrench_clank: { priority: 1, variants: 2, pitchVar: 0.08 }, file_rasp: { priority: 1, variants: 2, pitchVar: 0.05 }, hammer_nail: { priority: 1, variants: 3, pitchVar: 0.08 }, saw_wood: { priority: 1, variants: 2, pitchVar: 0.05 },
 };

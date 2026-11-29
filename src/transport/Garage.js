@@ -7,6 +7,8 @@ import { vehicleKit } from './RollingStock.js';
 import { buildBuggy, buildMotorCar, finishVehicle } from './Wagons.js';
 import { rideOf } from './Ride.js';
 import { workshopPanel, chipRow, statBars, costLine, orbitCamera, el } from '../ui/Workshop.js';
+import { Dynamics, SPECS } from './VehiclePhysics.js';
+import { vehicleEnv, vehicleEffects, placeOnWheels, poseRunningGear } from './VehicleWorld.js';
 
 /**
  * The 'garage' system (Part 22): vehicles Eli owns and the two works that build and fit them.
@@ -24,6 +26,8 @@ import { workshopPanel, chipRow, statBars, costLine, orbitCamera, el } from '../
 export const TUNING = {
   reverse: 1.3, brake: 3.4, drag: 0.8, steerRate: 1.4, steerMax: 0.5, steerFade: 0.08, sprint: 1.2, wade: 0.7, hitSpeed: 3, hitDamage: 34,
   fetchFee: 1, engineFetchFee: 2, newHorse: 40, lampOn: 19.6, lampOff: 5.6, farFromWorks: 45, soundRange: 90, enabled: true,
+  // Part 24b: the physics (transport/VehiclePhysics.js) drives them; these tune what you see and hear of it
+  crash: 1.4, skidVolume: 0.5,
 };
 const _p = new THREE.Vector3(), _q = new THREE.Vector3(), _v = new THREE.Vector3(), _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _m = new THREE.Matrix4();
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -99,7 +103,7 @@ export default class Garage extends System {
       boardText: o.def.kind === 'horse' ? 'W: walk on · S: whoa · A/D: steer · Shift: hurry her · H: holler' : 'W/S: throttle and brake · A/D: steer · Shift: open her up · H: horn',
       canLeave: () => Math.abs(o.speed) < 0.4,
       exitPoint: () => this._exitPoint(o),
-      onLeave: () => { this.driving = null; o.speed = 0; this._collider(o, true); },
+      onLeave: () => { this.driving = null; o.speed = 0; o.dyn?.setPose(o.dyn.x, o.dyn.z, o.dyn.yaw); this.loop(`${o.id}:skid`, 'wheel_skid_loop', o.group.position, 0); this._collider(o, true); },
     });
     if (ok) { this.driving = o; this.game.audio.play(o.def.kind === 'steam' ? 'loco_hiss' : 'saddle_creak', { position: o.group.position, volume: 0.5 }); }
     return ok;
@@ -109,6 +113,7 @@ export default class Garage extends System {
     const o = this.owned.get(id); if (!o || this.driving === o) return false;
     const at = spot || this._yard(this._worksOf(id)); if (!at) return false;
     o.position.set(at.x, 0, at.z); o.yaw = at.yaw ?? o.yaw; o.speed = 0; o.steer = 0;
+    o.dyn?.setPose(o.position.x, o.position.z, o.yaw);
     this._place(o, 0); this._collider(o, true);
     return true;
   }
@@ -133,8 +138,16 @@ export default class Garage extends System {
     if (o.group) this._disposeModel(o);
     const v = finishVehicle(o.id === 'buggy' ? buildBuggy(kit, look) : buildMotorCar(kit, look), kit);
     if (v.foreB) { const fore = new THREE.Group(); fore.name = 'shafts'; fore.position.set(v.parts.kingpin, 0, 0); v.foreB.build(fore, 'shafts'); fore.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); v.group.add(fore); o.fore = fore; } else o.fore = null;
-    o.seats = v.seats.map((s) => { const ob = new THREE.Object3D(); ob.position.set(s.x, s.y, s.z); ob.rotation.y = Math.PI / 2 + (s.yaw || 0); ob.userData.role = s.role; v.group.add(ob); return ob; });
+    if (v.kit) o.fore = v.fore || null; // Part 24b: the kit's front axle carries its own shafts
+    o.seats = v.seats.map((s) => { const ob = new THREE.Object3D(); ob.position.set(s.x, s.y, s.z); ob.rotation.y = Math.PI / 2 + (s.yaw || 0); ob.userData.role = s.role; (v.seatParent || v.group).add(ob); return ob; });
     o.model = v; o.group = v.group; o.look = look; o.stats = vehicleStats(o.id, mods);
+    // Part 24b: the physics body (rebuilt with the fittings: wheels, tyres and body change how she handles)
+    const kind = o.def.kind === 'horse' ? 'buggy' : 'runabout';
+    const geo = v.geometry || { front: v.front, rear: v.rear, track: v.track, rf: v.wheels.find((w) => w.steer)?.r ?? 0.45, rr: v.wheels.find((w) => !w.steer)?.r ?? 0.5, steer: kind === 'buggy' ? 'axle' : 'knuckle' };
+    o.dyn = new Dynamics(SPECS[kind], geo, look, kind).setStats(o.stats).setPose(o.position.x, o.position.z, o.yaw);
+    o.probes = kind === 'buggy'
+      ? [{ a: v.rear - 0.15, r: 0.72 }, { a: (v.front + v.rear) / 2, r: 0.75 }, { a: v.front + 0.35, r: 0.62 }, { a: v.front + 1.82 + 0.75, r: 0.45 }]
+      : [{ a: v.rear - 0.3, r: 0.72 }, { a: (v.front + v.rear) / 2, r: 0.75 }, { a: v.front + 0.25, r: 0.7 }];
     this.group.add(v.group);
     if (o.id === 'buggy') this._horse(o, look.horse);
     this._place(o, 0);
@@ -180,7 +193,7 @@ export default class Garage extends System {
     if (o.handle) this.game.interact?.unregister(o.handle);
     if (o.group) this._disposeModel(o);
     o.horse?.dispose?.(); o.horse = null;
-    for (const k of [`${o.id}:roll`, `${o.id}:burner`]) { const h = this.loops.get(k); if (h) { h.stop(0.2); this.loops.delete(k); } }
+    for (const k of [`${o.id}:roll`, `${o.id}:burner`, `${o.id}:skid`]) { const h = this.loops.get(k); if (h) { h.stop(0.2); this.loops.delete(k); } }
   }
   _collider(o, on) {
     const ph = this.game.physics;
@@ -209,47 +222,46 @@ export default class Garage extends System {
     }
     return false;
   }
+  /**
+   * Part 24b: one step of the physics (transport/VehiclePhysics.js). The horse or the engine pulls, the tyres grip
+   * the ground under each wheel (or don't), hills pull back, walls and cliffs stop you with a knock.
+   */
   _drive(o, dt) {
-    const g = this.game, input = g.input, T = TUNING, st = o.stats, me = this.driving === o;
-    let thr = 0, steerIn = 0, boost = 1;
+    const g = this.game, input = g.input, me = this.driving === o, d = o.dyn;
+    let thr = 0, steer = 0, boost = false;
     if (me && g.state === 'playing' && !g.ui.isScreenOpen()) {
-      thr = input.move.y; steerIn = -input.move.x;
-      if (input.isDown('sprint')) boost = T.sprint;
+      thr = input.move.y; steer = -input.move.x; boost = input.isDown('sprint');
       if (input.pressed('whistle')) this.horn(o);
     }
     if (o.horse && !o.horse.alive) thr = 0;
-    // hills: a horse slows on the climb, the little engine slows more; both run on a little downhill
-    const fx = Math.cos(o.yaw), fz = -Math.sin(o.yaw), Tr = this.terrain;
-    const grade = o.deck != null ? 0 : (Tr.getHeightAt(o.position.x + fx * 2, o.position.z + fz * 2) - Tr.getHeightAt(o.position.x - fx * 2, o.position.z - fz * 2)) / 4 * Math.sign(o.speed || thr || 1);
-    const hill = clamp(1 - grade * (o.def.kind === 'horse' ? 2.2 : 3.2), 0.3, 1.12);
-    const vmax = st.speed * boost * hill;
-    let target = 0, rate = T.drag;
-    if (thr > 0.1) { if (o.speed < -0.2) { target = 0; rate = T.brake; } else { target = vmax * thr; rate = st.accel * (boost > 1 ? 1.15 : 1); } }
-    else if (thr < -0.1) { if (o.speed > 0.2) { target = 0; rate = T.brake; } else { target = T.reverse * thr; rate = st.accel * 0.6; } }
-    o.speed += clamp(target - o.speed, -rate * dt, rate * dt);
-    const smax = T.steerMax * st.handling / (1 + Math.abs(o.speed) * T.steerFade);
-    o.steer += clamp(steerIn * smax - o.steer, -T.steerRate * dt, T.steerRate * dt);
-    if (Math.abs(o.speed) > 0.01) {
-      o.yaw += (o.speed / o.model.wheelbase) * Math.tan(o.steer) * dt;
-      const nfx = Math.cos(o.yaw), nfz = -Math.sin(o.yaw), dir = Math.sign(o.speed);
-      // what's ahead: water too deep, or a wall where the horse or the bonnet would be
-      const reach = dir > 0 ? (o.horse ? o.model.parts.kingpin + o.model.parts.horse.along + 1.1 : o.model.front + 0.5) : o.model.rear - 0.6;
-      const ax = o.position.x + nfx * reach, az = o.position.z + nfz * reach, y0 = o.deck ?? Tr.getHeightAt(o.position.x, o.position.z);
-      if ((Tr.getWaterDepth?.(ax, az) || 0) > T.wade) o.speed = 0;
-      else if (this._blocked(ax, az, Math.max(y0, Tr.getHeightAt(ax, az)) , o.horse ? 0.45 : 0.55)) { if (Math.abs(o.speed) > 2) this._bump(o); o.speed = 0; }
-      else {
-        _v.set(nfx * o.speed, 0, nfz * o.speed);
-        const pos = _q.set(o.position.x, y0, o.position.z);
-        const res = g.physics.moveCapsule(pos, _v, 0.75, 1.7, dt, { stepHeight: 0.35, wasGrounded: true, noGravity: true });
-        if (res.hitWall) { if (Math.abs(o.speed) > 2) this._bump(o); o.speed *= 0.25; if (Math.abs(o.speed) < 0.4) o.speed = 0; }
-        if (Math.abs(pos.x) > WORLD.wall - 3 || Math.abs(pos.z) > WORLD.wall - 3) o.speed = 0;
-        else { o.position.set(pos.x, 0, pos.z); const th = Tr.getHeightAt(pos.x, pos.z); o.deck = res.groundY > th + 0.25 ? res.groundY : null; }
-      }
-    }
+    d.setStats(o.stats);
+    const env = this._env(o);
+    d.step(dt, { throttle: thr, steer, boost, hold: true }, env);
+    o.position.set(d.x, 0, d.z); o.yaw = d.yaw; o.speed = d.forward; o.steer = d.steer;
+    const th = this.terrain.getHeightAt(d.x, d.z); o.deck = d.groundY > th + 0.25 ? d.groundY : null;
+    if (d.impact > TUNING.crash) this._bump(o, d.impact);
     this._place(o, dt);
     if (me) this._hitPeople(o);
+    this._effects(o, dt);
   }
-  _bump(o) { this.game.audio.play('impact_wood', { position: o.group.position, volume: 0.6 }); this.game.cameraRig?.shake?.(0.15, 0.2); }
+  /** What the physics asks of the world for one vehicle (VehicleWorld.js; reused, so no garbage each frame). */
+  _env(o) {
+    if (!o._env) o._env = vehicleEnv(this.game, this.terrain, o, o.probes);
+    return o._env.update();
+  }
+  /** A knock: the louder and the harder the shake, the faster you hit. */
+  _bump(o, impact = 3) {
+    const k = Math.min(1, impact / 6);
+    this.game.audio.play('cart_crash', { position: o.group.position, volume: 0.35 + 0.65 * k, pitch: o.def.kind === 'horse' ? 1 : 0.9 });
+    if (this.driving === o) this.game.cameraRig?.shake?.(0.08 + 0.25 * k, 0.15 + 0.2 * k);
+    if (o.horse && impact > 4.5) this.game.audio.play('horse_hurt', { position: o.horse.position, volume: 0.7 });
+  }
+  /** Dust off dry roads, mud thrown up, spray when wading, and the tyres scrubbing when they slide. */
+  _effects(o, dt) {
+    const d = o.dyn, sp = Math.abs(d.forward), near = o.group.position.distanceTo(this.game.camera.position) < TUNING.soundRange;
+    this.loop(`${o.id}:skid`, 'wheel_skid_loop', o.group.position, near && sp > 1 ? Math.min(1, d.skid * 1.4) * TUNING.skidVolume * Math.min(1, sp / 4) : 0);
+    if (near) vehicleEffects(this.game, this.terrain, o, dt);
+  }
   _hitPeople(o) {
     if (Math.abs(o.speed) < TUNING.hitSpeed) return;
     for (const n of this.game.get('npcs')?.list || []) {
@@ -262,30 +274,21 @@ export default class Garage extends System {
       }
     }
   }
-  /** Sits the vehicle on the ground under its four wheels, turns the wheels and shafts, walks the horse. */
+  /**
+   * Sits the vehicle on the ground under its four wheels; Part 24b: the body rides its springs (heave, pitch, roll from
+   * the physics' suspension), the springs squash, the wheels turn at their own speed (or lock, or spin), the front axle
+   * or knuckles steer, the tiller swings; walks the horse.
+   */
   _place(o, dt) {
-    const v = o.model, T = this.terrain; if (!v || !o.group) return;
-    const fx = Math.cos(o.yaw), fz = -Math.sin(o.yaw), rx = -fz, rz = fx, tz = v.track;
-    const at = (a, s) => (o.deck != null ? o.deck : T.getHeightAt(o.position.x + fx * a + rx * s, o.position.z + fz * a + rz * s));
-    const hF = (at(v.front, -tz) + at(v.front, tz)) / 2, hB = (at(v.rear, -tz) + at(v.rear, tz)) / 2, hL = (at(v.front, -tz) + at(v.rear, -tz)) / 2, hR = (at(v.front, tz) + at(v.rear, tz)) / 2;
-    const wb = v.front - v.rear;
-    _x.set(fx * wb, hF - hB, fz * wb).normalize(); _z.set(rx * tz * 2, hR - hL, rz * tz * 2).normalize();
-    _y.crossVectors(_z, _x).normalize(); _z.crossVectors(_x, _y).normalize();
-    _m.makeBasis(_x, _y, _z);
-    const k = -v.rear / wb;
-    o.group.position.set(o.position.x, hB + (hF - hB) * k, o.position.z);
-    o.group.quaternion.setFromRotationMatrix(_m);
-    // a sway on the springs, less with better tyres and a softer body
-    o.t += dt * Math.min(1, Math.abs(o.speed) / 3);
-    const bump = (1.25 - Math.min(1.2, o.stats.comfort)) * Math.min(1, Math.abs(o.speed) / 4);
-    v.body.rotation.x = Math.sin(o.t * 7.1) * 0.012 * bump; v.body.rotation.z = Math.sin(o.t * 4.3 + 1) * 0.01 * bump; v.body.position.y = Math.abs(Math.sin(o.t * 9.7)) * 0.012 * bump;
-    for (const w of v.wheelMeshes) { w.mesh.rotation.z -= (o.speed * dt) / w.r * (w.z < 0 ? -1 : 1); if (w.steer) w.pivot.rotation.y = o.steer; }
-    if (o.fore) o.fore.rotation.y = o.steer;
+    const v = o.model, d = o.dyn; if (!v || !o.group || !d) return;
+    if (dt === 0) d._ground(this._env(o));
+    placeOnWheels(o, v, d, this._basis || (this._basis = { x: _x, y: _y, z: _z, m: _m }));
+    poseRunningGear(v, d, o.fore);
     o.group.updateMatrixWorld(true);
     if (o.horse) {
       o.group.localToWorld(_p.set(v.parts.kingpin, 0, 0));
-      const a = o.yaw + o.steer, dx = Math.cos(a), dz = -Math.sin(a), hx = _p.x + dx * v.parts.horse.along, hz = _p.z + dz * v.parts.horse.along;
-      o.horse.position.set(hx, o.deck != null ? o.deck : T.getHeightAt(hx, hz), hz); o.horse.yaw = Math.atan2(-dx, -dz);
+      const a = o.yaw + d.steer, dx = Math.cos(a), dz = -Math.sin(a), hx = _p.x + dx * v.parts.horse.along, hz = _p.z + dz * v.parts.horse.along;
+      o.horse.position.set(hx, o.deck != null ? o.deck : this.terrain.getHeightAt(hx, hz), hz); o.horse.yaw = Math.atan2(-dx, -dz);
       if (dt === 0) o.horse.animator?.teleported?.();
     }
     if (o.boardAt) o.group.localToWorld(o.boardAt.set(v.parts.bodyX ?? 0, 0.6, 1.0));
@@ -358,7 +361,8 @@ export default class Garage extends System {
     if (!TUNING.enabled || !this.kit) return;
     const g = this.game, cam = g.camera.position;
     for (const o of this.owned.values()) {
-      if (this.driving === o || Math.abs(o.speed) > 0.01) this._drive(o, dt);
+      if (this.driving === o || (o.dyn && !o.dyn.asleep)) this._drive(o, dt);
+      else if (this.loops.has(`${o.id}:skid`)) this.loop(`${o.id}:skid`, 'wheel_skid_loop', o.group.position, 0);
       const d = o.group.position.distanceTo(cam);
       this._sounds(o, d, dt);
     }

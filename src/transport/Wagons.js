@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { PropBuilder } from '../world/props/Kit.js';
 import { wheelGeometry } from './RollingStock.js';
 import { mergeGeometries } from '../world/props/Kit.js';
+import { hasKitVehicle, kitBuggy, kitRunabout, kitEngine, kitCoach, kitWagon } from './VehicleKit.js';
+import { applyBaked } from '../render/BakedMaps.js';
 
 /**
  * Road and lake vehicles (Part 18): the Concord stagecoach, freight wagons (covered, lumber, ore, farm), the steam
@@ -33,8 +35,9 @@ function vehicle(kit, name) {
   return v;
 }
 
-/** Wraps a built vehicle into a group with turning wheel meshes. */
+/** Wraps a built vehicle into a group with turning wheel meshes (Part 24b: a kit-built vehicle comes finished). */
 export function finishVehicle(v, kit) {
+  if (v.kit) return v;
   const group = new THREE.Group(); group.name = v.name;
   const body = new THREE.Group(); body.name = `${v.name} body`; group.add(body);
   v.tris = v.B.build(body, v.name);
@@ -54,6 +57,7 @@ export function finishVehicle(v, kit) {
 
 /** The Concord stagecoach: red body on leather thoroughbraces, yellow running gear, driver's box, roof rack, rear boot. */
 export function buildStagecoach(kit, opts = {}) {
+  if (hasKitVehicle('coach')) { const k = kitCoach(kit, opts, paintKey); if (k) return k; } // Part 24b: the Blender model
   const v = vehicle(kit, 'Stagecoach');
   const by = 1.05;
   // running gear: perch, axles, springs (thoroughbraces) and the pole for the team
@@ -91,6 +95,7 @@ export function buildStagecoach(kit, opts = {}) {
 
 /** Freight wagons. kind: 'covered' | 'lumber' | 'ore' | 'farm'. */
 export function buildWagon(kit, kind = 'covered', opts = {}) {
+  if (hasKitVehicle('wagon')) { const k = kitWagon(kit, kind); if (k) return k; } // Part 24b: the Blender model
   const v = vehicle(kit, `${kind} wagon`);
   const bedY = 0.95, L = kind === 'ore' ? 3.4 : 3.9, W = 1.35;
   v.box('wood', L + 0.2, 0.12, W, 0, bedY, 0); v.cylZ('iron', 0.05, -0.85, 0.85, L * 0.32, 0.5); v.cylZ('iron', 0.06, -0.85, 0.85, -L * 0.33, 0.66);
@@ -128,6 +133,7 @@ export function buildWagon(kit, kind = 'covered', opts = {}) {
  * Part 22: `look` from the engine works (data/garage.js): { paint, canopy, strakes, rubber }.
  */
 export function buildTractionEngine(kit, look = {}) {
+  if (hasKitVehicle('engine')) { const k = kitEngine(kit, look, paintKey); if (k) return k; } // Part 24b: the Blender model
   const v = vehicle(kit, 'Traction engine');
   const RED = look.paint ? paintKey(kit, look.paint) : 'red';
   // boiler along X (smokebox forward), firebox at the back, chimney up front
@@ -221,7 +227,10 @@ export function paintKey(kit, hex, base = 'white') {
   const key = `paint_${base}_${String(hex).replace('#', '')}`;
   if (!kit.materials[key]) {
     let m;
-    if (base === 'gloss') m = new THREE.MeshStandardMaterial({ color: new THREE.Color(hex), roughness: 0.3, metalness: 0.05, envMapIntensity: 0.95 }); // fresh varnished coach paint
+    if (base === 'gloss') { // fresh varnished coach paint (Part 24b: the baked carriage paint, tinted, when it's loaded)
+      m = new THREE.MeshStandardMaterial({ color: new THREE.Color(hex), roughness: 0.3, metalness: 0.05, envMapIntensity: 0.95 });
+      if (applyBaked(m, 'carriage_paint')) { m.color.set(hex).multiplyScalar(1.1); m.envMapIntensity = 1.0; kit.tex[key] = { userData: { metres: 1.0 } }; }
+    }
     else { const src = kit.materials[base] || kit.materials.red, c = new THREE.Color(hex); m = src.clone(); if (src.userData?.baked) c.multiplyScalar(1.12); m.color.copy(c); m.userData = { ...src.userData }; if (kit.tex[base] && !kit.tex[key]) kit.tex[key] = kit.tex[base]; }
     m.name = key; m.userData.sdExtra = true;
     kit.materials[key] = m;
@@ -278,6 +287,7 @@ const rodPath = (v, key, pts, r, segs = 6) => v.B.tube(key, pts, r, segs);
  * steering; the harness horse walks at `v.parts.horse` ahead of the kingpin.
  */
 export function buildBuggy(kit, look = {}) {
+  if (hasKitVehicle('buggy')) { const k = kitBuggy(kit, look, paintKey); if (k) return k; } // Part 24b: the Blender model
   const body = look.body || 'pianobox', surrey = body === 'surrey', light = body === 'runabout';
   const v = vehicle(kit, surrey ? 'Surrey' : light ? 'Runabout buggy' : 'Buggy');
   const P = paintKey(kit, look.paint || '#1d1c1b', 'gloss'), G = paintKey(kit, look.gear || '#8f1f18', 'gloss');
@@ -364,6 +374,7 @@ export function buildBuggy(kit, look = {}) {
  * horn, lamps }.
  */
 export function buildMotorCar(kit, look = {}) {
+  if (hasKitVehicle('runabout')) { const k = kitRunabout(kit, look, paintKey); if (k) return k; } // Part 24b: the Blender model
   const ton = look.body === 'tonneau', v = vehicle(kit, ton ? 'Steam tonneau' : 'Steam runabout');
   const P = paintKey(kit, look.paint || '#8f1f18', 'gloss'), G = paintKey(kit, look.gear || '#1d1c1b', 'gloss'), wire = look.wheels === 'wire';
   const fx = 0.78, rx = ton ? -1.08 : -0.74, r = wire ? 0.4 : 0.42, tz = 0.66, W = 0.92;

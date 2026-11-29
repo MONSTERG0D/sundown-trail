@@ -151,6 +151,29 @@ ns["build_guns"]()                           # models every piece at two levels 
 
 The game loads `assets/guns/guns.sdk` at start (`src/combat/GunKit.js`). If the file is missing, it builds the older guns modelled in code. The gunsmith's choices change which material each part wears and its tint (finish, engraving, grips, limbs and wrap). `npm test` checks that every gun and moving part is in the file, at its pivot, with only known materials.
 
+The road vehicles (Part 24b) are modelled by `tools/blender/vehicle_kit.py`:
+- Nyberg's buggy: piano-box, light runabout and surrey bodies, a folding top or a fringed canopy, lamps and shafts.
+- Doyle's steam runabout: runabout or rear tonneau, a folding top or a canopy, the high-pressure and flash boilers, horn, whistle, lamps, mudguards and tiller.
+- Traction engine No. 7, with its crank, connecting rod, crosshead, flywheel, gear train, governor and steering wheel as moving pieces.
+- The Concord stagecoach and the freight wagons (covered, lumber, ore and farm loads).
+- Their wheels: carriage, wire, artillery, coach, wagon and road-locomotive.
+
+Each body piece carries a `rig` (axles, track, seats, springs, mounts) that the game assembles from. The paint, canvas and tyre-rubber textures come from `vehicle_materials.py`.
+
+```python
+ns = {"__file__": r"E:/sundown-trail/tools/blender/vehicle_materials.py"}
+exec(open(ns["__file__"], encoding="utf-8").read(), ns)
+for m in ("carriage_paint", "canvas", "rubber"): ns["bake_material"](m)
+ns = {"__file__": r"E:/sundown-trail/tools/blender/vehicle_kit.py"}
+exec(open(ns["__file__"], encoding="utf-8").read(), ns)
+ns["build_vehicles"]()                       # 74 pieces at two levels of detail, writes assets/vehicles/vehicles.sdk (about 3 s)
+ns["assemble_engine"]("strakes")             # optional: puts a vehicle together in the scene the way the game does
+```
+
+The game loads `assets/vehicles/vehicles.sdk` at start (`src/transport/VehicleKit.js`). If the file is missing, it builds the older vehicles out of boxes. `src/transport/VehiclePhysics.js` drives them: tyre grip per surface, load transfer, slopes, the horse or steam drive, brakes, collisions, and a sprung body that pitches, rolls and bounces.
+
+To look at the models in Blender, open `blender/guns.blend` and `blender/vehicles.blend`; git skips that folder. They open in Material Preview, looking through the camera. `tools/blender/blend_preview.py` dresses the models with the baked textures and saves those files.
+
 The people (Part 19) come from `tools/blender/people.py`, which needs the MPFB add-on (MakeHuman for Blender, with its CC0 asset packs) in Blender 4.2 or newer. Each character in its `CAST` table is built, re-posed to the game's rest pose, dressed, given its expressions (and, for the townsfolk models, face shapes), baked and exported in about 40 s:
 
 ```python

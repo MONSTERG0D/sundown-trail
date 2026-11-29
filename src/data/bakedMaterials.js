@@ -8,6 +8,7 @@
 export const BAKED_MATERIALS = Object.freeze({
   enamel_black: 1.0, enamel_green: 1.0, enamel_red: 1.0, enamel_white: 1.0, russia_iron: 1.0, brass: 0.5, steel: 0.5,
   iron: 0.6, wood: 1.2, grey: 1.2, barn: 1.5, boards_oxide: 1.2, coach_maroon: 1.4, coach_green: 1.4, stage_yellow: 1.4,
+  carriage_paint: 1.0, canvas: 0.5, rubber: 0.3, // Part 24b: the garage's paint (baked white, tinted), canvas duck, tyre rubber
 });
 
 /**
@@ -52,4 +53,5 @@ export const KIT_BAKED = Object.freeze({ wood: 'wood', grey: 'grey', barn: 'barn
 export const VEHICLE_BAKED = Object.freeze({
   black: 'enamel_black', jacket: 'russia_iron', red: 'enamel_red', green: 'enamel_green', white: 'enamel_white', brass: 'brass', steel: 'steel',
   coach: 'coach_maroon', mail: 'coach_green', boxcar: 'boards_oxide', stage: 'stage_yellow',
+  canvas: 'canvas', rubber: 'rubber', leather: 'leather', // Part 24b (the leather is the gunsmith's)
 });
