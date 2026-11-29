@@ -9,7 +9,7 @@ import { caseGeometry } from './WeaponModels.js';
  */
 export const TUNING = {
   tracerSpeed: 340, tracerMin: 14, // metres: shots shorter than this skip the tracer
-  shells: 24, shellLife: 6, shellBounce: 0.35, shellGravity: 9.8,
+  shells: 24, shellLife: 8, shellBounce: 0.35, shellGravity: 9.8, shellRollFriction: 1.4, // Part 24: cases bounce off floors and walls and roll
   smoke: { pistol: 1, rifle: 1.3, shotgun: 1.8, bow: 0 },
 };
 
@@ -116,7 +116,11 @@ export function registerCombatEffects(vfx) {
   defineShells(vfx);
 }
 
-/** Spent cases: a small pool of instanced brass meshes with simple bounce physics against the terrain. */
+/**
+ * Spent cases: a small pool of instanced brass meshes. Part 24 gives them real knocks: each step is a ray, so they
+ * bounce off floors, porches, tables and walls (not just the ground), lose speed to each knock, tinkle when they hit
+ * hard enough, then lie on their side and roll (downhill if the ground slopes) until friction stops them.
+ */
 function defineShells(vfx) {
   let pool = null;
   const ensure = (v) => {
@@ -125,11 +129,14 @@ function defineShells(vfx) {
     const mesh = new THREE.InstancedMesh(caseGeometry(), mat, TUNING.shells);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; mesh.castShadow = false; mesh.name = 'Shell cases';
     mesh.count = 0; v.group.add(mesh);
-    const items = Array.from({ length: TUNING.shells }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), q: new THREE.Quaternion(), w: new THREE.Vector3(), t: 1e9, rest: false }));
-    pool = { mesh, mat, items, next: 0, live: 0, handle: null };
+    const items = Array.from({ length: TUNING.shells }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), q: new THREE.Quaternion(), w: new THREE.Vector3(), t: 1e9, state: 'fly', roll: new THREE.Vector3(), yaw: 0, spin: 0, n: new THREE.Vector3(0, 1, 0) }));
+    pool = { mesh, mat, items, next: 0, live: 0, handle: null, sounds: 0, soundT: 0 };
     return pool;
   };
   const _m = new THREE.Matrix4(), _dq = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _e = new THREE.Euler();
+  const _a = new THREE.Vector3(), _d = new THREE.Vector3(), _st = new THREE.Vector3(), _ax = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+  const _qy = new THREE.Quaternion(), _qs = new THREE.Quaternion(), _qz = new THREE.Quaternion();
+  const Z = new THREE.Vector3(0, 0, 1), Y = new THREE.Vector3(0, 1, 0);
   vfx.define('shell_eject', {
     warmup(v) { ensure(v); },
     /** opts.position = ejection port, opts.direction = sideways-up throw, opts.velocity (optional) = gun velocity */
@@ -139,24 +146,60 @@ function defineShells(vfx) {
       it.p.copy(pos); it.v.copy(dir).multiplyScalar(2.2 + Math.random() * 1.2); it.v.y += 1.2 + Math.random();
       if (opts.velocity) it.v.add(opts.velocity);
       it.q.setFromEuler(_e.set(Math.random() * 6, Math.random() * 6, 0)); it.w.set((Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30);
-      it.t = 0; it.rest = false;
+      it.t = 0; it.state = 'fly'; it.spin = 0;
       if (P.handle) return null; // one updater drives every case
-      const terrain = v.game.sys('terrain');
+      const game = v.game, terrain = game.sys('terrain'), phys = game.physics;
+      const tink = (p, speed) => { // a little brass on the floor (not too many at once)
+        if (P.soundT > 0 && P.sounds > 5) return;
+        if (game.camera && game.camera.position.distanceToSquared(p) > 900) return;
+        P.sounds++; game.audio?.play?.('shell_drop', { position: p, volume: Math.min(1, 0.25 + speed * 0.18) });
+      };
       P.handle = {
         update(dt) {
           let alive = 0, n = 0;
+          P.soundT -= dt; if (P.soundT <= 0) { P.soundT = 0.2; P.sounds = 0; }
           for (const s of P.items) {
             if (s.t > TUNING.shellLife) continue;
             s.t += dt; alive++;
-            if (!s.rest) {
-              s.v.y -= TUNING.shellGravity * dt; s.p.addScaledVector(s.v, dt);
-              _dq.setFromEuler(_e.set(s.w.x * dt, s.w.y * dt, s.w.z * dt)); s.q.multiply(_dq);
-              const gy = terrain.getHeightAt(s.p.x, s.p.z) + 0.005;
-              if (s.p.y < gy) {
-                s.p.y = gy;
-                if (Math.abs(s.v.y) < 1) { s.rest = true; s.q.setFromEuler(_e.set(0, Math.random() * 6, Math.PI / 2)); }
-                else { s.v.y = -s.v.y * TUNING.shellBounce; s.v.x *= 0.5; s.v.z *= 0.5; s.w.multiplyScalar(0.5); }
+            if (s.state === 'fly') {
+              s.v.y -= TUNING.shellGravity * dt;
+              _st.copy(s.v).multiplyScalar(dt); const len = _st.length();
+              const hit = len > 1e-5 && phys?.raycast ? phys.raycast(s.p, _d.copy(_st).divideScalar(len), len + 0.004, { ignoreEntities: true }) : null;
+              let landed = false, nrm = null;
+              if (hit) { s.p.addScaledVector(_d, Math.max(0, hit.distance - 0.004)); nrm = hit.normal || _up; }
+              else {
+                s.p.add(_st);
+                const gy = terrain.getHeightAt(s.p.x, s.p.z) + 0.005;
+                if (s.p.y < gy) { s.p.y = gy; nrm = terrain.getNormalAt?.(s.p.x, s.p.z) || _up; }
               }
+              if (nrm) {
+                const vn = s.v.dot(nrm), speed = s.v.length();
+                if (speed > 0.6) tink(s.p, speed);
+                if (nrm.y > 0.6 && Math.abs(vn) < 1.1) landed = true; // too slow to bounce on a floor: down it lies
+                else { s.v.addScaledVector(nrm, -(1 + TUNING.shellBounce) * vn); s.v.multiplyScalar(0.55); s.w.multiplyScalar(0.5); }
+                if (landed) { // on its side, rolling across its length
+                  s.state = 'roll'; s.n.copy(nrm); s.yaw = Math.random() * Math.PI * 2;
+                  _ax.set(Math.cos(s.yaw), 0, -Math.sin(s.yaw)); // the case's length, flat
+                  s.roll.set(-_ax.z, 0, _ax.x).multiplyScalar((s.v.x * -_ax.z + s.v.z * _ax.x) * 0.6 + (Math.random() - 0.5) * 0.3);
+                  s.p.y += 0.002;
+                }
+              }
+              if (s.state === 'fly') { _dq.setFromEuler(_e.set(s.w.x * dt, s.w.y * dt, s.w.z * dt)); s.q.multiply(_dq); }
+            }
+            if (s.state === 'roll') {
+              // downhill along the roll direction, rolling friction, a spin about the case's own axis
+              const sp = s.roll.length();
+              if (sp > 0.01) {
+                const dir = _a.copy(s.roll).divideScalar(sp), slope = -(s.n.x * dir.x + s.n.z * dir.z);
+                const acc = -TUNING.shellRollFriction + TUNING.shellGravity * slope * 0.6;
+                const nsp = Math.max(0, sp + acc * dt); s.roll.copy(dir).multiplyScalar(nsp);
+                s.p.addScaledVector(s.roll, dt);
+                const gy = terrain.getHeightAt(s.p.x, s.p.z) + 0.006;
+                if (s.p.y < gy || s.p.y - gy < 0.03) s.p.y = Math.max(s.p.y, gy);
+                s.spin += (nsp / 0.006) * dt;
+              } else s.roll.set(0, 0, 0);
+              _qy.setFromAxisAngle(Y, s.yaw); _qz.setFromAxisAngle(Z, s.spin); _qs.setFromAxisAngle(_ax.set(0, 0, 1), 0);
+              s.q.copy(_qy).multiply(_qs.setFromAxisAngle(Y, Math.PI / 2)).multiply(_qz); // length horizontal, turning on itself
             }
             _m.compose(s.p, s.q, _s); P.mesh.setMatrixAt(n++, _m);
           }

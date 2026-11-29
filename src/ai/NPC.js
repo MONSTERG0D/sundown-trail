@@ -92,7 +92,7 @@ export class NPC {
     this.arsenal = null;
     const weapons = [].concat(def.weapon || []).filter((w) => WEAPONS[w] && weaponClass(w) !== 'melee' && weaponClass(w) !== 'tool');
     if (weapons.length && this.human && typeof combat?._model === 'function') {
-      this.arsenal = new Arsenal({ buildModel: (id) => combat._model(id), ammoCount: () => Infinity, takeAmmo: (a, n) => n }, this.human);
+      this.arsenal = new Arsenal({ buildModel: (id) => combat._model(id, null, { npc: true }), ammoCount: () => Infinity, takeAmmo: (a, n) => n }, this.human);
       for (const w of weapons) this.arsenal.give(w);
     }
     this.perception = new Perception(this);

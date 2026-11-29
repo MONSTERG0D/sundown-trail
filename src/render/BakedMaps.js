@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { DETAIL, anisotropy } from './TextureDetail.js';
-import { BAKED_MATERIALS, BAKED_HAIR, BUILDING_MATERIALS } from '../data/bakedMaterials.js';
+import { BAKED_MATERIALS, BAKED_HAIR, BUILDING_MATERIALS, GUN_MATERIALS } from '../data/bakedMaterials.js';
 
 /**
  * Blender-baked materials (Part 18g). PBR tiles for the steam-era vehicles and the props kit (assets/materials/:
@@ -57,7 +57,7 @@ export async function preloadBakedMaps() {
   BAKED.tier = tier; BAKED.stats.files = 0; BAKED.stats.failed = 0;
   const fail = (what, err) => { BAKED.stats.failed++; console.info(`[baked] ${what} unavailable, keeping the painted texture (${err?.message || err})`); };
   const sizeOf = (name) => (BUILDING_MATERIALS[name] === undefined ? size : (TUNING.sharp.includes(name) ? TUNING.sharpSize : TUNING.buildingSize)[tier] || 512);
-  const jobs = Object.entries({ ...BAKED_MATERIALS, ...BUILDING_MATERIALS }).map(([name, metres]) =>
+  const jobs = Object.entries({ ...BAKED_MATERIALS, ...BUILDING_MATERIALS, ...GUN_MATERIALS }).map(([name, metres]) => // Part 24: the guns'
     Promise.all(['albedo', 'normal', 'orm'].map((k) => bitmap(new URL(`${name}_${k}.webp`, MAT_DIR).href, sizeOf(name), true)))
       .then(([a, n, o]) => {
         _sets.get(name)?.dispose();

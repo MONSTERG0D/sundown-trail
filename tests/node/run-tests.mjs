@@ -1533,5 +1533,65 @@ await test('romance (Part 23): stages by affection and what happened, gifts each
   assert.ok(!r2.available('june') && !r2.available('okafor'), 'nobody to court before they are about');
   await new Promise((res) => setTimeout(res, 650)); // the settle timer
 });
+await test('guns (Part 24): the Blender kit has every gun, its moving parts at their pivots and only known materials; bullets fly, drop and land', async () => {
+  const fs = await import('node:fs');
+  const { parseKit } = await import('../../src/town/BuildingKit.js');
+  const GK = await import('../../src/combat/GunKit.js');
+  const B = await import('../../src/combat/Ballistics.js');
+  const { GUN_MATERIALS } = await import('../../src/data/bakedMaterials.js');
+  const buf = fs.readFileSync(new URL('../../assets/guns/guns.sdk', import.meta.url));
+  const kit = parseKit(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+  const known = new Set(['blued', 'casehard', 'brass', 'walnut', 'checker', 'horn', 'leather', 'blade', 'bore']);
+  for (const id of ['revolver', 'repeater', 'shotgun', 'rifle', 'knife', 'bow']) assert.ok(kit.pieces.has(`${id}_body`), `${id} body`);
+  const want = { revolver: ['cylinder', 'hammer'], repeater: ['lever', 'hammer'], shotgun: ['barrels', 'hammer'], rifle: ['block', 'hammer'] };
+  for (const [id, parts] of Object.entries(want)) for (const part of parts) {
+    const P = [...kit.pieces.values()].find((x) => x.meta.gun === id && x.meta.part === part);
+    assert.ok(P && P.meta.pivot?.length === 3, `${id} ${part} has a pivot`);
+  }
+  for (const n of ['repeater_front', 'repeater_front_oct', 'rifle_front', 'scope', 'peep', 'bead']) assert.ok(kit.pieces.has(n), n);
+  for (const [name, P] of kit.pieces) {
+    assert.equal(P.lods.length, 2, `${name}: two levels of detail`);
+    assert.ok(P.tris[1] < P.tris[0], `${name}: LOD 1 is lighter`);
+    for (const g of P.lods[0]) assert.ok(known.has(g.mat), `${name}: material ${g.mat}`);
+  }
+  // the revolver sits where the old one did: grip behind the palm, muzzle ~0.24 m ahead of the cylinder
+  const rb = kit.pieces.get('revolver_body').bounds[0];
+  assert.ok(rb[2] > -0.245 && rb[2] < -0.23 && rb[5] > 0.05 && rb[5] < 0.09, `revolver from the muzzle to the grip (${rb})`);
+  for (const k of ['blued', 'gunmetal', 'casehard', 'walnut', 'checker', 'engraved', 'horn', 'leather']) {
+    assert.ok(GUN_MATERIALS[k] > 0, k);
+    for (const c of ['albedo', 'normal', 'orm']) assert.ok(fs.existsSync(new URL(`../../assets/materials/${k}_${c}.webp`, import.meta.url)), `${k}_${c}`);
+  }
+  // looks pick the right sets (no baked maps in the tests: plain stand-ins, still keyed by choice)
+  const M = GK.gunMaterialSpec;
+  assert.equal(M('blued').set, 'blued'); assert.equal(M('blued', { finish: 'nickel' }).set, 'gunmetal');
+  assert.equal(M('blued', { finish: 'copper' }).set, 'blued', 'copper and blue keeps the blue'); assert.equal(M('casehard', { finish: 'copper' }).set, 'gunmetal');
+  assert.equal(M('casehard', { engraved: true }).set, 'engraved'); assert.equal(M('casehard', { engraved: true }, 'part').set, 'casehard', 'only the frame is engraved');
+  assert.equal(M('walnut', { grip: 'stag' }).set, 'horn'); assert.equal(M('checker', { grip: 'rosewood' }).set, 'checker');
+  assert.ok(M('brass', { inlay: true }).tint && M('walnut', null, 'bow').tint, 'gold inlay; pale ash for the bow');
+  assert.ok(GK.FINISHES.gold.keys.includes('brass') && GK.GRIP_LOOKS.ivory[0] === 'horn');
+  // ballistics: zeroed, the bullet crosses the line at the zero; drops below it further out
+  const v = B.TUNING.speed.rifle, z = B.TUNING.zero.rifle;
+  near(B.bulletHeight(z, v, z), 0, 1e-9);
+  assert.ok(B.bulletHeight(z / 2, v, z) > 0 && B.bulletHeight(z / 2, v, z) < 0.1, 'a little high before the zero');
+  assert.ok(B.bulletHeight(200, v, z) < -0.3 && B.bulletHeight(200, v, z) > -1.5, 'well low at 200 m');
+  // a bullet against a wall 100 m off lands after its flight time, not at once
+  const { Vector3 } = await import('three');
+  let wallHits = 0;
+  const game = { physics: { raycast: (o, d, len) => { const zz = o.z + d.z * len; if (o.z > -100 && zz <= -100) { const t = (o.z + 100) / -d.z; wallHits++; return { distance: t, normal: new Vector3(0, 0, 1) }; } return null; } } };
+  const BL = new B.Bullets(game); let got = null, time = 0;
+  BL.fire(new Vector3(0, 1.6, 0), new Vector3(0, 0, -1), v, z, 500, null, (h) => { got = h; });
+  for (let i = 0; i < 100 && !got; i++) { BL.update(1 / 60); time += 1 / 60; }
+  assert.ok(got && !got.miss && wallHits === 1, 'it hits the wall');
+  near(got.distance, 100, 0.5); near(time, 100 / v, 0.04);
+  assert.ok(Math.abs(got.point.y - 1.6) < 0.1, 'near the line of aim at 100 m (zeroed)');
+  let miss = null; BL.fire(new Vector3(0, 1.6, 0), new Vector3(0, 0.2, 1).normalize(), 260, 25, 300, null, (h) => { miss = h; });
+  for (let i = 0; i < 400 && !miss; i++) BL.update(1 / 60);
+  assert.ok(miss?.miss, 'into the sky: gone after its range');
+  // weapons data: the gunsmith's looks carry the new model flags
+  const GS = await import('../../src/data/gunsmith.js');
+  assert.ok(GS.gunLook('repeater', { barrel: 'octagon' }).octagon && GS.gunLook('rifle', { sights: 'peep' }).peep && GS.gunLook('revolver', { sights: 'bead' }).bead);
+  // the hammer falls from cocked (spur back, +x) to rest
+  assert.ok(/_anim\(P\.hammer\.rotation, 'x', 0\.5, 0/.test(fs.readFileSync(new URL('../../src/combat/Weapons.js', import.meta.url), 'utf8')));
+});
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -8,6 +8,10 @@ import { arrowGeometry } from './WeaponModels.js';
  */
 export const TUNING = {
   falloffEnd: 2, falloffMin: 0.5, maxRangeFactor: 2.5,
+  // Part 24: bullets fly. Within `instant` metres a shot lands at once (as before); further out it's a projectile at its
+  // muzzle velocity, falling under gravity, the sights zeroed so it crosses the line of aim at `zero` metres.
+  speed: { revolver: 260, repeater: 380, rifle: 460, shotgun: 400 }, zero: { revolver: 25, repeater: 60, rifle: 100, shotgun: 20 },
+  instant: 32, gravity: 9.8, bulletLife: 2.5, maxBullets: 64,
   arrowSpeed: 58, arrowMinSpeed: 22, arrowGravity: 9.8, arrowPool: 24, arrowLife: 40, arrowStickDepth: 0.12,
 };
 
@@ -30,6 +34,58 @@ export function falloff(d, range) {
   if (d <= range) return 1;
   const k = Math.min(1, (d - range) / (range * (TUNING.falloffEnd - 1)));
   return 1 - (1 - TUNING.falloffMin) * k;
+}
+
+/** The launch angle (radians above the line of aim) that brings a bullet back to the line at `zero` metres. */
+export function zeroAngle(speed, zero, g = TUNING.gravity) { return speed > 0 ? (g * zero) / (2 * speed * speed) : 0; }
+/** Height of a zeroed bullet above (+) or below (−) the line of aim at distance x (small-angle, no drag). */
+export function bulletHeight(x, speed, zero, g = TUNING.gravity) { return x * zeroAngle(speed, zero, g) - (g * x * x) / (2 * speed * speed); }
+
+const _bp = new THREE.Vector3(), _bs = new THREE.Vector3(), _bd = new THREE.Vector3(), _bu = new THREE.Vector3();
+/**
+ * Bullets in flight (Part 24): each frame a bullet moves along its arc and a ray covers the step, so it hits whatever
+ * it passes through, after the time it takes to get there and a little lower the further it goes.
+ */
+export class Bullets {
+  constructor(game) { this.game = game; this.list = []; this.stats = { fired: 0, hits: 0, misses: 0 }; }
+  /**
+   * @param {THREE.Vector3} origin @param {THREE.Vector3} dir unit line of aim @param {number} speed m/s
+   * @param {number} zero metres @param {number} max metres it may travel @param shooter entity to ignore
+   * @param {(hit) => void} onHit the raycast hit (point, normal, entity, distance = metres travelled), or { miss: true }
+   * @param {(a, b) => void} onStep each step's segment (flybys)
+   */
+  fire(origin, dir, speed, zero, max, shooter, onHit, onStep = null) {
+    if (this.list.length >= TUNING.maxBullets) { const old = this.list.shift(); old.onHit?.({ miss: true, point: old.pos.clone(), direction: old.vel.clone().normalize(), distance: old.travelled }); }
+    _bu.set(0, 1, 0).addScaledVector(dir, -dir.y); if (_bu.lengthSq() < 1e-8) _bu.set(0, 0, 1); _bu.normalize();
+    const v = dir.clone().addScaledVector(_bu, zeroAngle(speed, zero)).normalize().multiplyScalar(speed);
+    this.list.push({ pos: origin.clone(), vel: v, travelled: 0, life: 0, max, shooter, onHit, onStep });
+    this.stats.fired++;
+  }
+  update(dt) {
+    if (!this.list.length || dt <= 0) return;
+    const G = TUNING.gravity, phys = this.game.physics;
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const b = this.list[i];
+      _bs.copy(b.vel).multiplyScalar(dt); _bs.y -= 0.5 * G * dt * dt;
+      const len = _bs.length(); if (len < 1e-6) continue;
+      _bd.copy(_bs).divideScalar(len);
+      const hit = phys.raycast(b.pos, _bd, len, { ignore: b.shooter });
+      _bp.copy(b.pos).add(_bs);
+      b.onStep?.(b.pos, hit ? b.pos.clone().addScaledVector(_bd, hit.distance) : _bp);
+      if (hit) {
+        if (!hit.point) hit.point = b.pos.clone().addScaledVector(_bd, hit.distance);
+        hit.direction = _bd.clone(); hit.distance = b.travelled + hit.distance;
+        this.list.splice(i, 1); this.stats.hits++;
+        b.onHit?.(hit); continue;
+      }
+      b.pos.copy(_bp); b.vel.y -= G * dt; b.travelled += len; b.life += dt;
+      if (b.travelled > b.max || b.life > TUNING.bulletLife) {
+        this.list.splice(i, 1); this.stats.misses++;
+        b.onHit?.({ miss: true, point: b.pos.clone(), direction: _bd.clone(), distance: b.travelled });
+      }
+    }
+  }
+  clear() { this.list.length = 0; }
 }
 
 /** Casts one shot. @returns raycast hit (with .direction) or a miss { point, distance, miss: true, direction } */

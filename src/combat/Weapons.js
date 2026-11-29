@@ -11,6 +11,8 @@ export const TUNING = {
   drawTime: { pistol: 0.36, long: 0.5, bow: 0.5, melee: 0.25, tool: 0.25 },
   holsterTime: { pistol: 0.45, long: 0.55, bow: 0.5, melee: 0.3, tool: 0.3 },
   leverTime: 0.32, hammerTime: 0.12, cylinderTime: 0.1, nockTime: 0.9,
+  // Part 24: the gun kicks back and up in the hand and springs home: [metres back, radians of muzzle rise], recovery rate
+  kick: { revolver: [0.03, 0.2], repeater: [0.035, 0.07], shotgun: [0.05, 0.11], rifle: [0.045, 0.08], bow: [0, 0] }, kickRecover: 14,
   backSlots: [ // offsets in the 'back' attach frame (slung diagonally across the back, muzzle up over the shoulder)
     { p: [0.0, 0.02, 0.06], r: [Math.PI, 0, -0.15], slide: 0.42 },
     { p: [0.05, 0.05, 0.1], r: [Math.PI, 0.1, 0.32], slide: 0.36 },
@@ -120,9 +122,11 @@ export class Arsenal {
     this.mags[id]--; this.cool = 1 / (w.rate || 1);
     this.human?.setState('fire', { weapon: RECOIL[id] || 'pistol', strength: id === 'shotgun' ? 1.2 : 1 });
     if (m) {
+      const base = WEAPONS[id]?.damage || 1, heavy = Math.max(1, Math.min(1.4, (w.damage || base) / base)); // heavy loads kick harder
+      m.kick = Math.min(1.6, (m.kick || 0) + heavy); // Part 24
       const P = m.parts;
       if (P.cylinder) this._anim(P.cylinder.rotation, 'z', P.cylinder.rotation.z, P.cylinder.rotation.z + Math.PI / 3, TUNING.cylinderTime);
-      if (P.hammer) { this._anim(P.hammer.rotation, 'x', -0.5, 0, TUNING.hammerTime); }
+      if (P.hammer) { this._anim(P.hammer.rotation, 'x', 0.5, 0, TUNING.hammerTime); } // Part 24: from cocked (spur back) to fallen
       if (P.lever && this.mags[id] > 0) this._lever(m);
     }
     if (id === 'bow') { this.draw01 = 0; this.state = 'nocking'; this.t = TUNING.nockTime; }
@@ -161,6 +165,16 @@ export class Arsenal {
   update(dt) {
     let ev = null;
     this.cool = Math.max(0, this.cool - dt);
+    const m = this.models[this.current]; // Part 24: the kick springs home
+    if (m && (m.kick || m._kicked)) {
+      const body = m.body || (m.body = m.root.getObjectByName('body') || null), K = TUNING.kick[this.current] || [0, 0];
+      if (body) {
+        if (!body.userData.base) body.userData.base = { z: body.position.z, rx: body.rotation.x };
+        m.kick = (m.kick || 0) * Math.exp(-TUNING.kickRecover * dt); if (m.kick < 1e-3) m.kick = 0;
+        const e = m.kick; body.position.z = body.userData.base.z + e * K[0]; body.rotation.x = body.userData.base.rx + e * K[1];
+        m._kicked = m.kick > 0;
+      }
+    }
     for (let i = this._anims.length - 1; i >= 0; i--) {
       const a = this._anims[i]; a.t += dt; const k = Math.min(1, a.t / a.dur), e = k * k * (3 - 2 * k);
       a.obj[a.prop] = a.from + (a.to - a.from) * e;

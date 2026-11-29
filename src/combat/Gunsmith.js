@@ -107,7 +107,7 @@ export default class Gunsmith extends System {
   }
   _clearGun() {
     const g = this.ws?.gun; if (!g) return;
-    g.holder.removeFromParent(); g.w.root.traverse((o) => { if (o.isMesh || o.isLine) o.geometry.dispose(); });
+    g.holder.removeFromParent(); g.w.root.traverse((o) => { if ((o.isMesh || o.isLine) && !o.geometry.userData.shared) o.geometry.dispose(); });
     this.ws.gun = null;
   }
   _camera() {

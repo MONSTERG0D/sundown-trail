@@ -2198,3 +2198,33 @@ Things Eli can own, change and make. Three new systems, each with a workshop scr
 - **Node:** 81 pass (1 new): stages, gifts, every evening written for both, one at a time, saves. The interiors test also checks who faces where.
 - **In the game:** June's conversation; supper, the lookout, the lake and the opera; Ruth on the courthouse porch with her own model; the proposal; the wedding with Mae and Hollis in the pews. No errors.
 
+## Part 24a: the guns remodelled in Blender, and their physics (29 Nov 2026)
+
+**Models** (tools/blender/gun_kit.py → assets/guns/guns.sdk, loaded by src/combat/GunKit.js)
+- Every gun is modelled in Blender at two levels of detail. Eli's guns use the full model; other people's guns use the lighter one.
+  - **Drover revolver:** a single-action frame shaped like the real thing, with the cylinder window cut out and a narrow top strap. It has a recoil shield, a loading gate, frame screws, a crowned barrel with a visible bore, the front sight blade, and the ejector housing with its rod and stud. The cylinder has six flutes and six chamber mouths. The hammer has a broad spur. The trigger sits well forward in a brass guard. The walnut grip has the plow-handle sweep, with brass back and front straps.
+  - **Harlan repeater:** a brass receiver with raised side plates and screws, a loading gate, dust cover, bolt and saddle ring. It has a round barrel or the octagonal match barrel, a magazine tube with its cap, a barrel band, buckhorn and blade sights, and a walnut forend with a steel cap. The lever loop is smooth, and the butt plate is a crescent.
+  - **Boone double:** a case-coloured action with side locks and screws, a top lever, two triggers, and twin hammers. The barrels butt against the standing breech, with ribs, lumps, an extractor and a bead. The forend is checkered, with its iron.
+  - **Longshot rolling-block:** a flat-sided receiver with its two big pins, a rolling breech block with a thumb piece, an octagonal barrel and a ladder rear sight with a slider. It has two brass bands and a ramrod.
+  - **Others:** the knife (stag handle, pins, brass guard and pommel), the recurve bow with horn tips that now meet the string, a Malcolm telescope on ring mounts, a tang peep sight and an ivory bead.
+- Every stock and wrist is one continuous piece of wood, checkered at the wrist, with steel tangs along it.
+- **Materials** (tools/blender/gun_materials.py): eight new baked sets. They are blued steel worn to bright metal where hands rub, plated gunmetal, case-hardened colours, scroll engraving, oiled walnut, fine checkering, horn and leather.
+- **Gunsmith options on the new models:**
+  - Finishes are tinted plating: nickel, blackened, copper and blue, silver and gold.
+  - Engraving goes on the frame, and gold inlay turns the brass to gold.
+  - Grips can be dark walnut, rosewood, ebony, stag, ivory or pearl. The bow's limbs and wrap can be changed too.
+  - The octagonal barrel, the tang peep and the ivory bead now show on the gun.
+- The hammer now falls from cocked to rest (it used to swing the wrong way). Kit models share their geometry; only a model's own geometry is freed.
+
+**Physics**
+- **Bullets fly:** a shot whose straight line hits within 32 m lands at once, as before. Beyond that it is a projectile at its muzzle velocity, falling under gravity, and a ray covers each step of its path.
+  - Muzzle velocities: revolver 260 m/s, repeater 380, rifle 460.
+  - Sights are zeroed at 25, 60 and 100 m. A rifle shot is about 6 cm high at 50 m and about 0.5 m low at 200 m.
+  - A long shot lands after its flight time, and bullets from other people whiz past Eli.
+- **Recoil in the hands:** each shot kicks the gun back and up in the hand, and it springs home. The kick differs per gun, and heavy loads kick harder. This comes on top of the camera kick and muzzle climb.
+- **Spent cases:** they now bounce off floors, porches, tables and walls, not just the ground, and tinkle when they land hard. They then lie on their side and roll, downhill on a slope, until friction stops them.
+
+**Tests:**
+- **Node:** 82 pass (1 new): every gun, moving part, pivot and material is in the kit, and each material choice picks the right set. Zeroed bullets cross the line of aim at the zero and drop beyond it. A bullet hits a wall 100 m away after its flight time, and one fired into the sky is gone after its range.
+- **In the game:** the bench showing each gun with finishes, grips, engraving, the long barrel and the octagonal barrel with a scope; Eli holding the revolver and the repeater; a long rifle shot hitting after its flight time; the kick springing back; cases bouncing and coming to rest. No errors.
+

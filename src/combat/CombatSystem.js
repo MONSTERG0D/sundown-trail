@@ -5,9 +5,12 @@ import { EVENTS } from '../core/Events.js';
 import { WEAPONS, HIT_ZONES } from '../data/weapons.js';
 import { buildWeaponAtlas, TUNING as TEX } from './WeaponTextures.js';
 import { buildWeapon, cloneWeapon, MODEL_IDS } from './WeaponModels.js';
+import { TUNING as GUN_TUNING } from './GunKit.js';
+/** Part 24: kit guns share their geometry (cached in GunKit.js): only a model's own geometry is freed. */
+export const disposeModel = (w) => w?.root?.traverse((o) => { if ((o.isMesh || o.isLine) && !o.geometry.userData.shared) o.geometry.dispose(); });
 import { Arsenal, weaponClass, AIM_STATE } from './Weapons.js';
 import { registerCombatEffects, SURFACE_IMPACT } from './Effects.js';
-import { spreadDir, falloff, castShot, Arrows } from './Ballistics.js';
+import { spreadDir, falloff, castShot, Arrows, Bullets, TUNING as BT } from './Ballistics.js';
 import { armIK, aimArm, shoulderGun } from './HandIK.js';
 import { CombatHUD } from './CombatHUD.js';
 import { WeaponWheel } from './WeaponWheel.js';
@@ -67,6 +70,7 @@ export default class CombatSystem extends System {
     const vfx = g.sys('vfx');
     if (!vfx.isFallback) registerCombatEffects(vfx);
     this.arrows = new Arrows(g, this.material);
+    this.bullets = new Bullets(g); // Part 24: long shots fly and drop
     this.hud = new CombatHUD(g, { onReload: () => this.reload() });
     this.wheel = new WeaponWheel(g, this);
     this.melee = new Melee(g, this);
@@ -172,14 +176,23 @@ export default class CombatSystem extends System {
       this.arrows.shoot(_p.copy(from), direction, power, (hit) => this._arrowHit(hit, shooter, power), shooter);
       return hits;
     }
-    const pellets = w.pellets || 1;
+    const pellets = w.pellets || 1, speed = BT.speed[weaponId];
     for (let i = 0; i < pellets; i++) {
       const d = spreadDir(direction, w.spread * 0.5 * spreadScale, new THREE.Vector3());
       const hit = castShot(g, origin, d, w.range, shooter);
-      hits.push(hit);
-      this._impact(hit, shooter, weaponId, i === 0, w);
       if (i < 2) g.sys('vfx').spawn('tracer', { position: from, direction: _d2.subVectors(hit.point, from).normalize(), distance: from.distanceTo(hit.point) });
-      this._flyby(origin, hit.point, shooter);
+      if (!speed || (!hit.miss && hit.distance <= BT.instant)) { // close: it lands at once
+        hits.push(hit);
+        this._impact(hit, shooter, weaponId, i === 0, w);
+        this._flyby(origin, hit.point, shooter);
+        continue;
+      }
+      // Part 24: further out it flies, and drops (the sights are zeroed for a sensible distance)
+      const primary = i === 0; let whizzed = false;
+      this.bullets.fire(origin, d, speed, BT.zero[weaponId] ?? 30, w.range * BT.maxRangeFactor, shooter,
+        (h) => this._impact(h, shooter, weaponId, primary, w),
+        (a, b) => { if (!whizzed && shooter !== g.player.entity) { const before = this._flybyN; this._flyby(a, b, shooter); whizzed = this._flybyN !== before; } });
+      hits.push({ inFlight: true, point: hit.point, direction: d });
     }
     g.events.emit(EVENTS.WEAPON_FIRED, { weaponId, position: from.clone(), shooter });
     g.audio.play(`gun_${weaponId}`, { position: from });
@@ -197,6 +210,7 @@ export default class CombatSystem extends System {
     const ev = A.update(dt);
     if (ev === 'reloaded') g.events.emit(EVENTS.WEAPON_RELOADED, { weaponId: A.current });
     this.arrows.update(dt);
+    this.bullets.update(dt);
     this.hipFireT = Math.max(0, this.hipFireT - rawDt);
     // what the hands are doing: a gun, the lasso, or fists/knife
     if (can && input.pressed('holster')) { if (A.drawn) { A.holster(); A.unarmed = true; } else { A.unarmed = false; A.draw(); } }
@@ -410,7 +424,7 @@ export default class CombatSystem extends System {
     _p.copy(pl.position).y += 1.4;
     const ab = _d2.subVectors(b, a), t = Math.max(0, Math.min(1, _v.subVectors(_p, a).dot(ab) / ab.lengthSq()));
     const close = _v.copy(a).addScaledVector(ab, t).distanceTo(_p);
-    if (close < TUNING.flyby) g.audio.play('bullet_flyby', { position: _v, volume: 1 - close / TUNING.flyby });
+    if (close < TUNING.flyby) { g.audio.play('bullet_flyby', { position: _v, volume: 1 - close / TUNING.flyby }); this._flybyN = (this._flybyN || 0) + 1; }
   }
 
   // ---------------------------------------------------------------- aim assist and target lock
@@ -502,12 +516,12 @@ export default class CombatSystem extends System {
   }
 
   // ---------------------------------------------------------------- models
-  _model(id, look = null) {
+  _model(id, look = null, { npc = false } = {}) {
     if (!MODEL_IDS.includes(id)) return null;
-    const key = look ? `${id}|${JSON.stringify(look)}` : id; // Part 22: a reworked gun has its own template
+    const key = (look ? `${id}|${JSON.stringify(look)}` : id) + (npc ? '|npc' : ''); // Part 22: a reworked gun has its own template; Part 24: NPCs carry the lighter LOD
     if (!this._templates[key]) {
-      if (look) for (const k of Object.keys(this._templates)) if (k.startsWith(`${id}|`) && !this._keep?.has(k)) { this._templates[k].root.traverse((o) => { if (o.isMesh || o.isLine) o.geometry.dispose(); }); delete this._templates[k]; }
-      this._templates[key] = buildWeapon(id, this.material, this.lineMaterial, look);
+      if (look) for (const k of Object.keys(this._templates)) if (k.startsWith(`${id}|`) && !k.endsWith('|npc') && !this._keep?.has(k)) { disposeModel(this._templates[k]); delete this._templates[k]; }
+      this._templates[key] = buildWeapon(id, this.material, this.lineMaterial, look, { lod: npc ? GUN_TUNING.npcLod : GUN_TUNING.nearLod });
     }
     return cloneWeapon(this._templates[key]);
   }
@@ -518,7 +532,7 @@ export default class CombatSystem extends System {
   deserialize(d) { if (d && this.arsenal) this.arsenal.deserialize(d); }
   dispose() {
     this.hud?.dispose(); this.wheel?.dispose(); this.lasso?.dispose(); this.arrows?.dispose(); this.arsenal?.dispose(); this._warm?.removeFromParent();
-    for (const t of Object.values(this._templates)) t.root.traverse((o) => { if (o.isMesh || o.isLine) o.geometry.dispose(); });
+    for (const t of Object.values(this._templates)) disposeModel(t);
     this.material?.dispose(); this.lineMaterial?.dispose();
     for (const k of ['map', 'normalMap', 'ormMap']) this.atlas?.[k]?.dispose();
   }

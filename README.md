@@ -138,6 +138,19 @@ ns["build_kit"]()                            # models every part, lays them out 
 
 The game loads `assets/buildings/kit.sdk` before the towns are built (`src/town/BuildingKit.js`) and keeps the old box shapes when it's missing. `npm test` checks every part the builders place is in the file, at its nominal size.
 
+The guns (Part 24) are modelled in Blender by `tools/blender/gun_kit.py`: the Drover revolver, the Harlan repeater with its octagonal match barrel, the Boone double, the Longshot rolling-block, the skinning knife, the bow, and the telescope, tang peep and ivory bead. Moving parts are separate pieces, each built about its pivot: the cylinder, hammers, the lever, the rolling block and the barrels. Their materials come from `tools/blender/gun_materials.py`: blued steel, plated gunmetal, case colours, scroll engraving, walnut, checkering, horn and leather.
+
+```python
+ns = {"__file__": r"E:/sundown-trail/tools/blender/gun_materials.py"}
+exec(open(ns["__file__"], encoding="utf-8").read(), ns)
+ns["bake_all"]()                             # eight sets at 1024 px, about 3 s each on a GPU
+ns = {"__file__": r"E:/sundown-trail/tools/blender/gun_kit.py"}
+exec(open(ns["__file__"], encoding="utf-8").read(), ns)
+ns["build_guns"]()                           # models every piece at two levels of detail, writes assets/guns/guns.sdk
+```
+
+The game loads `assets/guns/guns.sdk` at start (`src/combat/GunKit.js`). If the file is missing, it builds the older guns modelled in code. The gunsmith's choices change which material each part wears and its tint (finish, engraving, grips, limbs and wrap). `npm test` checks that every gun and moving part is in the file, at its pivot, with only known materials.
+
 The people (Part 19) come from `tools/blender/people.py`, which needs the MPFB add-on (MakeHuman for Blender, with its CC0 asset packs) in Blender 4.2 or newer. Each character in its `CAST` table is built, re-posed to the game's rest pose, dressed, given its expressions (and, for the townsfolk models, face shapes), baked and exported in about 40 s:
 
 ```python

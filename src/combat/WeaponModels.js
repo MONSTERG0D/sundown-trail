@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SkinBuilder, loft } from '../characters/rig/MeshKit.js';
 import { WREGIONS as R } from './WeaponTextures.js';
+import { buildKitWeapon, hasKitGun } from './GunKit.js';
 
 /**
  * Procedural mid-poly weapon models (Part 6): Drover revolver, Harlan lever repeater, Boone double-barrel,
@@ -318,9 +319,10 @@ const BUILDERS = { revolver, repeater, shotgun, rifle, bow, knife, lasso };
  * @param {string} id a data/weapons.js id @param {THREE.Material} material the shared weapon material
  * @param {THREE.Material} lineMaterial for the bow string
  */
-export function buildWeapon(id, material, lineMaterial, look = null) {
+export function buildWeapon(id, material, lineMaterial, look = null, opts = {}) {
   const fn = BUILDERS[id];
   if (!fn) return null;
+  if (hasKitGun(id) && !opts.loft) { const k = buildKitWeapon(id, look, { lineMaterial, lod: opts.lod ?? 0 }); if (k) return k; } // Part 24: the Blender guns
   const w = fn(material, lineMaterial);
   w.root.name = `weapon:${id}`;
   for (const [k, g] of Object.entries(w.parts)) g.name = `part:${k}`;
@@ -411,5 +413,5 @@ export function cloneWeapon(w) {
   for (const k of Object.keys(w.sockets)) sockets[k] = root.getObjectByName(k === 'string' ? 'bowstring' : k);
   for (const k of Object.keys(w.parts)) parts[k] = root.getObjectByName(`part:${k}`);
   if (sockets.string) sockets.string.geometry = sockets.string.geometry.clone();
-  return { root, sockets, parts, tris: w.tris };
+  return { root, sockets, parts, tris: w.tris, kit: !!w.kit };
 }

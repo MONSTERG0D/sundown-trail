@@ -10,6 +10,14 @@ export const BAKED_MATERIALS = Object.freeze({
   iron: 0.6, wood: 1.2, grey: 1.2, barn: 1.5, boards_oxide: 1.2, coach_maroon: 1.4, coach_green: 1.4, stage_yellow: 1.4,
 });
 
+/**
+ * Part 24: the gunsmith's materials (tools/blender/gun_materials.py): metres per repeat, small so a gun keeps its real
+ * grain and scratch size. The leather is shared with the vehicles.
+ */
+export const GUN_MATERIALS = Object.freeze({
+  blued: 0.12, gunmetal: 0.12, casehard: 0.06, walnut: 0.3, checker: 0.04, engraved: 0.05, horn: 0.1, leather: 0.25,
+});
+
 /** Real-strand hair swatches: fine for people, coarse for horse manes and tails. */
 export const BAKED_HAIR = Object.freeze(['hair_fine', 'hair_coarse']);
 

@@ -21,7 +21,7 @@ export const GUN_SLOTS = Object.freeze({
     standard: { name: 'Factory length' },
     short: { name: 'Cut down', price: 10, mod: { range: 0.82, spread: 1.12, handling: 1.25 }, look: { barrel: 0.72 }, note: 'quicker out of the holster or off the shoulder' },
     long: { name: 'Long barrel', price: 16, mod: { range: 1.22, spread: 0.86, handling: 0.88 }, look: { barrel: 1.25 } },
-    octagon: { name: 'Octagonal match barrel', price: 38, frames: ['repeater', 'rifle'], mod: { range: 1.35, spread: 0.72, damage: 1.06, handling: 0.9 }, look: { barrel: 1.15 } },
+    octagon: { name: 'Octagonal match barrel', price: 38, frames: ['repeater', 'rifle'], mod: { range: 1.35, spread: 0.72, damage: 1.06, handling: 0.9 }, look: { barrel: 1.15, octagon: true } },
   } },
   bore: { label: 'Bore', frames: F, options: {
     standard: { name: 'Factory bore' },
@@ -43,8 +43,8 @@ export const GUN_SLOTS = Object.freeze({
   } },
   sights: { label: 'Sights', frames: F, options: {
     iron: { name: 'Iron sights' },
-    bead: { name: 'Ivory bead', price: 6, frames: ['revolver', 'shotgun'], mod: { spread: 0.9 } },
-    peep: { name: 'Tang peep sight', price: 9, frames: ['repeater', 'rifle'], mod: { spread: 0.88 } },
+    bead: { name: 'Ivory bead', price: 6, frames: ['revolver', 'shotgun'], mod: { spread: 0.9 }, look: { bead: true } },
+    peep: { name: 'Tang peep sight', price: 9, frames: ['repeater', 'rifle'], mod: { spread: 0.88 }, look: { peep: true } },
     scope: { name: 'Telescope sight', price: 60, frames: ['repeater', 'rifle'], mod: { spread: 0.66, zoom: 0.62, handling: 0.85 }, look: { scope: true }, note: 'a Malcolm tube, 6 power' },
   } },
   grip: { label: 'Grips and stock', frames: F, options: {

@@ -20,6 +20,7 @@ import { START_KIT } from '../data/items.js';
 import { configureTextureDetail } from '../render/TextureDetail.js';
 import { preloadBakedMaps } from '../render/BakedMaps.js';
 import { preloadBuildingKit } from '../town/BuildingKit.js';
+import { preloadGunKit } from '../combat/GunKit.js';
 
 /** Engine tuning: frame pacing, dynamic resolution, autosave. */
 export const TUNING = { dynamicResolution: true, dynResStep: 0.05, dynResEvery: 1, autosaveEvery: 300, pausedRenderFrames: 3 };
@@ -93,6 +94,7 @@ export class Game {
   async initModules(manifest = []) {
     try { await preloadBakedMaps(); } catch (err) { console.warn('[game] baked materials skipped', err); } // Part 18g: Blender-baked tiles and hair, before anything builds
     try { await preloadBuildingKit(); } catch (err) { console.warn('[game] building kit skipped', err); } // Part 21b: Blender-modelled building parts
+    try { await preloadGunKit(); } catch (err) { console.warn('[game] gun kit skipped', err); } // Part 24: Blender-modelled guns
     for (const { id, system } of this._ordered) {
       if (typeof system.init !== 'function') continue;
       try { await system.init(); } catch (err) { console.error(`[game] ${id}.init failed`, err); }
