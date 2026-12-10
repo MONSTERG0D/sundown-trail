@@ -160,7 +160,9 @@ export default class Ranch extends System {
     if (this.pending.length && (mornings > 0 || slept)) this._finishWork();
     if (mornings > 0) {
       this.lastDay = h >= TUNING.morningHour ? day : day - 1;
-      const pay = this.dailyIncome() * mornings;
+      const flooded = g.get('longrain')?.ranchFlooded?.(); // Part 23d: the barn drying out after a Long Rain
+      const pay = flooded ? 0 : this.dailyIncome() * mornings;
+      if (flooded) g.ui.notify('The barn is still drying out after the rain. No ranch income today.', { duration: 3.5 });
       if (pay > 0) { g.sys('wallet').add(pay, 'ranch'); this.stats.income += pay; g.ui.notify(`Ranch income: $${pay.toFixed(2)}${mornings > 1 ? ` (${mornings} days)` : ''}.`, { duration: 3.5 }); }
       if (this.level('garden')) { const inv = g.sys('inventory'); inv.add('apple', 2); inv.add('carrots', 2); }
       g.events.emit('ranch:morning', { day, income: pay });

@@ -34,7 +34,7 @@ const DRINKS = [{ id: 'whiskey', name: 'Whiskey', price: 0.25, drunk: 1, text: '
 
 /** Every shop and counter. hours [open, close) on a 24 h clock; close may pass midnight. */
 export const SHOPS = {
-  cb_general: { name: 'Kettle & Sons General Store', keeperName: 'Hiram Kettle', keeperRole: 'townsman', hours: [7, 20], sells: { Food: PANTRY, Tonics: STORE_TONICS, Ammunition: ['ammo_revolver', 'ammo_repeater', 'ammo_shotgun', 'ammo_arrow'], Horse: HORSE_CARE, Clothing: CLOTHES, Gifts: ['posy', 'chocolates', 'poems', 'ribbon', 'scent', 'gold_ring'] }, buys: ['valuable'] },
+  cb_general: { name: 'Kettle & Sons General Store', keeperName: 'Hiram Kettle', keeperRole: 'townsman', hours: [7, 20], sells: { Food: PANTRY, Tonics: STORE_TONICS, Ammunition: ['ammo_revolver', 'ammo_repeater', 'ammo_shotgun', 'ammo_arrow'], Supplies: ['tin_can', 'sandbag'], Horse: HORSE_CARE, Clothing: CLOTHES, Gifts: ['posy', 'chocolates', 'poems', 'ribbon', 'scent', 'gold_ring'] }, buys: ['valuable'] },
   cb_gunsmith: { name: 'Bramwell Gunsmith', keeperName: 'Otto Bramwell', keeperRole: 'worker', hours: [8, 19], sells: { Guns: ['repeater', 'shotgun', 'rifle', 'bow'], Ammunition: ALL_AMMO, Workbench: ['gun_parts'] }, buys: [], services: ['workbench'] }, // Part 22: the bench
   cb_butcher: { name: 'Ferro Meats', keeperName: 'Gus Ferro', keeperRole: 'worker', hours: [6, 18], sells: { Food: ['meat_small_cooked', 'meat_big_cooked'] }, buys: ['pelt', 'material'] },
   cb_stable: { name: 'Copperbell Livery', keeperName: 'Wes Darrow', keeperRole: 'rancher', hours: [6, 21], sells: { Horse: HORSE_CARE }, buys: [], horses: [
@@ -177,7 +177,12 @@ export default class Shops extends System {
     if (left < qty) { g.ui.notify('Sold out. More tomorrow.'); return false; }
     if (!gun && g.sys('inventory').space?.(itemId) < (ITEMS[itemId]?.pack || 1) * qty) { g.ui.notify("Your satchel can't hold any more of those."); return false; } // Part 14: carry limits
     const cost = this.price(itemId, shopId) * qty;
-    if (!wallet.spend(Math.round(cost * 100) / 100, 'purchase')) { g.ui.notify("You can't afford that."); return false; }
+    const rain = g.get('longrain');
+    if (rain?.barterAt?.(shopId)) { // Part 23d: the ford is out, no freight, no change: goods, not paper money
+      const paid = rain.barter(cost);
+      if (!paid) { g.ui.notify("With the ford washed out there's no paper money any use here. Bring goods to trade: pelts, meat, valuables.", { duration: 4.5 }); return false; }
+      g.ui.notify(`Traded ${paid}.`, { duration: 3 });
+    } else if (!wallet.spend(Math.round(cost * 100) / 100, 'purchase')) { g.ui.notify("You can't afford that."); return false; }
     this.stock[shopId][itemId] = left - qty;
     if (gun) { g.get('combat')?.give?.(itemId); g.ui.notify(`Bought a ${WEAPONS[itemId].name}.`); }
     else { const n = (ITEMS[itemId]?.pack || 1) * qty; g.sys('inventory').add(itemId, n); }
@@ -202,7 +207,7 @@ export default class Shops extends System {
   shopDef(id) { return SHOPS[id] || null; }
   price(itemId, shopId = this.current) {
     const w = WEAPONS[itemId], base = ITEMS[itemId]?.basePrice ?? (w && !ITEMS[itemId] ? w.price : 0);
-    return Math.round(base * (this.game.get('honor')?.priceMultiplier?.() ?? 1) * 100) / 100;
+    return Math.round(base * (this.game.get('honor')?.priceMultiplier?.() ?? 1) * (this.game.get('etiquette')?.priceMultiplier?.() ?? 1) * 100) / 100; // Part 23e: manners
   }
   sellPrice(itemId) {
     const d = ITEMS[itemId]; if (!d) return 0;

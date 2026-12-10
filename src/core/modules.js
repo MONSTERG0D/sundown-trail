@@ -3,6 +3,7 @@ export const MODULES = Object.freeze([
   { id: 'terrain', file: 'world/Terrain.js', part: 1, order: 10 },
   { id: 'sky', file: 'world/Sky.js', part: 2, order: 12 },
   { id: 'weather', file: 'world/Weather.js', part: 2, order: 13 },
+  { id: 'longrain', file: 'world/LongRain.js', part: 23, order: 14 }, // Added in Part 23d: the Long Rain (washouts, sandbags, barter; from the FLOODGAME design)
   { id: 'vegetation', file: 'world/Vegetation.js', part: 3, order: 15 },
   { id: 'water', file: 'world/Water.js', part: 3, order: 16 },
   { id: 'props', file: 'world/Props.js', part: 3, order: 17 },
@@ -16,11 +17,13 @@ export const MODULES = Object.freeze([
   { id: 'horses', file: 'horse/HorseSystem.js', part: 5, order: 30 },
   { id: 'combat', file: 'combat/CombatSystem.js', part: 6, order: 35 },
   { id: 'focus', file: 'combat/Focus.js', part: 6, order: 36 },
+  { id: 'style', file: 'combat/Style.js', part: 23, order: 37 }, // Added in Part 23c: the style meter and can juggling (Devil May Cry nods)
   { id: 'npcs', file: 'ai/NPCSystem.js', part: 7, order: 40 },
   { id: 'law', file: 'ai/LawSystem.js', part: 7, order: 41 },
   { id: 'honor', file: 'social/Honor.js', part: 8, order: 45 },
   { id: 'dialogue', file: 'social/Dialogue.js', part: 8, order: 46 },
   { id: 'social', file: 'social/Social.js', part: 8, order: 47 },
+  { id: 'etiquette', file: 'social/Etiquette.js', part: 23, order: 48 }, // Added in Part 23e: manners (hats, guns, hush, greetings)
   { id: 'towns', file: 'town/TownSystem.js', part: 9, order: 50 },
   { id: 'shops', file: 'town/Shops.js', part: 9, order: 51 },
   { id: 'activities', file: 'town/Activities.js', part: 21, order: 52 }, // Added in Part 21

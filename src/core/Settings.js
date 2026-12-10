@@ -11,6 +11,7 @@ export const DEFAULT_KEYBINDS = Object.freeze({
   holster: ['KeyX'], focus: ['KeyV'], camera: ['KeyC'], map: ['KeyM'], satchel: ['KeyI'], journal: ['KeyJ'],
   camp: ['KeyB'], pause: ['Escape', 'KeyP'],
   photo: ['KeyK'], // Added in Part 16
+  hat: ['KeyT'], // Added in Part 23e: hat off / on (manners)
 });
 
 export const DEFAULT_SETTINGS = Object.freeze({

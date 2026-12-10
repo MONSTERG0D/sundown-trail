@@ -9,11 +9,12 @@
  */
 import * as THREE from 'three';
 import { PropBuilder } from '../../world/props/Kit.js';
+import { propPiece, hasProp } from '../../world/PropKit.js';
 import * as J from '../../data/jury.js';
 
 const TOWN = 'copperbell';
 export const TUNING = {
-  table: { x: -0.8, z: 2.95, len: 3.7, w: 0.72, h: 0.76, row: 0.66, end: 2.3, gap: 0.72 }, // z measured from the back wall (-hd)
+  table: { x: -0.8, z: 2.95, len: 3.7, w: 0.78, h: 0.76, row: 0.66, end: 2.3, gap: 0.72 }, // z measured from the back wall (-hd)
   judgeLift: 0.5,      // the bench is a 1.2 m desk on the floor: the judge sits on an (invisible) dais behind it
   trialHour: 9.5, deliberateHour: 13.5, verdictHour: 17.6, outroHour: 18.2,
   bailiffEvery: 1.5,   // seconds between sweeps that show townsfolk out of the courtroom
@@ -93,8 +94,9 @@ function seatEli(ctx, seat) {
   act?.sit?.({ pos: seat.pos, yaw: seat.yaw, hold: true, exactY: true });
   pl.yaw = seat.yaw; if (pl.object3d) pl.object3d.rotation.y = seat.yaw;
   pl.setControl?.(false);
+  g.get('wardrobe')?.doff?.(true); // hats off in court
 }
-function freeEli(ctx) { const g = ctx.game; g.get('activities')?.stand?.(); g.player.setControl?.(true); }
+function freeEli(ctx) { const g = ctx.game; g.get('activities')?.stand?.(); g.player.setControl?.(true); g.get('wardrobe')?.doff?.(false); }
 
 /** Townsfolk who wander in while court is sitting are shown back out the front door. */
 function bailiff(ctx, R) {
@@ -140,7 +142,17 @@ function callWitness(ctx, R, key) {
 }
 
 // ------------------------------------------------------------------ the deliberation table
+/** The Blender-made walnut table and twelve ladder-back chairs (Part 23c prop kit). */
+function kitTable(ctx, R) {
+  const T = TUNING.table, cx = T.x, cz = -R.hd + T.z, group = new THREE.Group(); group.name = 'jury table';
+  const table = propPiece('jury_table'); table.position.copy(R.W(cx, cz)); table.rotation.y = R.F.yaw; group.add(table);
+  for (let i = 0; i < 12; i++) { const s = tableSeat(R, i), c = propPiece('jury_chair'); c.position.copy(s.pos); c.rotation.y = s.yaw; group.add(c); }
+  ctx.stage.add(group);
+  const col = ctx.stage.collider?.({ type: 'box', position: R.W(cx, cz, T.h / 2), size: new THREE.Vector3(T.len, T.h, T.w), rotationY: R.F.yaw, surface: 'wood', tag: 'jury-table' });
+  return { group, col, kit: true };
+}
 function buildTable(ctx, R) {
+  if (hasProp('jury_table') && hasProp('jury_chair')) return kitTable(ctx, R);
   const kit = ctx.game.get('towns')?.kit; if (!kit) return null;
   const T = TUNING.table, B = new PropBuilder(kit), M = R.F.M, cx = T.x, cz = -R.hd + T.z, y = R.y, mat = kit.materials.wood ? 'wood' : Object.keys(kit.materials)[0];
   const leg = kit.materials.trim ? 'trim' : mat, t = { parent: M };
@@ -168,7 +180,7 @@ function buildTable(ctx, R) {
 function removeTable(ctx) {
   const t = ctx.data.table; if (!t) return;
   t.group.parent?.remove(t.group);
-  t.group.traverse((o) => o.geometry?.dispose?.());
+  if (!t.kit) t.group.traverse((o) => o.geometry?.dispose?.()); // the kit's geometry is shared
   const i = ctx.stage.objects.indexOf(t.group); if (i >= 0) ctx.stage.objects.splice(i, 1);
   if (t.col) { ctx.game.physics?.removeCollider?.(t.col); const k = ctx.stage.colliders.indexOf(t.col); if (k >= 0) ctx.stage.colliders.splice(k, 1); }
   ctx.data.table = null;

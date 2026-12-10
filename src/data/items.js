@@ -58,6 +58,9 @@ const items = {
   horse_ointment: { name: 'Horse ointment', category: 'horse', basePrice: 3, effects: { horse: { health: 50, bondXp: 5 } } },
   horse_stimulant: { name: 'Horse stimulant', category: 'horse', basePrice: 4, effects: { horse: { stamina: 100 } } },
   tin_harmonica: { name: 'Tin harmonica', category: 'valuable', basePrice: 5 },
+  // Part 23c: a tin can to toss up and keep in the air with bullets (combat/Style.js)
+  sandbag: { name: 'Sandbag', category: 'supply', basePrice: 0.25, desc: 'Burlap, filled and tied. Three across a door keep the water out.' }, // Part 23d: the Long Rain
+  tin_can: { name: 'Tin can', category: 'supply', basePrice: 0.05, toss: true, desc: 'Empty, lid off. Toss it up and see how long you can keep it there.' },
   deck_of_cards: { name: 'Marked deck of cards', category: 'valuable', basePrice: 5 },
   brass_compass: { name: 'Brass compass', category: 'valuable', basePrice: 6 },
   ivory_comb: { name: 'Ivory comb', category: 'valuable', basePrice: 8 },

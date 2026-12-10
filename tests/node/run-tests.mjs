@@ -194,7 +194,7 @@ await test('loader: present modules register, missing ones fall back', async () 
   assert.deepEqual(registered, [['base', 5]]);
   assert.equal(g.sys('terrain').getHeightAt(5, 5), 0);
   assert.equal(g.sys('somethingNew').anyMethod(), null);
-  assert.equal(MODULES.length, 46); assert.equal(new Set(MODULES.map((m) => m.id)).size, 46); // Part 18: railroad, density, trains, traffic, vehicles; Part 20: wardrobe; Part 21: activities; Part 22: garage, gunsmith, homestead; Part 23: romance
+  assert.equal(MODULES.length, 49); assert.equal(new Set(MODULES.map((m) => m.id)).size, 49); // Part 18: railroad, density, trains, traffic, vehicles; Part 20: wardrobe; Part 21: activities; Part 22: garage, gunsmith, homestead; Part 23: romance
   for (const m of MODULES) assert.ok(FALLBACKS[m.id], `fallback for ${m.id}`);
 });
 await test('data: honor tiers, item catalog, pelts, ranch total', () => {
@@ -1737,6 +1737,56 @@ await test('jury (Part 23b): the deliberation tree is whole, and the arguments d
   assert.deepEqual(Object.values(sm.nodes).flatMap((n) => [n.result, ...(n.choices || []).map((c) => c.result)]).filter(Boolean).sort(), ['later', 'serve']);
   const src = fs.readFileSync(new URL('../../src/missions/MissionSystem.js', import.meta.url), 'utf8');
   assert.ok(src.includes('...JURY_MISSIONS'), 'the mission is registered');
+});
+await test('style, props and the Long Rain (Parts 23c-d): ranks climb, the prop kit is whole, washouts sit on their roads, barter pays', async () => {
+  const S = await import('../../src/combat/Style.js'), P = await import('../../src/world/PropKit.js'), BK = await import('../../src/town/BuildingKit.js');
+  const LR = await import('../../src/world/LongRain.js'), { WORLD } = await import('../../src/data/world.js'), fs = await import('node:fs');
+  // the style meter: D to SSS, kills over hits, heads, fresh guns and doing it in style, the same gun over and over earns less
+  assert.deepEqual(S.TUNING.ranks.map((r) => r[0]), ['D', 'C', 'B', 'A', 'S', 'SS', 'SSS']);
+  assert.equal(S.rankOf(0), -1); assert.equal(S.rankOf(S.TUNING.ranks[0][2]), 0); assert.equal(S.rankOf(S.TUNING.cap), 6);
+  const kill = S.scoreOf({ kill: true });
+  assert.ok(kill > S.scoreOf({}) && S.scoreOf({ kill: true, head: true }) > kill && S.scoreOf({ kill: true, fresh: true }) > kill && S.scoreOf({ kill: true, stale: true }) < kill);
+  assert.ok(S.scoreOf({ kill: true, head: true, multi: true, mounted: true, focus: true, far: true }) > 2 * kill);
+  // the prop kit: every piece, two LODs (the far one lighter), only materials the game knows
+  const buf = fs.readFileSync(new URL('../../assets/props/props.sdk', import.meta.url));
+  const k = BK.parseKit(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+  for (const n of ['jury_table', 'jury_chair', 'tin_can', 'sundae', 'sandbag', 'sandbag_wall', 'debris_logs', 'debris_planks', 'washout', 'lumber_stack']) {
+    const p = k.pieces.get(n); assert.ok(p, `${n} is in the kit`); assert.equal(p.lods.length, 2, `${n}: two LODs`);
+    assert.ok(p.tris[1] < p.tris[0], `${n}: LOD 1 is lighter`);
+    for (const L of p.lods) for (const G of L) assert.ok(P.PROP_MATERIALS[G.mat], `${n}: ${G.mat} is a prop material`);
+  }
+  const chair = k.pieces.get('jury_chair').bounds[0], table = k.pieces.get('jury_table').bounds[0], can = k.pieces.get('tin_can').bounds[0];
+  assert.ok(chair[4] > 0.9 && chair[4] < 1.05, 'the chair back stands about a metre'); assert.ok(Math.abs(table[4] - 0.76) < 0.02, 'the table top at 76 cm');
+  assert.ok(Math.abs(table[3] - table[0] - 3.7) < 0.05, 'the table is 3.7 m'); assert.ok(Math.abs(can[1] + can[4]) < 0.01, 'the can is centred on its middle');
+  P.usePropKit(k.pieces); assert.ok(P.hasProp('sundae'));
+  // washouts: three, each on its road and pointing along it
+  const sites = LR.siteFrames(); assert.equal(sites.length, 3);
+  for (const s of sites) {
+    assert.ok(Math.abs(Math.hypot(s.dir[0], s.dir[1]) - 1) < 1e-6, `${s.id}: unit direction`);
+    const r = WORLD.roads.find((x) => x.id === s.road), near = Math.min(...r.points.slice(1).map((b, i) => { const a = r.points[i], dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((s.x - a[0]) * dx + (s.z - a[1]) * dz) / L2)); return Math.hypot(s.x - a[0] - t * dx, s.z - a[1] - t * dz); }));
+    assert.ok(near < 12, `${s.id} sits on ${s.road} (${near.toFixed(1)} m)`);
+    assert.ok(Math.hypot(s.x - s.near[0], s.z - s.near[1]) < 30, `${s.id} is near its crossing`);
+  }
+  // barter: the smallest thing that covers it, or a bundle, never short
+  const one = LR.barterBundle({ pocket_watch: 1, tin_harmonica: 3, gold_nugget: 1 }, 3);
+  assert.deepEqual(one.items, { tin_harmonica: 1 }, 'a harmonica for a three-dollar purchase, not the nugget');
+  const many = LR.barterBundle({ tin_harmonica: 4 }, 10); assert.equal(many.items.tin_harmonica, 3); assert.ok(many.value >= 10 * LR.TUNING.barter.premium);
+  assert.equal(LR.barterBundle({ tin_harmonica: 1 }, 50), null, 'not enough goods: no trade');
+  assert.equal(LR.barterBundle({ revolver: 1, coins: 5 }, 1), null, 'guns and coins are not barter goods');
+  // the hooks are in place: shops barter, the ranch floods, the horse balks, the stage waits
+  for (const [f, needle] of [['src/town/Shops.js', 'barterAt'], ['src/ranch/Ranch.js', 'ranchFlooded'], ['src/horse/HorseSystem.js', 'horseAnswer'], ['src/transport/Traffic.js', "get('longrain')?.blocks"]]) assert.ok(fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').includes(needle), `${f} asks the Long Rain`);
+});
+await test('etiquette (Part 23e): the places with rules, the manners titles and what they do to prices, the hat key', async () => {
+  const E = await import('../../src/social/Etiquette.js'), { DEFAULT_KEYBINDS } = await import('../../src/core/Settings.js'), { ACTION_LABELS } = await import('../../src/core/Input.js');
+  for (const k of ['church', 'courthouse', 'undertaker', 'school', 'opera', 'hotel', 'house']) assert.ok(E.PLACES[k].hat, `hats off in ${k}`);
+  for (const k of ['church', 'courthouse', 'bank', 'doctor', 'hotel', 'saloon']) assert.ok(E.PLACES[k].gun, `guns away in ${k}`);
+  assert.ok(!E.PLACES.saloon.hat && !E.PLACES.bank.hat, 'hats stay on in the saloon and the bank');
+  assert.equal(E.mannersName(90), 'a gentleman'); assert.equal(E.mannersName(50), 'decent'); assert.equal(E.mannersName(5), 'a brute');
+  const sys = new E.default({ events: { on() {} } });
+  sys.manners = 80; assert.ok(sys.priceMultiplier() < 1); sys.manners = 50; assert.equal(sys.priceMultiplier(), 1); sys.manners = 10; assert.ok(sys.priceMultiplier() > 1);
+  assert.ok(E.TUNING.loss.gun > E.TUNING.loss.hat && E.TUNING.loss.hat > E.TUNING.gain.hatOff, 'a drawn gun costs most');
+  assert.deepEqual(DEFAULT_KEYBINDS.hat, ['KeyT']); assert.ok(ACTION_LABELS.hat);
+  assert.ok(MODULES.some((m) => m.id === 'etiquette' && m.file === 'social/Etiquette.js'));
 });
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

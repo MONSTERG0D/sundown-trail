@@ -2,7 +2,7 @@
 
 An original open-world western for Android, iOS and desktop browsers, inspired by the feel of Red Dead Redemption 2, built part by part. Everything (models, animation, effects, sound, music) is generated in code.
 
-**Status:** Part 22, things you own and make: a garage (a one-horse buggy from the Copperbell Carriage Works and a steam runabout from the Ironhorn Engine Works, both drivable and refitted part by part, and refits for the yard's traction engine), the gunsmith's workbench (rework any gun part by part, from barrel and bore to a telescope, ivory grips, gold plate and engraving, name it, or build the frames you don't own from gun parts), and houses on your own land (four plots round the ranch; a log cabin, farmhouse, two-storey house, Queen Anne villa, adobe house or carriage shed, seen as a blueprint first, built by a crew over a few mornings, then lived in). Before that, Part 21b remodelled every building from parts modelled in Blender.
+**Status:** Part 23 is complete: courting June or Marshal Okafor (23a), "The Twelfth Chair", a jury mission in homage to 12 Angry Men (23b), Devil May Cry nods (a style meter from D to SSS, can juggling with bullets, a strawberry sundae, "Jackpot.") (23c), the Long Rain from the FLOODGAME design (washed-out roads to mend, sandbags, barter while the ford is out, a horse whose trust decides whether it comes through a storm) (23d) and manners (hats off, guns away and no running where it matters) (23e). Before that, Part 24 remodelled the guns, the vehicles and now the small props in Blender, with real gun and vehicle physics, and Part 22 added the garage, the gunsmith's workbench and houses on your own land.
 
 ## Run it
 
@@ -83,6 +83,11 @@ The `android/` folder is an Android Studio project (plain Java) that wraps the g
 | Drive your buggy or steam runabout (Part 22): climb on, go and stop, steer, hurry, horn or holler, get down | E beside the seat, W / S, A / D, Shift, H, E when stopped | Context button, joystick, Hurry, Horn | X, left stick, L3, Y |
 | Garage, gunsmith's bench, house plans (Part 22) | Services at the carriage or engine works; the workbench at Bramwell Gunsmith; E at a plot's flag or the ranch ledger | Tap | A |
 | Court June or Marshal Okafor (Part 23): talk, give a gift, step out for the evening, propose | June: "Just us" in her conversation; Ruth: E on the courthouse porch or at the hotel | Context button | X |
+| Serve on a jury (Part 23b): argue round the table, choose your words | Talk to the clerk of court at the courthouse steps; then the choice cards | Tap | A |
+| Hat off / on (Part 23e: hats off in church, court, the undertaker's, school, the opera, the hotel and homes) | T, or E at the prompt | Context button | A at the prompt |
+| Trick shooting (Part 23c): toss a tin can and keep it in the air with bullets | Satchel › Supplies › Toss it up and shoot, then aim and fire | Satchel, then Aim and Fire | Satchel, then LT and RT |
+| A strawberry sundae (Part 23c) | E at the Ashwater Hotel's table for two | Context button | X |
+| The Long Rain (Part 23d): sandbag the ranch doors, mend a washed-out road | E at the house or barn door (three sandbags from Kettle & Sons); E at the lumber by a washout | Context button | X |
 
 All keys can be rebound in Settings.
 
@@ -172,7 +177,15 @@ ns["assemble_engine"]("strakes")             # optional: puts a vehicle together
 
 The game loads `assets/vehicles/vehicles.sdk` at start (`src/transport/VehicleKit.js`). If the file is missing, it builds the older vehicles out of boxes. `src/transport/VehiclePhysics.js` drives them: tyre grip per surface, load transfer, slopes, the horse or steam drive, brakes, collisions, and a sprung body that pitches, rolls and bounces.
 
-To look at the models in Blender, open `blender/guns.blend` and `blender/vehicles.blend`; git skips that folder. They open in Material Preview, looking through the camera. `tools/blender/blend_preview.py` dresses the models with the baked textures and saves those files.
+The small props (Parts 23b-23d) are modelled by `tools/blender/prop_kit.py`: the jury's walnut table and ladder-back chairs, the tin can for trick shooting, the hotel's strawberry sundae, sandbags and a sandbag wall, flood drift (logs, broken boards), a washed-out road bank and a lumber stack. The game loads `assets/props/props.sdk` (`src/world/PropKit.js`); without it, each prop falls back to a few boxes.
+
+```python
+ns = {"__file__": r"E:/sundown-trail/tools/blender/prop_kit.py"}
+exec(open(ns["__file__"], encoding="utf-8").read(), ns)
+ns["build_props"]()                          # 10 pieces at two levels of detail, writes assets/props/props.sdk
+```
+
+To look at the models in Blender, open `blender/guns.blend`, `blender/vehicles.blend` and `blender/props.blend`; git skips that folder. They open in Material Preview, looking through the camera. `tools/blender/blend_preview.py` dresses the models with the baked textures and saves those files.
 
 The people (Part 19) come from `tools/blender/people.py`, which needs the MPFB add-on (MakeHuman for Blender, with its CC0 asset packs) in Blender 4.2 or newer. Each character in its `CAST` table is built, re-posed to the game's rest pose, dressed, given its expressions (and, for the townsfolk models, face shapes), baked and exported in about 40 s:
 

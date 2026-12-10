@@ -187,7 +187,7 @@ export class Stage {
     for (const w of this.wagons.values()) w.dispose(); this.wagons.clear();
     for (const h of this.horses) { if (g.get('horses')?.playerHorse !== h) h.dispose?.(); } this.horses.length = 0;
     for (const f of this.fires) f.stop(); this.fires.length = 0;
-    for (const o of this.objects) { o.removeFromParent(); o.traverse?.((x) => { if (x.isMesh) { x.geometry?.dispose(); } }); } this.objects.length = 0;
+    for (const o of this.objects) { o.removeFromParent(); o.traverse?.((x) => { if (x.isMesh && !x.geometry?.userData?.cached) { x.geometry?.dispose(); } }); } this.objects.length = 0; // kit geometry is shared: keep it
     for (const c of this.colliders) g.physics.removeCollider(c); this.colliders.length = 0;
     for (const h of this.handles) g.interact.unregister(h); this.handles.length = 0;
     for (const t of this.timers) clearTimeout(t); this.timers.length = 0;

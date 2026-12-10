@@ -22,6 +22,7 @@ import { preloadBakedMaps } from '../render/BakedMaps.js';
 import { preloadBuildingKit } from '../town/BuildingKit.js';
 import { preloadGunKit } from '../combat/GunKit.js';
 import { preloadVehicleKit } from '../transport/VehicleKit.js';
+import { preloadPropKit } from '../world/PropKit.js';
 
 /** Engine tuning: frame pacing, dynamic resolution, autosave. */
 export const TUNING = { dynamicResolution: true, dynResStep: 0.05, dynResEvery: 1, autosaveEvery: 300, pausedRenderFrames: 3 };
@@ -97,6 +98,7 @@ export class Game {
     try { await preloadBuildingKit(); } catch (err) { console.warn('[game] building kit skipped', err); } // Part 21b: Blender-modelled building parts
     try { await preloadGunKit(); } catch (err) { console.warn('[game] gun kit skipped', err); } // Part 24: Blender-modelled guns
     try { await preloadVehicleKit(); } catch (err) { console.warn('[game] vehicle kit skipped', err); } // Part 24b: Blender-modelled vehicles
+    try { await preloadPropKit(); } catch (err) { console.warn('[game] prop kit skipped', err); } // Part 23b-d: Blender-modelled props
     for (const { id, system } of this._ordered) {
       if (typeof system.init !== 'function') continue;
       try { await system.init(); } catch (err) { console.error(`[game] ${id}.init failed`, err); }

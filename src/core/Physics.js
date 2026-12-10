@@ -31,6 +31,12 @@ export class Physics {
     this._bounds(c); this._insert(c); this.colliders.add(c);
     return c;
   }
+  /** Part 23c: moves a collider (a tossed can) and files it again in the grid. */
+  moveCollider(c, position) {
+    if (!c || !this.colliders.has(c)) return;
+    for (const k of c.keys) { const cell = this.grid.get(k); if (!cell) continue; const i = cell.indexOf(c); if (i >= 0) cell.splice(i, 1); if (!cell.length) this.grid.delete(k); }
+    c.keys.length = 0; c.position.copy(position); this._bounds(c); this._insert(c);
+  }
   removeCollider(c) {
     if (!c || !this.colliders.has(c)) return;
     for (const k of c.keys) {

@@ -195,6 +195,7 @@ export default class Social extends System {
     }
     const eli = this.eliSay(pickLine('eliGreet', ctx).text);
     const reply = pickLine('greet', ctx);
+    g.events.emit(EVENTS.SOCIAL_GREET, { npc: n, simple: true }); // Part 23e: manners count a greeting
     this._later(eli + TUNING.replyDelay, () => {
       if (n.dead) return;
       this.say(n, reply.text);

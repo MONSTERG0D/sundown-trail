@@ -153,8 +153,8 @@ export default class CombatSystem extends System {
     if (info.amount === undefined) amount *= HIT_ZONES[zone] ?? 1;
     const res = entity.takeDamage({ amount, zone, source: info.source || null, weaponId: info.weaponId || null, point: info.point || null, direction: info.direction || null }) || {};
     const killed = !!res.killed, g = this.game;
-    g.events.emit(EVENTS.COMBAT_HIT, { target: entity, zone, amount, killed });
-    if (killed) g.events.emit(EVENTS.COMBAT_KILL, { target: entity, weaponId: info.weaponId || null, headshot: zone === 'head' });
+    g.events.emit(EVENTS.COMBAT_HIT, { target: entity, zone, amount, killed, source: info.source || null, weaponId: info.weaponId || null, distance: info.distance ?? null });
+    if (killed) g.events.emit(EVENTS.COMBAT_KILL, { target: entity, weaponId: info.weaponId || null, headshot: zone === 'head', source: info.source || null, distance: info.distance ?? null });
     if (info.source === g.player.entity) {
       this.stats.hits++; if (killed) this.stats.kills++;
       this.hud.hit(killed);
@@ -396,7 +396,7 @@ export default class CombatSystem extends System {
     const obj = hit.collider?.object;
     const surface = hit.surface || 'dirt', kind = SURFACE_IMPACT[surface] || 'dirt';
     if (obj?.userData?.onHit) obj.userData.onHit({ point: hit.point, direction: hit.direction, normal: n, weaponId, shooter });
-    if (kind === 'glass' && obj?.userData?.onHit) return; // the bottle bursts by itself
+    if (obj?.userData?.onHit && (kind === 'glass' || obj.userData.noDecal)) { if (obj.userData.noDecal) { vfx.spawn(`impact_${kind}`, { position: hit.point, direction: n, scale: 0.7 }); g.audio.play(`impact_${kind}`, { position: hit.point }); } return; } // the bottle bursts by itself; a juggled can just rings
     vfx.spawn(`impact_${kind}`, { position: hit.point, direction: n, scale: weaponId === 'shotgun' ? 0.6 : 1 });
     if (primary || Math.random() < 0.5) {
       if (kind === 'wood' || kind === 'metal' || kind === 'stone') vfx.decal('bullet_hole', { position: _p.copy(hit.point).addScaledVector(n, 0.004), normal: n });

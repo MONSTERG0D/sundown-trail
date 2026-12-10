@@ -98,6 +98,12 @@ class Vehicle {
         this.group.worldToLocal(_p.copy(o.group.position));
         if (_p.x > 0 && _p.x < T.follow + o.model.length && Math.abs(_p.z) < 1.8) limit = Math.min(limit, _p.x - (this.model.length + o.model.length) / 2 - 3);
       }
+      // Part 23d: a washed-out road ahead: pull up short and wait for it to be mended
+      for (const w of g.get('longrain')?.blocks || []) {
+        if (Math.abs(w.x - this.group.position.x) > 70 || Math.abs(w.z - this.group.position.z) > 70) continue;
+        this.group.worldToLocal(_p.set(w.x, this.group.position.y, w.z));
+        if (_p.x > 0 && _p.x < 60 && Math.abs(_p.z) < 7) limit = Math.min(limit, _p.x - this.model.length / 2 - 8);
+      }
       const pl = g.player;
       if (pl.state !== 'vehicle' || pl.vehicle !== this) {
         this.group.worldToLocal(_p.copy(pl.position));

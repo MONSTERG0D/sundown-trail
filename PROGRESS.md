@@ -2338,3 +2338,42 @@ Things Eli can own, change and make. Three new systems, each with a workshop scr
 - The newspaper, a telegram and the tailor called Eli "Mr. Hale"; they now say Rourke.
 
 84 node tests pass (the deliberation is played through every ending).
+
+## Part 23c-23e: Devil May Cry nods, the Long Rain (FLOODGAME), manners, and props modelled in Blender (11 Dec 2026)
+
+**Props modelled in Blender** (tools/blender/prop_kit.py, assets/props/props.sdk, src/world/PropKit.js; blender/props.blend)
+- Ten pieces, each at two levels of detail, in the SDK1 kit format:
+  - the jury's walnut table (3.7 m, turned legs) and its twelve rush-seated ladder-back chairs
+  - a tin can with a printed label
+  - a strawberry sundae (footed glass, three scoops, syrup, a strawberry, a long spoon)
+  - a sandbag and a sandbag wall
+  - flood drift: logs, and broken boards
+  - a washed-out road bank, and a lumber stack with a sawhorse and nail keg
+- Materials come from the baked sets (walnut, canvas for burlap and rush, wood, iron, steel) plus a few plain ones (tin, label, glass, ice cream, berry, mud, stone).
+- Every prop has a box-built fallback, and missions keep the kit's shared geometry when they clear.
+
+**Devil May Cry nods (23c).** They are mechanical and textual only, with no look-alikes. The new system is combat/Style.js.
+- **Style meter:** D Dusty, C Crack Shot, B Bushwhacker, A Ace High, S Smokin', SS Sure Shot, SSS Sundown Stylish.
+  - What scores: hits and kills on foes, headshots, long shots, kills from the saddle or in Focus, two kills at once, and switching guns.
+  - What costs: the same gun kill after kill earns less, getting hurt drops a rank, and the meter drains when the shooting stops.
+- **Can juggling:** tin cans cost 5¢ at Kettle & Sons. Toss one from the Satchel (Supplies) and keep it up with bullets; each hit knocks it higher, and Focus slows it. Your best run is kept.
+- **"Jackpot.":** Eli says it after ten hits on one can, or at the end of a fight that reached SSS.
+- **Strawberry sundae:** at the Ashwater Hotel's table for two ($0.35). Ida Pell brings it in a footed glass and remembers a drifter in a long red coat who never paid his tab. It restores stamina and Focus.
+
+**The Long Rain (23d), adapted from the FLOODGAME design** (world/LongRain.js)
+- **When:** every 10 to 15 days. The day before, the wire and the Courier warn of it, and Kettle & Sons sells sandbags.
+- **The rain:** two days of rain and storms. Three roads wash out where water crosses them: the Saltmesa ford, the ranch road bridge and the Dry Creek wash. Each gets a torn bank, flood drift, a barrier and a map mark, and the stagecoach pulls up and waits.
+- **Reinforce:** three sandbags across the house door and the barn door. If you don't, the barn floods and the ranch earns nothing for two days.
+- **Repair:** when the rain stops, the county leaves lumber at each washout. Mending one takes a few seconds of sawing and hammering, pays $5 and gives honor.
+- **Barter:** while the ford is out, the Saltmesa shops take goods instead of money. They pick the smallest thing that covers the price.
+- **Trust:** in the storm, a horse with a weak bond won't answer the whistle, a middling one comes slowly, and a trusting one comes as always.
+- Rain and snow no longer fall inside rooms.
+
+**Manners (23e)** (social/Etiquette.js)
+- **Hats off** in the church, the courtroom, the undertaker's, the school, the opera house, the hotel and homes. Press T, or the prompt. The wardrobe swaps in Eli's hair, and the hat goes back on when he walks out. The jury mission takes it off in court.
+- **Guns away** in those places and in the bank and the doctor's. Drawing one costs manners and honor. In the saloon it only gets a warning.
+- **No running** in the quiet places.
+- **On the street:** greet people, and tip your hat to the ladies.
+- **The score:** manners runs from 0 to 100. Someone in the room says something when a rule is broken. Good manners take 5% off shop prices; rough ones add 8%.
+
+86 node tests pass.

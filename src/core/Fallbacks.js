@@ -69,6 +69,9 @@ export const FALLBACKS = {
   horses: { playerHorse: null, createHorse: none },
   combat: { current: null, isAiming: false, equip: noop, holster: noop, fire: noop, reload: noop, applyDamage: noop },
   focus: { active: false, meter: 0, activate: noop, deactivate: noop },
+  etiquette: { manners: 50, title: 'decent', hat: no, priceMultiplier: () => 1, place: null }, // Part 23e
+  style: { points: 0, rank: -1, add: noop, toss: no, jackpot: noop, rankLetter: '' }, // Part 23c
+  longrain: { phase: 'calm', active: false, blocks: [], sites: [], open: {}, blocked: no, barterAt: no, barter: none, horseAnswer: none, ranchFlooded: no, start: noop }, // Part 23d
   npcs: { spawn: none, despawn: noop, nearby: empty },
   law: { level: 0, bounty: () => 0, reportCrime: noop, payBounty: no, isWanted: no },
   honor: { value: 0, tier: 'Drifter', change: noop, priceMultiplier: () => 1 },

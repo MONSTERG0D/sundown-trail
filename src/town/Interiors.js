@@ -137,6 +137,7 @@ export function furnish(B, info, kind) {
     for (let i = 0; i < 12; i++) L.solid('wood', 1.1, 0.25, 0.32, hw - 0.7, y + 0.125 + i * 0.25, hd - 1.2 - i * 0.3);
     table(L, 1.7, 2.2, 0.34); chair(L, 0.85, 2.2, -Math.PI / 2); chair(L, 2.55, 2.2, Math.PI / 2); // a table for two in the lobby (Part 23: supper)
     a.seats.push({ pos: W(0.85, 2.2), yaw: L.yaw - Math.PI / 2 }, { pos: W(2.55, 2.2), yaw: L.yaw + Math.PI / 2 });
+    act('sundae', 0.85, 2.2, { yaw: -Math.PI / 2 }); // Part 23c: the strawberry sundae, at the table for two
     a.keeper = W(-hw + 2.1, -0.3); a.counter = W(-hw + 2.1, 1.6); a.keeperYaw = L.yaw + Math.PI; a.counterYaw = L.yaw;
     a.extra.bath = W(hw - 1.5, -hd + 3.2); a.extra.bed = W(-hw + 1.2, -hd + 3.2);
     hang(0, 1.5); hang(hw - 1.5, -hd + 2); hang(-hw + 1.5, -hd + 2);

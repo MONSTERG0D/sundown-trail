@@ -14,7 +14,7 @@ export const TUNING = {
 };
 const TABS = [
   ['food', 'Provisions', ['food']], ['tonic', 'Tonics', ['tonic']], ['ammo', 'Ammunition', ['ammo']], ['horse', 'Horse', ['horse', 'tool']],
-  ['pelt', 'Pelts and meat', ['pelt', 'material']], ['valuable', 'Valuables', ['valuable']], ['clothing', 'Clothing', ['clothing']], ['quest', 'Documents', ['quest']],
+  ['pelt', 'Pelts and meat', ['pelt', 'material']], ['supply', 'Supplies', ['supply']], ['valuable', 'Valuables', ['valuable']], ['clothing', 'Clothing', ['clothing']], ['quest', 'Documents', ['quest']],
 ];
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 
@@ -83,6 +83,7 @@ export class Satchel {
       const act = el('div', 'sd-actions');
       if (d?.category === 'food' || d?.category === 'tonic') act.append(ui.button(d.category === 'tonic' || this.sel === 'coffee' ? 'Drink' : 'Eat', () => { sv?.eat?.(this.sel); this.refresh(); }, { primary: true, disabled: !sv }));
       if (d?.effects?.horse) act.append(ui.button('Give to your horse', () => { sv?.use?.(this.sel); this.refresh(); }, { primary: true }));
+      if (d?.toss) act.append(ui.button('Toss it up and shoot', () => { ui.closeScreen(); setTimeout(() => this.game.get('style')?.toss?.(this.sel), 250); }, { primary: true })); // Part 23c
       detail.append(act);
     } else detail.append(el('p', 'sd-hint', 'Choose something to look at it.'));
     if (sv?.cores) {

@@ -218,6 +218,9 @@ export default class HorseSystem extends System {
     if (!h || !h.alive) { g.ui.notify(h ? `${h.name} can't come.` : 'You have no horse.'); return false; }
     g.audio.play('whistle_call', { position: pl.position });
     g.events.emit(EVENTS.HORSE_CALLED, {});
+    const storm = g.get('longrain')?.horseAnswer?.(h); // Part 23d: in a Long Rain, trust decides whether she comes
+    if (storm?.refuse) { g.ui.notify(storm.text, { duration: 4 }); return false; }
+    if (storm?.delay && !this._stormWait) { g.ui.notify(storm.text, { duration: 3 }); this._stormWait = true; setTimeout(() => { this._stormWait = false; this.whistle(); }, storm.delay * 1000); return true; }
     const d = h.position.distanceTo(pl.position);
     if (d > CTRL_TUNING.call.range) {
       // appear behind the camera, out of view, then run in

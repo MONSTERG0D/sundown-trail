@@ -13,6 +13,7 @@ export const ACTION_LABELS = Object.freeze({
   holster: 'Holster / draw', focus: 'Focus', camera: 'Camera', map: 'Map', satchel: 'Satchel', journal: 'Journal',
   camp: 'Make camp', pause: 'Pause',
   photo: 'Photo mode', // Added in Part 16
+  hat: 'Hat off / on', // Added in Part 23e
 });
 
 /** Standard gamepad mapping, index → action (GAME_BIBLE §9). */

@@ -3,6 +3,23 @@ import { System } from '../core/System.js';
 import { ITEMS } from '../data/items.js';
 import { EVENTS } from '../core/Events.js';
 import { docketLine } from '../data/jury.js';
+import { propPiece } from '../world/PropKit.js';
+
+/** Part 23c: what Ida Pell says when she brings the sundae (the man in the red coat is a nod, not a cameo). */
+const SUNDAE_LINES = [
+  ['Ida Pell', 'One strawberry sundae. A drifter in a long red coat ate six of these last spring and told me to put them on his tab. I am still waiting.'],
+  ['Ida Pell', "Strawberries came up on the morning train, packed in ice. Don't tell the other guests; there were only the four boxes."],
+  ['Ida Pell', 'That red-coat fellow wired from Fort Granger. Asked if we still make these. Not one word about his tab.'],
+];
+/** A sundae when the prop kit isn't loaded. */
+function fallbackSundae() {
+  const grp = new THREE.Group(), glass = new THREE.MeshStandardMaterial({ color: 0xdcebf2, roughness: 0.06, transparent: true, opacity: 0.35, depthWrite: false });
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.012, 0.08, 16), glass); cup.position.y = 0.11; grp.add(cup);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.045, 0.07, 12), glass); stem.position.y = 0.035; grp.add(stem);
+  const ice = new THREE.Mesh(new THREE.SphereGeometry(0.045, 14, 10), new THREE.MeshStandardMaterial({ color: 0xf4e8d2, roughness: 0.85 })); ice.position.y = 0.17; grp.add(ice);
+  const berry = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), new THREE.MeshStandardMaterial({ color: 0xb8142c, roughness: 0.3 })); berry.position.y = 0.22; grp.add(berry);
+  return grp;
+}
 
 const JURY_NEWS = { // Part 23b: the Courier on the Calloway verdict
   acquitted: ['CALLOWAY BOY WALKS FREE', 'After a long afternoon and a longer storm, twelve men of Copperbell found Jeremiah Calloway not guilty of the murder of Obadiah Snell. The county attorney declined to comment. The real killer, if there is one, has not been named.'],
@@ -31,6 +48,7 @@ const JURY_NEWS = { // Part 23b: the Courier on the Calloway verdict
 export const TUNING = {
   searchPerDay: 1, prayHonor: 1, donate: 1, donateHonor: 2, lessonHonor: 1, theftHonor: -2,
   showPrice: 0.5, showHours: 2, showFrom: 18, showTo: 23, paperPrice: 0.05, wirePrice: 0.25, portraitPrice: 1,
+  sundaePrice: 0.35, sundaeSeconds: 7, sundae: { health: 8, stamina: 25, focus: 15 }, // Part 23c: the Ashwater Hotel's strawberry sundae
   bankInterestPerWeek: 0.01, restHours: 1,
 };
 const LOOT = { // what a search can turn up, by what you search
@@ -55,7 +73,7 @@ const REPLIES = {
 export default class Activities extends System {
   constructor(game) {
     super(game);
-    this.account = 0; this.lastInterestDay = null; this.used = {}; this.wires = []; this.stats = { sits: 0, searches: 0, prayers: 0, shows: 0, papers: 0 };
+    this.account = 0; this.lastInterestDay = null; this.used = {}; this.wires = []; this.stats = { sits: 0, searches: 0, prayers: 0, shows: 0, papers: 0, sundaes: 0 };
     this.sitting = null;
   }
   async init() {
@@ -82,6 +100,7 @@ export default class Activities extends System {
       case 'register': return 'Read the register of the dead';
       case 'lesson': return this._usedToday('lesson') ? '' : 'Help with the lesson';
       case 'portrait': return `Sit for a portrait ($${TUNING.portraitPrice.toFixed(2)})`;
+      case 'sundae': return this.sundaeOn ? '' : `Order a strawberry sundae ($${TUNING.sundaePrice.toFixed(2)})`;
       default: void day; return '';
     }
   }
@@ -115,6 +134,7 @@ export default class Activities extends System {
         return true;
       }
       case 'portrait': return this.portrait(ctx);
+      case 'sundae': return this.sundae(ctx);
       default: return false;
     }
   }
@@ -157,6 +177,31 @@ export default class Activities extends System {
     this.stats.shows++;
     this._passHours(TUNING.showHours, null).then(() => g.ui.openScreen('show', { act }));
     g.player.stamina = 100;
+    return true;
+  }
+  /**
+   * Part 23c (a Devil May Cry nod): a strawberry sundae at the hotel's table for two. Eli sits, it comes in a footed
+   * glass (the Blender prop kit), he eats it, and it puts back stamina and Focus. Ida Pell remembers another customer.
+   */
+  sundae(ctx) {
+    const g = this.game, T = TUNING;
+    if (this.sundaeOn || g.player.state !== 'onFoot') return false;
+    if (!g.sys('wallet').spend(T.sundaePrice, 'sundae')) { g.ui.notify("You can't afford that."); return false; }
+    if (!this.sit(ctx)) return false;
+    this.sundaeOn = true;
+    const yaw = ctx.yaw ?? g.player.yaw, f = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+    const glass = propPiece('sundae') || fallbackSundae();
+    glass.position.copy(ctx.pos).addScaledVector(f, 0.5); glass.position.y = ctx.pos.y + 0.775; glass.rotation.y = yaw;
+    g.scene.add(glass);
+    const line = SUNDAE_LINES[this.stats.sundaes++ % SUNDAE_LINES.length];
+    g.ui.subtitle?.(line[0], line[1], 5);
+    g.audio?.play?.('eat', { volume: 0.6, delay: 1.5 });
+    setTimeout(() => {
+      g.get('survival')?._apply?.({ cores: T.sundae }); g.player.stamina = Math.min(100, (g.player.stamina ?? 0) + 40);
+      g.player.human?.setExpression?.('smile', 0.8, 3);
+      const social = g.get('social'); if (social?.eliSay) social.eliSay(this.stats.sundaes === 1 ? 'Now that is the stuff.' : 'Still the stuff.');
+    }, 3200);
+    setTimeout(() => { glass.removeFromParent(); this.sundaeOn = false; this.stand(); }, T.sundaeSeconds * 1000);
     return true;
   }
   portrait() {
@@ -206,6 +251,10 @@ export default class Activities extends System {
     const m = g.get('missions'), done = m?.completed?.size ?? m?.done?.length ?? 0;
     if (done) out.push(['RANCHER LENDS A HAND', `Folks say the Rourke boy has seen ${done} hard job${done > 1 ? 's' : ''} through this season. Opinions differ on his methods.`]);
     const jury = JURY_NEWS[m?.flags?.jury_outcome]; if (jury) out.push(jury); // Part 23b
+    const rain = g.get('longrain'), open = rain ? rain.sites.filter((x) => !rain.open[x.id]).map((x) => x.name) : []; // Part 23d
+    if (rain?.phase === 'warning') out.unshift(['RIVER RISING', 'The wire from Greywind reports the river over its banks in the hills and more rain behind it. Kettle & Sons has laid in sandbags. Ranchers are advised to see to their doors.']);
+    else if (rain?.phase === 'rain') out.unshift(['THE LONG RAIN', `Water over ${open.join(', ') || 'the low roads'}. The Saltmesa stage is held at the ford. Stay off the roads after dark.`]);
+    else if (rain?.phase === 'after' && open.length) out.unshift(['ROADS OUT', `${open.length} road${open.length > 1 ? 's' : ''} still washed out (${open.join(', ')}). The county pays $${5} to any man who mends one; lumber is left at each.`]);
     out.push(['WEATHER', `${w?.state ? `Expect ${String(w.state).toLowerCase()}.` : 'Fair to middling.'} The almanac promises rain by the new moon; the almanac has been wrong before.`]);
     out.push(['IRONHORN JUNCTION BOOMS', 'The railroad brings a new engine works and two more trains a day. Land office reports record claims.']);
     out.push(['OPERA HOUSE', `Tonight: ${ACTS[this._day() % ACTS.length | 0][0]}. Curtain at six. Gentlemen will remove their hats.`]);

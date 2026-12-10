@@ -48,9 +48,19 @@ export default class Wardrobe extends System {
     const inv = this.game.sys('inventory'), table = kind === 'hat' ? HAT_ITEMS : COAT_ITEMS;
     return Object.keys(table).filter((id) => OWN_ITEMS.includes(id) || inv?.has?.(id));
   }
+  /** Part 23e: hat in hand (manners): takes the hat off without changing what Eli owns; doff(false) puts it back. */
+  doff(off = true) {
+    if (off) { if (this._doffed || !this.wearingHat) return false; this._doffed = this.look.hat; this.look.hat = 'none'; }
+    else { if (!this._doffed) return false; this.look.hat = this._doffed; this._doffed = null; }
+    this.apply(); this.game.events.emit('wardrobe:hat', { off });
+    return true;
+  }
+  get wearingHat() { return !!this.look.hat && this.look.hat !== 'none'; }
+  get hatInHand() { return !!this._doffed; }
   /** Changes clothes: { hat: style|'none', hatItem, coat: style|null, coatItem, vest, bandana, colors }. */
   wear(change = {}) {
     const L = this.look;
+    if (change.hat !== undefined) this._doffed = null; // a new choice of hat ends hat-in-hand
     if (change.outfit !== undefined) { // the Part 13 ranch look { hat, outfit }
       const o = change.outfit;
       if (o === 'vest') { L.coat = null; L.coatItem = null; L.vest = true; } else if (o === 'shirt') { L.coat = null; L.coatItem = null; }
@@ -103,7 +113,7 @@ export default class Wardrobe extends System {
   }
   _now() { const s = this.game.sys('sky'); return (s?.day ?? 1) + (s?.timeOfDay ?? 12) / 24; }
 
-  serialize() { return { look: { ...this.look, colors: { ...this.look.colors } } }; }
+  serialize() { return { look: { ...this.look, hat: this._doffed || this.look.hat, colors: { ...this.look.colors } } }; } // a hat in hand is still Eli's hat
   deserialize(d) {
     this.look = { ...defaults(), ...(d?.look || {}) };
     this.apply();
