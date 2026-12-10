@@ -8,6 +8,7 @@ import { buildSets, disposeSets } from './Sets.js';
 import { MAIN_MISSIONS } from './missions/main.js';
 import { FINAL_MISSIONS } from './missions/finale.js';
 import { SIDE_MISSIONS } from './missions/side.js';
+import { JURY_MISSIONS } from './missions/jury.js';
 import { Bounties } from './bounties/Bounties.js';
 import { STORY_DIALOGUES } from './missions/dialogues.js';
 import { ENCOUNTER_TREES } from './encounters/index.js';
@@ -40,7 +41,7 @@ export default class MissionSystem extends System {
     g.get('npcs')?.addHostility?.('ally', 'blackstone'); g.get('npcs')?.addHostility?.('ally', 'cinder'); g.get('npcs')?.addHostility?.('ally', 'outlaw');
     g.get('npcs')?.addHostility?.('law', 'outlaw');
     for (const t of [...STORY_DIALOGUES, ...ENCOUNTER_TREES]) g.get('dialogue')?.register?.(t);
-    for (const d of [...MAIN_MISSIONS, ...FINAL_MISSIONS, ...SIDE_MISSIONS]) this.register(d);
+    for (const d of [...MAIN_MISSIONS, ...FINAL_MISSIONS, ...SIDE_MISSIONS, ...JURY_MISSIONS]) this.register(d);
     this.bounties = new Bounties(this);
     g.events.on(EVENTS.GAME_START, ({ newGame } = {}) => {
       if (newGame) { this._reset(); if (TUNING.autostartFirst && this.defs.has('homecoming')) setTimeout(() => this.start('homecoming'), 400); }

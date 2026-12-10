@@ -50,7 +50,7 @@ export const SHOPS = {
   cb_sheriff: { name: "Sheriff's Office", keeper: false, hours: [0, 24], sells: {}, buys: [], services: ['bounty'] },
   cb_post: { name: 'Post Office & Telegraph', keeperName: 'June Whitfield', keeperRole: 'townswoman', hours: [7, 19], sells: {}, buys: [], services: ['bounty'], rumors: true },
   cb_tailor: { name: 'Pemberton Tailoring & Hats', keeperName: 'Agnes Pemberton', keeperRole: 'townswoman', hours: [8, 19], sells: TAILOR, buys: [], services: ['tailor'],
-    welcome: ['Mind the pins. What are we making you?', 'A man is half his hat, Mr. Hale.', 'Good cloth, honest seams. Have a look.'] },
+    welcome: ['Mind the pins. What are we making you?', 'A man is half his hat, Mr. Rourke.', 'Good cloth, honest seams. Have a look.'] },
   cb_barber: { name: "Sal's Barber & Bathhouse", keeperName: 'Sal Moretti', keeperRole: 'townsman', hours: [7, 20], sells: {}, buys: [], services: ['barber', 'bath'], rumors: true,
     welcome: ['Sit, sit. Hot towel?', 'You look like a man who slept on the trail.', 'Shave and a haircut, two bits!'] },
   // Added in Part 21: the bank, the newspaper, the opera house, the undertaker, the photographer, the carriage and engine works

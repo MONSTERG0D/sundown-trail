@@ -26,6 +26,7 @@ export const TUNING = { typeSpeed: 42, readBase: 1.6, readPerChar: 0.045, nodeMa
 const CSS = `
 .sd-screen-dialogue{align-items:flex-end;justify-content:center;background:linear-gradient(0deg,rgba(20,14,8,.55),rgba(20,14,8,0) 38%);padding-bottom:calc(18px + var(--safe-bottom,0px))}
 .sd-dlg{width:min(760px,94vw);display:flex;flex-direction:column;gap:8px;align-items:stretch}
+.sd-dlg-box .narrate{font-style:italic;opacity:.82}
 .sd-dlg-box{background:rgba(236,224,196,.95);color:var(--ink,#2b1d12);border-radius:8px;padding:12px 18px 14px;box-shadow:0 6px 24px rgba(0,0,0,.4);cursor:pointer;
   border:1px solid rgba(43,29,18,.35);font:18px/1.4 var(--font-body,Georgia,serif);min-height:70px}
 .sd-dlg-name{font:16px var(--font-display,Georgia,serif);color:var(--rust,#8a3b1e);margin-bottom:3px;letter-spacing:.03em}
@@ -80,8 +81,9 @@ export default class Dialogue extends System {
 
   /**
    * @param {object|string} tree a tree or a registered id
-   * @param {{ speaker?: object|string, onEnd?: (result) => void, keepPose?: boolean }} opts speaker: the NPC (framing and voice) or a name;
-   *   keepPose (Part 23): the NPC keeps sitting where they are (a supper, a show) instead of standing to face Eli
+   * @param {{ speaker?: object|string, onEnd?: (result) => void, keepPose?: boolean, frame?: Function }} opts speaker: the NPC (framing and voice) or a name;
+   *   keepPose (Part 23): the NPC keeps sitting where they are (a supper, a show) instead of standing to face Eli;
+   *   frame (Part 23b): (who, focus) => { pos, look } | null places the camera itself (a jury round a table)
    * @returns {boolean} started
    */
   start(tree, opts = {}) {
@@ -93,6 +95,7 @@ export default class Dialogue extends System {
     this.npc = this.speaker && typeof this.speaker === 'object' ? this.speaker : null;
     this._hpStart = g.player.health;
     this._keepPose = !!opts.keepPose;
+    this._frame = typeof opts.frame === 'function' ? opts.frame : null; this._lastWho = null;
     if (this.npc) { const was = this.npc.posing; this.npc.brain.set('social', { timer: 1e9, keepPose: this._keepPose }); this.npc.stop(); if (this._keepPose && was) this.npc.pose(was); }
     g.player.velocity.set(0, 0, 0);
     if (g.player.aiming) g.player._setAiming?.(false);
@@ -136,13 +139,15 @@ export default class Dialogue extends System {
     const who = this._speakerName(node);
     this.$name.textContent = who;
     this.$text.textContent = '';
+    this.$text.classList.toggle('narrate', !!node.narrate);
     this.$choices.textContent = '';
     this.$hint.textContent = 'Click or Space to continue · Esc to leave';
+    if (node.narrate) { for (const hu of [g.player.human, this._who?.human, this.npc?.human]) if (hu?.upperState === 'talk') { hu.stopUpper(0.3); hu.talking = false; } return; } // Part 23b: a line of narration: no voice, the camera stays where it was
     // voice and talking animation
     const isEli = node.speaker === 'eli';
     const other = (!isEli && node.who && !node.who.dead) ? node.who : this.npc; this._who = other;
     const voiceSpeaker = isEli ? { id: 'eli', position: g.player.position, voice: voiceFor('eli', { eli: true }) } : other ? g.get('social')?.speaker(other) || other : { id: who, position: g.player.position };
-    g.get('social')?.voice?.speak(voiceSpeaker, text);
+    if (!node.silent) g.get('social')?.voice?.speak(voiceSpeaker, text);
     g.audio.duck?.(TUNING.duck, Math.max(2, text.length * TUNING.readPerChar));
     const h = isEli ? g.player.human : other?.human;
     for (const hu of [g.player.human, this.npc?.human, other?.human]) if (hu && hu !== h && hu.upperState === 'talk') { hu.stopUpper(0.3); hu.talking = false; }
@@ -152,6 +157,7 @@ export default class Dialogue extends System {
     this._focus = isEli ? 'eli' : 'npc';
   }
   _speakerName(node) {
+    if (node.narrate) return '';
     if (node.speaker === 'eli') return 'Eli';
     if (node.speaker && node.speaker !== 'npc') return node.speaker;
     if (node.who?.name) return node.who.name;
@@ -246,7 +252,9 @@ export default class Dialogue extends System {
   /** Over-the-shoulder framing: behind the listener's shoulder, looking at whoever is talking. */
   _camera(cam, rawDt) {
     const g = this.game, pl = g.player, npc = (this._focus === 'npc' && this._who) || this._who || this.npc;
-    if (!npc) { // nobody to frame: a close shot of Eli from the front
+    const framed = this._frame ? this._frame(this._focus === 'eli' ? null : npc, this._focus) : null;
+    if (framed) { _cp.copy(framed.pos); _ct.copy(framed.look); } // Part 23b: the caller places the camera
+    else if (!npc) { // nobody to frame: a close shot of Eli from the front
       _a.copy(pl.position); _d.set(-Math.sin(pl.yaw), 0, -Math.cos(pl.yaw));
       _cp.copy(_a).addScaledVector(_d, 2.2).setY(_a.y + 1.7); _ct.copy(_a).setY(_a.y + 1.55);
     } else {
@@ -258,7 +266,8 @@ export default class Dialogue extends System {
       _ct.copy(talker).setY(talker.y + 1.5);
       const gy = g.sys('terrain').getHeightAt(_cp.x, _cp.z); if (_cp.y < gy + 0.6) _cp.y = gy + 0.6;
     }
-    if (!this._camInit || this._lastFocus !== this._focus) { this._camInit = true; this._lastFocus = this._focus; cam.position.copy(_cp); this._look = _ct.clone(); } // cut between speakers
+    const whoNow = this._focus === 'eli' ? 'eli' : npc;
+    if (!this._camInit || this._lastFocus !== this._focus || (framed && this._lastWho !== whoNow)) { this._camInit = true; this._lastFocus = this._focus; this._lastWho = whoNow; cam.position.copy(_cp); this._look = _ct.clone(); } // cut between speakers
     else { const k = 1 - Math.exp(-TUNING.camLerp * rawDt); cam.position.lerp(_cp, k); this._look.lerp(_ct, k); }
     cam.lookAt(this._look);
     void _b;

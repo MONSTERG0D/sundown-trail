@@ -2,6 +2,13 @@ import * as THREE from 'three';
 import { System } from '../core/System.js';
 import { ITEMS } from '../data/items.js';
 import { EVENTS } from '../core/Events.js';
+import { docketLine } from '../data/jury.js';
+
+const JURY_NEWS = { // Part 23b: the Courier on the Calloway verdict
+  acquitted: ['CALLOWAY BOY WALKS FREE', 'After a long afternoon and a longer storm, twelve men of Copperbell found Jeremiah Calloway not guilty of the murder of Obadiah Snell. The county attorney declined to comment. The real killer, if there is one, has not been named.'],
+  hung: ['MISTRIAL IN SNELL MURDER', 'The jury in the Calloway case could not agree. Judge Bray has set the matter over to the spring term. The defendant remains in the county jail.'],
+  guilty: ['CALLOWAY HANGED', 'Jeremiah Calloway, 19, of the Flats, was hanged at sunrise on Friday for the murder of Obadiah Snell. His mother was not permitted to watch. The jury deliberated less than an hour.'],
+};
 
 /**
  * Things to do inside buildings (Part 21). Interiors.furnish() leaves anchors ({ kind, pos, yaw }) and the town
@@ -114,10 +121,11 @@ export default class Activities extends System {
   /** Takes a seat at ctx.pos facing ctx.yaw; moving or jumping stands up. */
   sit(ctx) {
     const pl = this.game.player; if (!pl?.human || pl.state !== 'onFoot') return false;
-    pl.teleport?.(ctx.pos.x, ctx.pos.z); if (ctx.yaw != null) pl.yaw = ctx.yaw;
+    pl.teleport?.(ctx.pos.x, ctx.pos.z, ctx.exactY ? ctx.pos.y : null); if (ctx.yaw != null) pl.yaw = ctx.yaw;
     pl.busy = true; pl.velocity?.set(0, 0, 0);
     pl.human.setState('sit', { ground: false });
-    this.sitting = { since: this.game.now, pos: ctx.pos.clone ? ctx.pos.clone() : new THREE.Vector3(ctx.pos.x, ctx.pos.y, ctx.pos.z) };
+    // Part 23b: hold = a mission keeps Eli in his chair (a jury box) until it stands him up itself
+    this.sitting = { since: this.game.now, hold: !!ctx.hold, pos: ctx.pos.clone ? ctx.pos.clone() : new THREE.Vector3(ctx.pos.x, ctx.pos.y, ctx.pos.z) };
     this.stats.sits++;
     return true;
   }
@@ -161,13 +169,13 @@ export default class Activities extends System {
 
   update() {
     // stand up when the player moves away from the seat
-    if (this.sitting && !this.game.get('dialogue')?.active) { const inp = this.game.input; if (inp.pressed?.('jump') || Math.hypot(inp.move?.x || 0, inp.move?.y || 0) > 0.5) this.stand(); } // Part 23: not mid-conversation (a supper)
+    if (this.sitting && !this.sitting.hold && !this.game.get('dialogue')?.active) { const inp = this.game.input; if (inp.pressed?.('jump') || Math.hypot(inp.move?.x || 0, inp.move?.y || 0) > 0.5) this.stand(); } // Part 23: not mid-conversation (a supper)
     // bank interest each week
     const day = Math.floor(this._day());
     if (this.lastInterestDay == null) this.lastInterestDay = day;
     if (day - this.lastInterestDay >= 7) { const weeks = Math.floor((day - this.lastInterestDay) / 7); this.account = Math.round(this.account * (1 + TUNING.bankInterestPerWeek) ** weeks * 100) / 100; this.lastInterestDay += weeks * 7; }
     // telegram answers arrive next morning
-    for (const w of this.wires) if (!w.read && day > w.day) { w.read = true; this.game.ui.notify(`Telegram for Mr. Hale: ${w.reply}`, { duration: 8 }); }
+    for (const w of this.wires) if (!w.read && day > w.day) { w.read = true; this.game.ui.notify(`Telegram for Mr. Rourke: ${w.reply}`, { duration: 8 }); }
   }
   serialize() { return { account: this.account, lastInterestDay: this.lastInterestDay, used: this.used, wires: this.wires.slice(-12), stats: this.stats, dead: (this.dead || []).slice(-30) }; }
   deserialize(d) {
@@ -194,9 +202,10 @@ export default class Activities extends System {
   headlines() {
     const g = this.game, law = g.sys('law'), out = [], w = g.sys('weather');
     const bounties = Object.entries(law?.bounties || {}).filter(([, v]) => v > 0);
-    if (bounties.length) out.push(['OUTLAW AT LARGE', `A reward of $${bounties.reduce((a, [, v]) => a + v, 0).toFixed(2)} stands for a man answering Mr. Hale's description. The sheriff urges calm.`]);
+    if (bounties.length) out.push(['OUTLAW AT LARGE', `A reward of $${bounties.reduce((a, [, v]) => a + v, 0).toFixed(2)} stands for a man answering Mr. Rourke's description. The sheriff urges calm.`]);
     const m = g.get('missions'), done = m?.completed?.size ?? m?.done?.length ?? 0;
-    if (done) out.push(['RANCHER LENDS A HAND', `Folks say the Hale boy has seen ${done} hard job${done > 1 ? 's' : ''} through this season. Opinions differ on his methods.`]);
+    if (done) out.push(['RANCHER LENDS A HAND', `Folks say the Rourke boy has seen ${done} hard job${done > 1 ? 's' : ''} through this season. Opinions differ on his methods.`]);
+    const jury = JURY_NEWS[m?.flags?.jury_outcome]; if (jury) out.push(jury); // Part 23b
     out.push(['WEATHER', `${w?.state ? `Expect ${String(w.state).toLowerCase()}.` : 'Fair to middling.'} The almanac promises rain by the new moon; the almanac has been wrong before.`]);
     out.push(['IRONHORN JUNCTION BOOMS', 'The railroad brings a new engine works and two more trains a day. Land office reports record claims.']);
     out.push(['OPERA HOUSE', `Tonight: ${ACTS[this._day() % ACTS.length | 0][0]}. Curtain at six. Gentlemen will remove their hats.`]);
@@ -225,7 +234,7 @@ export default class Activities extends System {
     } });
     ui.registerScreen('docket', { build: () => {
       const w = panel('Court docket', 'Ashwater County Circuit Court · Judge presiding'), list = el('div', 'sd-shop-list');
-      const cases = [['The County v. Rawlins', 'cattle rustling · jury trial · Monday'], ['The County v. a youth of the Flats', 'murder · twelve men to decide · Wednesday'], ['Pell v. Kettle', 'a disputed debt · Friday'], ['In re: the estate of Old Hen', 'probate · when the will turns up']];
+      const cases = [['The County v. Rawlins', 'cattle rustling · jury trial · Monday'], docketLine(g.get('missions')?.flags?.jury_outcome) || ['The County v. a youth of the Flats', 'murder · twelve men to decide · Wednesday'], ['Pell v. Kettle', 'a disputed debt · Friday'], ['In re: the estate of Old Hen', 'probate · when the will turns up']]; // Part 23b: the Calloway case once it's tried
       for (const [c, d] of cases) { const r = el('div', 'sd-shop-row'); r.append(el('span'), el('div', null, c), el('small', null, d)); list.append(r); }
       list.append(el('p', 'sd-hint', 'Jurors are drawn from the townsfolk. Upstanding men may be called.'));
       w.append(list, ui.button('Close', () => ui.closeScreen(), { primary: true })); return w;

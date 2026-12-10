@@ -145,10 +145,13 @@ export default class Weather extends System {
     this._light.offsetHSL(0, -0.2, 0).addScalar(this.flash * 0.6);
     const t = g.now || this._time, c = g.camera;
     const pixel = c.fov ? 2 * Math.tan((c.fov * Math.PI) / 360) / Math.max(1, (g.height || 720) * (g.renderer?.getPixelRatio?.() || 1)) : 0.002;
-    this.rainFx.update(this.rain, cam, this.wind, this._light, t, pixel);
+    // Part 23b: no rain falling inside a room (the camera in a courtroom during a storm)
+    if ((this._inT = (this._inT ?? 0) - dt) <= 0) { this._inT = 0.25; this._camIndoor = !!g.get('towns')?.zoneAt?.(cam)?.interior; }
+    const out = this._camIndoor ? 0 : 1;
+    this.rainFx.update(this.rain * out, cam, this.wind, this._light, t, pixel);
     this._snowLight.copy(this._light).multiplyScalar(1.6);
-    this.snowFx.update(this.snow, cam, this.wind, this._snowLight, t, pixel);
-    this._splashes(dt, cam);
+    this.snowFx.update(this.snow * out, cam, this.wind, this._snowLight, t, pixel);
+    if (out) this._splashes(dt, cam);
     this._effects(cam, hour, region);
     this._sound();
   }

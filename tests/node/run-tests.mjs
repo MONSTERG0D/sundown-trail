@@ -1682,5 +1682,61 @@ await test('vehicles (Part 24b): the Blender kit has every part with its rig; th
   const src = fs.readFileSync(new URL('../../src/transport/Wagons.js', import.meta.url), 'utf8');
   for (const k of ['buggy', 'runabout', 'engine']) assert.ok(src.includes(`hasKitVehicle('${k}')`), `${k} prefers the kit`);
 });
+await test('jury (Part 23b): the deliberation tree is whole, and the arguments decide it — acquitted, hung or guilty', async () => {
+  const J = await import('../../src/data/jury.js'), fs = await import('node:fs');
+  assert.equal(J.JURORS.length, 12); assert.equal(J.JURORS[J.ELI_SEAT].id, 'eli');
+  assert.equal(new Set(J.JURORS.map((j) => j.id)).size, 12, 'one chair each');
+  for (const p of J.POINTS) {
+    assert.equal(p.args.filter((a) => a.good).length, 1, `${p.id}: exactly one right answer`);
+    assert.ok(p.flips.length > 0 && p.flips.every((id) => J.BY_ID[id] && !J.BY_ID[id].eli), `${p.id} turns real jurors`);
+  }
+  // every juror but Eli can be turned by a point or a room event
+  const turnable = new Set([...J.POINTS.flatMap((p) => p.flips), 'moss', 'harper', 'stokes', 'cutter']);
+  for (const j of J.JURORS) if (!j.eli) assert.ok(turnable.has(j.id), `${j.id} can change his vote`);
+  const resolve = (x) => (typeof x === 'function' ? x() : x || null);
+  const play = (st, pick) => {
+    const tree = J.deliberationTree(st, {});
+    for (const r of J.treeRefs(tree)) assert.ok(tree.nodes[r], `dangling ${r}`);
+    let id = tree.start, n = 0;
+    while (id && n++ < 600) {
+      const node = tree.nodes[id]; assert.ok(node, `missing ${id}`); node.onEnter?.();
+      assert.ok(String(typeof node.text === 'function' ? node.text() : node.text).length > 0, `${id} says something`);
+      const ch = (node.choices || []).filter((c) => !c.condition || c.condition());
+      if (ch.length) { const c = ch[pick(id, ch, st)]; assert.ok(c, `a choice at ${id}`); c.action?.(); id = resolve(c.next); } else id = resolve(node.next);
+    }
+    assert.ok(n < 600, 'the deliberation ends');
+    return st;
+  };
+  const good = (ch) => ch.findIndex((c) => J.POINTS.some((p) => p.args.some((a) => a.good && a.text === c.text)));
+  const bad = (ch) => (good(ch) === 0 ? 1 : 0);
+  // the whole case argued well: 11-1 becomes 12-0, with the storm, the train, the rant and the hard man in that order
+  const st1 = play(J.newDeliberation(), (id, ch) => (id.startsWith('alone') ? 1 : id.startsWith('pt_') ? good(ch) : 0));
+  assert.equal(st1.outcome, 'acquitted'); assert.equal(J.tally(st1).ng, 12); assert.ok(st1.done);
+  assert.deepEqual([...st1.events], ['storm', 'harper', 'stokes', 'cutter']);
+  // three bad arguments and Eli is still alone: the room breaks; holding out hangs the jury, giving in hangs the boy
+  const st2 = play(J.newDeliberation(), (id, ch) => (id.startsWith('pt_') ? bad(ch) : id.startsWith('deadlockAlone') ? 1 : 0));
+  assert.equal(st2.outcome, 'hung'); assert.equal(st2.patience, 0); assert.equal(J.tally(st2).ng, 1);
+  const st3 = play(J.newDeliberation(), (id, ch) => (id.startsWith('pt_') ? bad(ch) : 0));
+  assert.equal(st3.outcome, 'guilty'); assert.equal(J.tally(st3).g, 12);
+  // keeping your hands in your lap: guilty at the first vote
+  const st4 = play(J.newDeliberation(), (id) => (id.startsWith('open') ? 1 : 0));
+  assert.equal(st4.outcome, 'guilty'); assert.equal(J.tally(st4).ng, 0);
+  // the typesetter wobbles on a bad argument and comes back on the next good one; cruelty to Cutter hangs the jury at 11-1
+  const st5 = play(J.newDeliberation(), (id, ch, st) => {
+    if (id === 'hub') { const i = ch.findIndex((c) => c.text.startsWith('The boot')); return i >= 0 ? i : 0; }
+    if (id.startsWith('pt_watch') && !st.strikes) return bad(ch);
+    if (id.startsWith('pt_')) return good(ch);
+    return id.startsWith('cutter') ? 2 : 0;
+  });
+  assert.equal(st5.outcome, 'hung'); assert.equal(J.tally(st5).ng, 11); assert.equal(st5.votes.collier, 'NG'); assert.equal(st5.strikes, 1);
+  // the record: rewards, story and docket for every verdict
+  for (const o of ['acquitted', 'hung', 'guilty']) { assert.ok(J.REWARDS[o] && J.STORY[o] && J.SUMMARY_DONE[o] && J.VERDICT[o] && J.OUTRO[o]); assert.ok(J.docketLine(o)[1].includes('murder')); }
+  assert.ok(J.REWARDS.acquitted.honor > J.REWARDS.hung.honor && J.REWARDS.hung.honor > J.REWARDS.guilty.honor);
+  // the summons only moves on when Eli agrees to serve
+  const sm = J.summonsTree(15); assert.ok(sm.nodes.c.text.includes('tomorrow'));
+  assert.deepEqual(Object.values(sm.nodes).flatMap((n) => [n.result, ...(n.choices || []).map((c) => c.result)]).filter(Boolean).sort(), ['later', 'serve']);
+  const src = fs.readFileSync(new URL('../../src/missions/MissionSystem.js', import.meta.url), 'utf8');
+  assert.ok(src.includes('...JURY_MISSIONS'), 'the mission is registered');
+});
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -2304,3 +2304,37 @@ Things Eli can own, change and make. Three new systems, each with a workshop scr
   - the box-built fallback still drives without the kit file
   - No errors.
 
+
+## Part 23b: The Twelfth Chair, a jury mission (11 Dec 2026)
+
+**The mission** (src/missions/missions/jury.js, data/jury.js). It's a side mission in homage to *12 Angry Men*. The case, the people and every line are this game's own.
+- **The summons:** after the paper lead, Abner Haskell, clerk of the circuit court, waits at the bottom of the courthouse steps with a jury summons. Refusing costs a $40 fine or three days in Pruitt's cells, so you serve, or walk away and come back.
+- **The trial** is a 14-shot cutscene in the Part 21 courtroom. Eli sits in the jury box, chair eight.
+  - Judge Cornelius Bray sits behind the bench. The county attorney Gideon Marsh addresses the jury. The appointed defender, Percival Dunmore, barely stands up.
+  - Jem Calloway, 19, from the Flats, is tried for shooting the moneylender Obadiah Snell behind the Brass Rail. His mother sits in the gallery.
+  - Six witnesses take the stand: Doc Abernathy, Snell's housekeeper, Lou Tanner, the depot agent, Deputy Hale and Sheriff Pruitt.
+  - The facts that matter are all said aloud: town time and railroad time, the rain stopping near eleven, the sharp print, a .44 ball against a .45 Colt.
+- **The deliberation:** the courtroom is cleared and the twelve sit round a table in the well. It plays as one long conversation, and a new camera frames each juror across the tabletop.
+  - The first vote is 11 to 1. Eli can raise his hand, ask for an hour, or ask for a paper ballot (the old prospector Jubal Moss joins him).
+  - Then he argues five points: the watch, the boot print, the bullet, the threat, the running. Each has one right answer that can be worked out from the testimony, and two that cost the room's patience. Three strikes and the foreman writes the judge.
+  - The typesetter Fred Collier wobbles back to guilty on a bad argument and returns on the next good one.
+  - The room has its own beats:
+    - The storm breaks over the mesa.
+    - The cattle buyer flips "to catch his train" and Moss makes him say it properly.
+    - The saloon keeper's rant against the Flats ends with every back turned on him.
+    - Royce Cutter holds out last, over his runaway son. Kindness turns him; cruelty hangs the jury.
+  - A tally shows on the objective line: not guilty, guilty and patience.
+- **Endings:** the verdict is read in court, then the steps outside afterwards.
+  - **Acquitted** (+10 honor): Moss asks Eli's name, and the storm passes into a rainbow.
+  - **Hung jury** (+2): a retrial in the spring.
+  - **Guilty** (−8): Jem hangs on Friday, and Moss walks past without a word.
+  - Every outcome pays $2 juror's pay, and the outcome changes the court docket and the Courier's front page.
+
+**Engine bits**
+- The dialogue system gained narration lines (no voice, italic, the camera holds) and a caller-placed camera with cuts between speakers.
+- A mission can hold Eli in a chair until it lets him up.
+- Townsfolk who wander into court are shown out.
+- Rain and snow no longer fall inside rooms (the camera indoors during a storm).
+- The newspaper, a telegram and the tailor called Eli "Mr. Hale"; they now say Rourke.
+
+84 node tests pass (the deliberation is played through every ending).
