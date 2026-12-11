@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WORLD } from '../data/world.js';
 import { isBlocked } from './Navigation.js';
+import { byDensity } from '../core/Quality.js';
 
 /**
  * Who is around (Part 7): NPCs appear and disappear in a ~150 m bubble around Eli, by place and hour, within the
@@ -12,6 +13,8 @@ import { isBlocked } from './Navigation.js';
  */
 export const TUNING = {
   bubble: 150, despawnAt: 180, checkEvery: 1.5, budget: { low: 10, medium: 18, high: 34 }, // Part 18: more people (was 8 / 12 / 24)
+  // Part 25e: by world density (light, normal, dense, max): the NPC budget, how many townsfolk and workers each place wants, travelers
+  budgetByLevel: [10, 18, 30, 44], crowdByLevel: [0.8, 1, 1.4, 1.9], travelerEveryByLevel: [60, 50, 38, 28], travelerChanceByLevel: [0.5, 0.55, 0.65, 0.75],
   minSpawnDist: 45, hiddenDot: 0.35, travelerEvery: 50, travelerChance: 0.55, travelerMounted: 0.5, enabled: true,
 };
 
@@ -146,7 +149,7 @@ export class Spawner {
     this.cleared = {}; // camp areaId → day it was cleared
     this.travelers = new Set();
   }
-  get budget() { return TUNING.budget[this.game.quality?.name] ?? TUNING.budget.medium; }
+  get budget() { return byDensity(this.game, TUNING.budgetByLevel); }
   /** Non-persistent NPCs currently alive. */
   get load() { let k = 0; for (const n of this.system.list) if (!n.persistent && !n.dead) k++; return k; }
 
@@ -173,7 +176,8 @@ export class Spawner {
         if (set.size && [...set].every((n) => n.dead)) { this.cleared[A.id] = day; continue; }
         if (set.size) continue; // a camp spawns as one group
       }
-      const want = A.count(hour), living = [...set].filter((n) => !n.dead).length;
+      const base = A.count(hour), crowd = !A.persistent && !A.camp && base > 1 ? byDensity(g, TUNING.crowdByLevel) : 1; // Part 25e: fuller towns
+      const want = Math.round(base * crowd), living = [...set].filter((n) => !n.dead).length;
       for (let i = living; i < want; i++) {
         if (!A.persistent && this.load >= this.budget) break;
         const def = A.def(i);
@@ -223,8 +227,8 @@ export class Spawner {
       this.travelers.delete(n);
     }
     if (this.travelT > 0) return;
-    this.travelT = TUNING.travelerEvery * rand(0.6, 1.4);
-    if (Math.random() > TUNING.travelerChance || this.load >= this.budget) return;
+    this.travelT = byDensity(this.game, TUNING.travelerEveryByLevel) * rand(0.6, 1.4);
+    if (Math.random() > byDensity(this.game, TUNING.travelerChanceByLevel) || this.load >= this.budget) return;
     const T = this.game.sys('terrain');
     if (!T.getRoadInfo?.(pp.x, pp.z) || T.getRoadInfo(pp.x, pp.z).distance > 120) return;
     // a road point 90–140 m away, out of sight, heading past Eli toward the far end of the road

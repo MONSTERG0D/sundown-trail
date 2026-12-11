@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { byDensity } from '../core/Quality.js';
 import System from '../core/System.js';
 import { WORLD, WORLD_SEED } from '../data/world.js';
 import { createKit, PropBuilder } from './props/Kit.js';
@@ -12,7 +13,8 @@ import { isBlocked } from '../ai/Navigation.js';
  * trails, and cattle skulls in the desert. How much is scattered follows the quality preset (Low 0.6×, High 1.6×).
  * At night a wolf pack comes down to the Copper Gulch tailings.
  */
-export const TUNING = { amount: { low: 0.6, medium: 1, high: 1.6 }, roadsideEvery: 90, wolfHours: [20, 5], wolfRange: 230, wolfPack: 3, enabled: true };
+export const TUNING = { amount: { low: 0.6, medium: 1, high: 1.6 }, amountByLevel: [0.6, 1, 1.6, 2.3], // Part 25e: by world density
+  roadsideEvery: 90, wolfHours: [20, 5], wolfRange: 230, wolfPack: 3, enabled: true };
 
 export default class Density extends System {
   constructor(game) { super(game); this.colliders = []; this.stats = { props: 0, tris: 0, camps: 0, claims: 0, graves: 0 }; this._wolfT = 5; }
@@ -21,7 +23,7 @@ export default class Density extends System {
     const g = this.game, T = g.get('terrain');
     if (!T?.data) { console.info('[density] needs terrain; skipped'); return; }
     this.terrain = T; this.kit = createKit(WORLD_SEED);
-    const B = new PropBuilder(this.kit), R = rng(WORLD_SEED ^ 0x18de), k = TUNING.amount[g.quality?.name] ?? 1;
+    const B = new PropBuilder(this.kit), R = rng(WORLD_SEED ^ 0x18de), k = byDensity(g, TUNING.amountByLevel);
     // telegraph along the railroad (the A&S's own wire)
     for (const r of T.rails || []) {
       if (r.id.endsWith('Loop')) continue;

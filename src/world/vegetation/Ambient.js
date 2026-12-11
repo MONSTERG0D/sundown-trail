@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { byDensity } from '../../core/Quality.js';
 import { uvRect } from './Textures.js';
 
 /**
@@ -114,14 +115,14 @@ export class AmbientDirector {
     if (biome === 'desert' && clearish) {
       this.tw -= dt; this.dd -= dt;
       if (this.tw <= 0 && wind > 2) {
-        this.tw = rand(TUNING.tumbleweedEvery);
+        this.tw = rand(TUNING.tumbleweedEvery) * byDensity(g, [1.4, 1, 0.75, 0.55]); // Part 25e: more often when denser
         const wd = w ? w.wind.clone().setY(0).normalize() : new THREE.Vector3(1, 0, 0), side = (Math.random() - 0.5) * 50;
         const s = p.clone().addScaledVector(wd, -35 - Math.random() * 20).add(new THREE.Vector3(-wd.z * side, 0, wd.x * side));
         s.y = terrain.getHeightAt(s.x, s.z) + 0.6;
         vfx.spawn('tumbleweed', { position: s });
       }
       if (this.dd <= 0 && day > 0.6) {
-        this.dd = rand(TUNING.dustDevilEvery);
+        this.dd = rand(TUNING.dustDevilEvery) * byDensity(g, [1.4, 1, 0.75, 0.55]);
         const a = Math.random() * Math.PI * 2, d = 60 + Math.random() * 80, s = new THREE.Vector3(p.x + Math.cos(a) * d, 0, p.z + Math.sin(a) * d);
         s.y = terrain.getHeightAt(s.x, s.z);
         vfx.spawn('dust_devil', { position: s });

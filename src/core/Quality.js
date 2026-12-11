@@ -2,10 +2,21 @@ import * as THREE from 'three';
 
 /** Quality presets (GAME_BIBLE §11 performance budget). */
 export const PRESETS = Object.freeze({
-  low: { name: 'low', dprCap: 1.25, scaleMin: 0.55, scaleMax: 0.75, shadows: false, shadowMapSize: 512, antialias: false, maxParticles: 400, drawDistance: 350, grassRange: 0 },
-  medium: { name: 'medium', dprCap: 1.5, scaleMin: 0.6, scaleMax: 0.85, shadows: true, shadowMapSize: 1024, antialias: false, maxParticles: 1500, drawDistance: 600, grassRange: 20 },
-  high: { name: 'high', dprCap: 2, scaleMin: 0.7, scaleMax: 1.0, shadows: true, shadowMapSize: 2048, antialias: true, maxParticles: 5000, drawDistance: 1000, grassRange: 45 },
+  low: { name: 'low', dprCap: 1.25, scaleMin: 0.55, scaleMax: 0.75, shadows: false, shadowMapSize: 512, antialias: false, maxParticles: 400, drawDistance: 350, grassRange: 0, density: 2 },
+  medium: { name: 'medium', dprCap: 1.5, scaleMin: 0.6, scaleMax: 0.85, shadows: true, shadowMapSize: 1024, antialias: false, maxParticles: 1500, drawDistance: 600, grassRange: 20, density: 3 },
+  high: { name: 'high', dprCap: 2, scaleMin: 0.7, scaleMax: 1.0, shadows: true, shadowMapSize: 2048, antialias: true, maxParticles: 5000, drawDistance: 1000, grassRange: 45, density: 4 },
 });
+
+/**
+ * Part 25e: world density, 1 light · 2 normal · 3 dense · 4 max (the presets now default one step fuller than
+ * Parts 18–24: Low 2, Medium 3, High 4; Settings › Graphics › World density overrides it). Each system picks its own
+ * numbers from a four-entry table: trees, shrubs and rocks; props by the roads and camps; people in towns and on the
+ * roads; animals; wagons and coaches; train passengers; tumbleweeds and dust devils.
+ */
+export const DENSITY_NAMES = Object.freeze(['Light', 'Normal', 'Dense', 'Max']);
+export function densityLevel(game) { return Math.max(1, Math.min(4, Math.round(Number(game?.quality?.density) || 2))); }
+/** table = [light, normal, dense, max] */
+export function byDensity(game, table) { return table[densityLevel(game) - 1]; }
 
 export function isTouchDevice() {
   if (typeof window === 'undefined') return false;

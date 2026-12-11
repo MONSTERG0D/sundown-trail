@@ -122,7 +122,7 @@ export class GrassField {
     this.dispose(true);
     this.range = range;
     if (!(range > 0)) return;
-    const spacing = TUNING.spacing[quality] ?? TUNING.spacing.medium, blades = TUNING.blades[quality] ?? 4;
+    const spacing = (TUNING.spacing[quality] ?? TUNING.spacing.medium) / Math.sqrt(TUNING.density || 1), blades = TUNING.blades[quality] ?? 4; // Part 25e: TUNING.density follows the world density
     const span = Math.ceil((range * 2) / spacing) * spacing, n = Math.round(span / spacing), count = n * n;
     // one clump: `blades` blades, each 2 segments + a tip (3 triangles)
     const pos = [], blade = [], idx = [];

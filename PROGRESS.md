@@ -2455,3 +2455,25 @@ Things Eli can own, change and make. Three new systems, each with a workshop scr
 - **Pawing:** now and then (more often with a rider waiting) it lifts a front hoof, folds the knee and scrapes the ground three times; each scrape is heard.
 - **Looking around:** the neck and head turn to look at things and back, and the ears turn with the head.
 - Anything that moves the horse ends all of this at once. Grazing and head shakes are unchanged.
+
+## Part 25e: a fuller world, scaled by a World density setting (11 Dec 2026)
+
+**World density** (core/Quality.js `densityLevel`, `byDensity`; Settings › Graphics › World density): Light, Normal, Dense or Max. The presets now default one step fuller than before: Low → Normal, Medium → Dense, High → Max. Each system picks its numbers from a light/normal/dense/max table:
+
+| | Light | Normal | Dense | Max |
+|---|---|---|---|---|
+| Trees, shrubs and rocks (×) | 1 | 1.2 | 1.5 | 1.85 |
+| Shrubs and rocks drawn out to (m) | 140 | 170 | 205 | 245 |
+| Grass blades (×) | 0.85 | 1 | 1.18 | 1.38 |
+| Camps, claims, graves and roadside props (×) | 0.6 | 1 | 1.6 | 2.3 |
+| People at once (budget) | 10 | 18 | 30 | 44 |
+| Townsfolk and workers per place (×) | 0.8 | 1 | 1.4 | 1.9 |
+| A traveler on the road every (s) / chance | 60 / 0.5 | 50 / 0.55 | 38 / 0.65 | 28 / 0.75 |
+| Animals at once | 6 | 12 | 20 | 30 |
+| Wagons and coaches | 2 | 4 | 7 | 9 |
+| Train passengers | 1 | 4 | 7 | 10 |
+| Tumbleweeds and dust devils (gap ×) | 1.4 | 1 | 0.75 | 0.55 |
+
+Trees, props and grass change on the next load; people, animals and travelers follow at once.
+
+**Bug fixed:** since Part 18, wildlife's spawn interval, spawn distances and despawn distances sat inside a comment, so after the starting animals no new ones ever appeared and nothing despawned. Animals now keep coming and going as you travel. A scan of every TUNING block found no other setting lost this way.

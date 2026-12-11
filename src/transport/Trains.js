@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { byDensity } from '../core/Quality.js';
 import System from '../core/System.js';
 import { WORLD } from '../data/world.js';
 import { composite, curveLimits } from './Track.js';
@@ -20,7 +21,7 @@ import { rideOf } from './Ride.js';
 export const TUNING = {
   maxSpeed: 13, freightMaxSpeed: 10, accel: 0.32, decel: 0.55, lateral: 0.9, stationSpeed: 7, dwell: 38, termDwell: 55, freightDwell: 30,
   offmapDwell: 160, holdBack: 45, gap: 0.9, colliderRange: 70, soundRange: 260, chuffRange: 180, hitSpeed: 1.2, fare: 1,
-  passengers: { low: 1, medium: 4, high: 9 }, enabled: true,
+  passengers: { low: 1, medium: 4, high: 9 }, passengersByLevel: [1, 4, 7, 10], enabled: true,
 };
 
 const _p = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _m = new THREE.Matrix4();
@@ -91,7 +92,7 @@ class Train {
   _crew() {
     const chars = this.sys.game.get('characters');
     if (!chars) return;
-    const want = TUNING.passengers[this.sys.game.quality?.name] ?? 4;
+    const want = byDensity(this.sys.game, TUNING.passengersByLevel); // Part 25e: by world density
     this.humans = [];
     let placed = 0;
     for (const car of this.cars) {

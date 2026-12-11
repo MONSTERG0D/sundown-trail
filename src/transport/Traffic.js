@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { byDensity } from '../core/Quality.js';
 import System from '../core/System.js';
 import { WORLD } from '../data/world.js';
 import { RoadGraph } from '../ui/Gps.js';
@@ -16,7 +17,7 @@ import { Suspension, SPECS, roadNoise } from './VehiclePhysics.js';
  * How many run at once follows the quality preset (Low 2, Medium 4, High 7).
  */
 export const TUNING = {
-  count: { low: 2, medium: 4, high: 7 }, lane: 1.55, stageSpeed: 5.6, wagonSpeed: 2.7, accel: 0.8, decel: 1.6, lateral: 0.9,
+  count: { low: 2, medium: 4, high: 7 }, countByLevel: [2, 4, 7, 9], lane: 1.55, stageSpeed: 5.6, wagonSpeed: 2.7, accel: 0.8, decel: 1.6, lateral: 0.9,
   dwell: 35, endDwell: 50, offmapDwell: 90, follow: 16, yieldAhead: 15, hollerAfter: 2.5, hitSpeed: 2, fare: 2, colliderRange: 50,
   soundRange: 90, enabled: true,
 };
@@ -211,7 +212,7 @@ export default class Traffic extends System {
     this.group = new THREE.Group(); this.group.name = 'Traffic'; g.scene.add(this.group);
     this.collarGeo = new THREE.TorusGeometry(0.3, 0.07, 6, 14); this.strapGeo = new THREE.BoxGeometry(0.78, 0.06, 1.0);
     this.graph = new RoadGraph(T.roads);
-    const n = TUNING.count[g.quality?.name] ?? TUNING.count.medium;
+    const n = byDensity(g, TUNING.countByLevel); // Part 25e: by world density
     ROUTES.slice(0, n).forEach((route, i) => {
       try {
         const { path, stops } = buildRoute(this.graph, T, route.places, TUNING.lane);

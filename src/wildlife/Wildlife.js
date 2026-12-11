@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { byDensity } from '../core/Quality.js';
 import System from '../core/System.js';
 import { EVENTS } from '../core/Events.js';
 import { WORLD } from '../data/world.js';
@@ -16,7 +17,9 @@ import { showAnimalHitboxes } from './AnimalRig.js';
  * through combat.applyDamage, carcasses stay until skinned or far away. AI lives in AnimalAI.js.
  */
 export const TUNING = {
-  caps: { low: 6, medium: 12, high: 22 }, // Part 18: more animals about (was 4 / 8 / 16) spawnEvery: 1.6, spawnMin: 70, spawnMax: 140, despawn: 200, carcassDespawn: 260,
+  caps: { low: 6, medium: 12, high: 22 }, // Part 18: more animals about (was 4 / 8 / 16)
+  capsByLevel: [6, 12, 20, 30], // Part 25e: light, normal, dense, max
+  spawnEvery: 1.6, spawnMin: 70, spawnMax: 140, despawn: 200, carcassDespawn: 260, // Part 25e: these sat inside the comment above, so animals never respawned
   nearPhysics: 90, townMargin: 45, roadMargin: 7, maxSlope: 0.72, gunshotRange: { default: 150, rifle: 200, bow: 16, knife: 0, lasso: 0 },
   howlEvery: [35, 70], lodBias: 1, startPopulation: true,
 };
@@ -44,7 +47,7 @@ export default class Wildlife extends System {
   }
 
   get hunting() { return this.game.get('hunting'); }
-  get cap() { return TUNING.caps[this.game.quality?.name] ?? TUNING.caps.medium; }
+  get cap() { return byDensity(this.game, TUNING.capsByLevel); } // Part 25e: by world density
 
   // ---------------------------------------------------------------- API (GAME_BIBLE §11)
   /**

@@ -8,6 +8,7 @@ import { bakeImpostors, impostorGeometry, impostorMaterial } from './vegetation/
 import { createGrassMaps, GrassField, TUNING as GRASS_TUNING } from './vegetation/Grass.js';
 import { registerNatureEffects, AmbientDirector, TUNING as AMBIENT_TUNING } from './vegetation/Ambient.js';
 import { ORIGIN } from './terrain/Grid.js';
+import { byDensity } from '../core/Quality.js';
 
 /**
  * Vegetation (Part 3A): trees, shrubs, cacti, reeds, grass tufts and rocks scattered over the whole world, a grass
@@ -22,8 +23,10 @@ const BASE_CAPS = { lod0: 3000, lod1: 6000, small: 6000, impostor: 24000 };
 let CAPS = BASE_CAPS;
 /** Added in Part 18: how much denser the wilds grow on each quality preset (trees, shrubs, rocks), and the caps to match. */
 export const DENSITY = { low: 1, medium: 1.2, high: 1.45 };
-const densityFor = (q) => DENSITY[q] ?? 1;
-const scatterTuning = (q) => ({ ...SCATTER_TUNING, density: SCATTER_TUNING.density * densityFor(q) });
+/** Part 25e: by world density level (light, normal, dense, max) instead of by preset */
+export const DENSITY_LEVELS = [1, 1.2, 1.5, 1.85], SMALL_RADIUS = [140, 170, 205, 245];
+const densityFor = (q, game) => (game ? byDensity(game, DENSITY_LEVELS) : DENSITY[q] ?? 1);
+const scatterTuning = (q, game) => ({ ...SCATTER_TUNING, density: SCATTER_TUNING.density * densityFor(q, game) });
 const LOD_COLORS = [new THREE.Color(1, 0.3, 0.3), new THREE.Color(0.3, 1, 0.3), new THREE.Color(0.3, 0.5, 1)];
 const _c = new THREE.Color();
 
@@ -45,7 +48,9 @@ export default class Vegetation extends System {
     this.material = this._material();
     this.depthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: this.atlas, alphaTest: 0.45, side: THREE.DoubleSide });
     // tree layer for the whole world now (impostors need it), shrubs and rocks lazily near the camera
-    const dens = densityFor(g.quality?.name), ST = scatterTuning(g.quality?.name);
+    const dens = densityFor(g.quality?.name, g), ST = scatterTuning(g.quality?.name, g);
+    TUNING.smallRadius = byDensity(g, SMALL_RADIUS); // Part 25e: shrubs and rocks drawn further out when denser
+    GRASS_TUNING.density = byDensity(g, [0.85, 1, 1.18, 1.38]); // and thicker grass
     CAPS = Object.fromEntries(Object.entries(BASE_CAPS).map(([k, v]) => [k, Math.round(v * dens)]));
     this.scatter = createScatter(this.data, this.species, ST);
     const it = scatterWorld(this.data, this.species, ST, 'trees');
@@ -263,7 +268,7 @@ export default class Vegetation extends System {
   async rescatter() {
     for (const list of this.colliders.values()) for (const c of list) this.game.physics.removeCollider(c);
     this.colliders.clear(); this.stats.colliders = 0; this.stats.smallChunks = 0;
-    const ST = scatterTuning(this.game.quality?.name);
+    const ST = scatterTuning(this.game.quality?.name, this.game);
     this.scatter = createScatter(this.data, this.species, ST);
     const it = scatterWorld(this.data, this.species, ST, 'trees');
     let r = it.next(), slice = performance.now();
