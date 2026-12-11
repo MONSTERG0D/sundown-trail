@@ -154,7 +154,7 @@ body { overscroll-behavior: none; -webkit-user-select: none; user-select: none; 
 .sd-slot-r5 { right: calc(40px + var(--safe-right)); bottom: calc(206px + var(--safe-bottom)); }
 .sd-slot-r6 { right: calc(196px + var(--safe-right)); bottom: calc(118px + var(--safe-bottom)); }
 .sd-slot-r7 { right: calc(176px + var(--safe-right)); bottom: calc(184px + var(--safe-bottom)); width: calc(52 * var(--s)); height: calc(52 * var(--s)); }
-.sd-context { right: calc(140px + var(--safe-right)); bottom: calc(190px + var(--safe-bottom)); width: auto; min-width: calc(90 * var(--s)); height: calc(48 * var(--s)); border-radius: 24px; padding: 0 16px; font-style: normal; background: rgba(230, 215, 184, 0.92); color: var(--ink); text-shadow: none; border-color: var(--rust); }
+.sd-context { right: calc(140px + var(--safe-right)); bottom: calc(192px + 56 * var(--s) + var(--safe-bottom)); /* above Guns (r7), not over it */ width: auto; min-width: calc(90 * var(--s)); height: calc(48 * var(--s)); border-radius: 24px; padding: 0 16px; font-style: normal; background: rgba(230, 215, 184, 0.92); color: var(--ink); text-shadow: none; border-color: var(--rust); }
 .sd-slot-t0, .sd-slot-t1, .sd-slot-t2, .sd-slot-t3, .sd-slot-t4 { top: calc(12px + var(--safe-top)); width: calc(50 * var(--s)); height: calc(50 * var(--s)); font-size: calc(12 * var(--s)); }
 .sd-slot-t4 { right: calc(14px + var(--safe-right)); } .sd-slot-t3 { right: calc(72px + var(--safe-right)); } .sd-slot-t2 { right: calc(130px + var(--safe-right)); }
 .sd-slot-t1 { right: calc(188px + var(--safe-right)); } .sd-slot-t0 { right: calc(246px + var(--safe-right)); }
