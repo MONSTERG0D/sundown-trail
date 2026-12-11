@@ -43,6 +43,11 @@ export const TUNING = {
   bend: 0.05, // spine bend into a turn (degrees per degree/s of turning), scaled by speed
   slideMax: 0.16, // how far the shoulder blade may slide (m)
   aheadFront: 0.4, aheadHind: 0.44, // share of the stance a hoof lands ahead of its neutral point
+  // Part 25d: standing life: resting a hind leg on its toe (the hip drops, the head lowers, the ears go slack),
+  // pawing with a front hoof, looking around
+  rest: { after: [3, 7], hold: [8, 22], square: [4, 12], pitch: 42, roll: 4, drop: 0.015, head: 7, omega: 3, release: 9 },
+  paw: { every: [22, 55], scrapes: 3, period: 0.75, lift: 0.1, reach: 0.15 },
+  glance: { every: [3, 9], hold: [1.2, 3.5], yaw: 38, pitch: 10, omega: 4 },
 };
 
 const N = HBONES.length, DEG = Math.PI / 180, RAD = 180 / Math.PI;
@@ -126,6 +131,10 @@ export class HorseAnimator {
     this.tail = [{ x: 0, v: 0 }, { x: 0, v: 0 }, { x: 0, v: 0 }]; this.tailRoll = { x: 0, v: 0 }; this.mane = { x: 0, v: 0 };
     this.ears = [0, 0]; this.earT = [1, 2]; this.earTarget = [0, 0];
     this.rag = new Ragdoll(); this._idleT = 12; this.headLook = 0;
+    // Part 25d: standing life
+    this.rest = { leg: -1, w: { x: 0, v: 0 }, t: 4 + Math.random() * 4, on: false };
+    this.paw = { leg: -1, t: 0, next: 15 + Math.random() * 30 };
+    this.glance = { y: { x: 0, v: 0 }, p: { x: 0, v: 0 }, ty: 0, tp: 0, t: 2 + Math.random() * 4, on: false };
     this.ridden = false; // Added in Part 5: set by the horse system each frame (no grazing with a rider)
     this._fadePending = 0; this._fadeT = 0; this._fadeDur = 0; this._hasOut = false;
     this.onStep = null; this._prevStance = [true, true, true, true];
@@ -266,6 +275,17 @@ export class HorseAnimator {
           if (h.t >= 1) { h.mode = 'plant'; this._footfall(l, env); }
         }
         xf.toLocal(h.wx, h.wz, _w2); gx = _w2[0]; gz = _w2[1]; h.lx = gx; h.lz = gz; h.stance = h.mode !== 'step';
+        // Part 25d: a resting hind hoof tips onto its toe; a pawing front hoof scrapes the ground
+        h.lift = 0;
+        if (l === this.rest.leg) pitch = -TUNING.rest.pitch * DEG * this.rest.w.x;
+        if (l === this.paw.leg) {
+          const W = TUNING.paw, u = (this.paw.t / W.period) % 1, env1 = Math.min(1, this.paw.t / 0.25, (W.scrapes * W.period - this.paw.t) / 0.25);
+          const up = u < 0.45, k = up ? u / 0.45 : 1 - (u - 0.45) / 0.55;
+          gz -= W.reach * k * Math.max(0, env1); h.lift = (up ? W.lift * Math.sin(Math.PI * k * 0.5 + Math.PI * 0.5 * (1 - k)) * Math.sin(Math.PI * u / 0.45) : 0.004) * Math.max(0, env1);
+          pitch = (up ? -20 : -32) * DEG * Math.max(0, env1);
+          if (this._pawU !== undefined && this._pawU < 0.45 && u >= 0.45) this._footfall(l, env); // the scrape lands
+          this._pawU = u;
+        }
       }
       h.tgx = gx; h.tgz = gz; h.pitch0 = pitch;
       // terrain under the hoof
@@ -287,6 +307,7 @@ export class HorseAnimator {
     if (!gaitMode && !this._first && !this.hooves.some((h) => h.mode === 'step')) {
       let worst = -1, err = st.threshold;
       for (let l = 0; l < 4; l++) {
+        if (l === this.paw.leg || (l === this.rest.leg && this.rest.w.x > 0.05)) continue;
         const h = this.hooves[l], b = LEG2[l].base;
         xf.toWorld(b[0], b[2], _w2);
         const e = Math.hypot(h.wx - _w2[0], h.wz - _w2[1]);
@@ -302,7 +323,7 @@ export class HorseAnimator {
     const h = this.hooves[l], G = LEG2[l];
     // breakover rolls the hoof about its toe; otherwise about the coronet's ground point
     const c = Math.cos(pitch), sn = Math.sin(pitch);
-    let cy = h.g + CORONET_Y, cz = h.tgz;
+    let cy = h.g + CORONET_Y + (h.lift || 0), cz = h.tgz;
     if (pitch < 0) { const ty = cy + TOE[0], tz = cz + TOE[1], oy = -TOE[0], oz = -TOE[1]; cy = ty + oy * c - oz * sn; cz = tz + oy * sn + oz * c; }
     // fetlock = coronet − R(pitch)·(fetlock → coronet)
     const hy = G.hoof[1], hz = G.hoof[2];
@@ -328,6 +349,7 @@ export class HorseAnimator {
         const off = end === 0 ? -PIVOT_Z[0] * Math.sin(rock) : -PIVOT_Z[1] * Math.sin(rock);
         for (let l = end * 2; l < end * 2 + 2; l++) {
           const h = this.hooves[l], G = LEG2[l];
+          if ((l === this.rest.leg && this.rest.w.x > 0.15) || (l === this.paw.leg)) continue; // a resting or pawing leg carries nothing
           const down = h.stance || h.mode === 'plant';
           const slide = end === 0 ? this._slideFor(l, P) : 0;
           const dz = h.T[1] - (G.top[1] + slide), dz2 = dz * dz;
@@ -343,7 +365,7 @@ export class HorseAnimator {
           sw += wgt; sh += wgt * want;
         }
         const susp = PIVOT_Y[end] - crouch + air + off;
-        const target = Math.min(cap, (sh + TUNING.suspendW * susp) / (sw + TUNING.suspendW));
+        const target = Math.min(cap, (sh + TUNING.suspendW * susp) / (sw + TUNING.suspendW)) - (end === 1 ? TUNING.rest.drop * this.rest.w.x : 0);
         const spr = end === 0 ? this.body.f : this.body.r;
         if (this._snapBody) { spr.x = target; spr.v = 0; } else springStep(spr, target, TUNING.bodyOmega, dt);
       }
@@ -367,13 +389,16 @@ export class HorseAnimator {
     this.headLook += (look - this.headLook) * (1 - Math.exp(-4 * dt));
     // ---------- spine rounding (canter, gallop) and bend
     const flex = gaitWave(w, ph, 'flex', 'flexPh') * mw;
-    set(HB.front, -flex * 0.5, this.bendYaw * 0.5, 0); set(HB.rear, flex * 0.5, -this.bendYaw * 0.4, 0);
+    const rw = this.rest.w.x, rside = this.rest.leg >= 0 ? LEGS[this.rest.leg].side : 0; // Part 25d: the resting side's hip drops
+    set(HB.front, -flex * 0.5, this.bendYaw * 0.5, 0); set(HB.rear, flex * 0.5, -this.bendYaw * 0.4, -rside * TUNING.rest.roll * rw);
     // ---------- neck and head: the gait's swing, steadied against the body's pitch
     const nb = gaitWave(w, ph, 'neck', 'neckPh', 'neckN') * mw;
     const idle = (1 - mw), bp = bodyP;
-    set(HB.neck1, nb * 0.6 - bp * 0.45 - 4 * w[3] * mw + idle * Math.sin(this._time * 0.3) * 2, this.headLook * 0.4 + this.bendYaw * 0.6, 0);
-    set(HB.neck2, nb * 0.4 - bp * 0.3, this.headLook * 0.35, 0);
-    set(HB.head, -nb * 0.5 + 4 * w[3] * mw, this.headLook * 0.25, 0);
+    const gy = this.glance.y.x, gp = this.glance.p.x, doze = TUNING.rest.head * rw;
+    set(HB.neck1, nb * 0.6 - bp * 0.45 - 4 * w[3] * mw + idle * Math.sin(this._time * 0.3) * 2 - doze + gp * 0.4, this.headLook * 0.4 + this.bendYaw * 0.6 + gy * 0.45, 0);
+    set(HB.neck2, nb * 0.4 - bp * 0.3 - doze * 0.4 + gp * 0.3, this.headLook * 0.35 + gy * 0.35, 0);
+    set(HB.head, -nb * 0.5 + 4 * w[3] * mw + doze * 0.6 + gp * 0.3, this.headLook * 0.25 + gy * 0.2, 0);
+    this._standing(dt);
     // idle life: weight shifts, ear twitches, occasional graze or head shake (no grazing under a rider);
     // idle actions give way as soon as the horse moves off or a rider settles in
     const idleAct = this.action && (this.state === 'graze' || this.state === 'shake');
@@ -382,6 +407,38 @@ export class HorseAnimator {
       this._idleT -= dt;
       if (this._idleT <= 0) { this._idleT = TUNING.idleEvery[0] + Math.random() * (TUNING.idleEvery[1] - TUNING.idleEvery[0]); this.play(!this.ridden && Math.random() < 0.6 ? 'graze' : 'shake'); }
     } else if (this.moveW > 0.3) this._idleT = Math.max(this._idleT, 6);
+  }
+
+  /**
+   * Part 25d: what a standing horse does between the graze and the head shake: after a few seconds it rests a hind leg
+   * on the toe of its hoof (and later swaps legs or stands square), now and then paws the ground with a front hoof,
+   * and looks around. Anything that moves the horse ends it at once.
+   */
+  _standing(dt) {
+    const R = TUNING.rest, W = TUNING.paw, Gl = TUNING.glance, r = this.rest, still = !this.action && !this.rag.active && this.moveW < 0.05 && this.speed < 0.05;
+    const rnd = (a) => a[0] + Math.random() * (a[1] - a[0]);
+    if (!still) { r.on = false; r.t = rnd(R.after); this.paw.leg = -1; this.glance.ty = 0; this.glance.tp = 0; }
+    else {
+      r.t -= dt;
+      if (r.t <= 0) {
+        if (r.on) { r.on = false; r.swap = Math.random() < 0.5; r.t = r.swap ? 1 : rnd(R.square); } // ease out, then swap legs or stand square
+        else if (this.paw.leg < 0) { r.on = true; r.leg = r.swap ? (r.leg === 2 ? 3 : 2) : Math.random() < 0.5 ? 2 : 3; r.swap = false; r.t = rnd(R.hold); }
+      }
+      // pawing: impatient, more often under a rider
+      if (this.paw.leg >= 0) { this.paw.t += dt; if (this.paw.t >= W.scrapes * W.period) { this.paw.leg = -1; this._pawU = undefined; } }
+      else {
+        this.paw.next -= dt * (this.ridden ? 1.6 : 1);
+        if (this.paw.next <= 0 && r.w.x < 0.1) { this.paw.leg = Math.random() < 0.5 ? 0 : 1; this.paw.t = 0; this.paw.next = rnd(W.every); }
+      }
+      // glances
+      const g = this.glance; g.t -= dt;
+      if (g.t <= 0) {
+        if (g.on || Math.random() < 0.35) { g.on = false; g.ty = 0; g.tp = 0; g.t = rnd(Gl.every); }
+        else { g.on = true; g.ty = (Math.random() * 2 - 1) * Gl.yaw; g.tp = (Math.random() * 2 - 1) * Gl.pitch; g.t = rnd(Gl.hold); }
+      }
+    }
+    springStep(r.w, r.on && still ? 1 : 0, r.on && still ? R.omega : R.release, dt);
+    springStep(this.glance.y, this.glance.ty, Gl.omega, dt); springStep(this.glance.p, this.glance.tp, Gl.omega, dt);
   }
 
   /** The shoulder blade follows its front hoof a little (thoracic sling): z slide (m). */
@@ -453,6 +510,9 @@ export class HorseAnimator {
           // a planted hoof stepping back under the body: a small lift and fold
           const b = Math.sin(Math.PI * Math.min(1, h.t));
           a[2] += G.fold * st.knee * DEG * b; a[1] += (leg.front ? 1 : 0.5) * 8 * DEG * b; pitch -= 30 * DEG * b;
+        } else if (l === this.paw.leg && h.lift > 0.01) {
+          const b = h.lift / TUNING.paw.lift; // Part 25d: pawing folds the knee as the hoof lifts
+          a[2] += G.fold * 40 * DEG * b; a[1] += 10 * DEG * b;
         }
       }
       h.pitch = pitch;
@@ -497,8 +557,9 @@ export class HorseAnimator {
       if (this.earT[e] <= 0) { this.earT[e] = T.ears.twitchMin + Math.random() * (T.ears.twitchMax - T.ears.twitchMin); this.earTarget[e] = (Math.random() - 0.5) * 60; }
       this.ears[e] += (this.earTarget[e] - this.ears[e]) * (1 - Math.exp(-10 * dt));
     }
-    const pin = this.gait === 'gallop' ? -25 : 0;
-    mul(HB.earR, pin, -this.ears[0] * 0.6, 0); mul(HB.earL, pin, this.ears[1] * 0.6, 0);
+    const pin = this.gait === 'gallop' ? -25 : 0, slack = this.rest.w.x, gy = this.glance.y.x * 0.6;
+    mul(HB.earR, pin + 12 * slack, -this.ears[0] * 0.6 * (1 - slack) - 28 * slack + gy, -10 * slack);
+    mul(HB.earL, pin + 12 * slack, this.ears[1] * 0.6 * (1 - slack) + 28 * slack + gy, 10 * slack);
   }
 
   _blendOut(dt) {

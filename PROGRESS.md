@@ -2447,3 +2447,11 @@ Things Eli can own, change and make. Three new systems, each with a workshop scr
 - Sweat makes the body glossier as before.
 
 **Tests:** 89 node tests pass, including Part 25c (the file and its LODs, weights that sum to one on real bones, hooves on the ground hanging from the pasterns, every coat and LOD builds with two groups, a sock on the right fore only, the mane along the neck, and the procedural fallback). The node three stub gained typed attributes, groups and vertex normals for this.
+
+## Part 25d: a standing horse that looks alive (11 Dec 2026)
+
+(horse/HorseAnimator.js `_standing`, TUNING.rest, .paw, .glance)
+- **Resting a hind leg:** after a few seconds still, the horse tips one hind hoof onto its toe. That leg stops carrying weight, so its hock and stifle soften. The hip on that side drops, the head lowers a little and the ears go slack and sideways. After a while it swaps legs or stands square again.
+- **Pawing:** now and then (more often with a rider waiting) it lifts a front hoof, folds the knee and scrapes the ground three times; each scrape is heard.
+- **Looking around:** the neck and head turn to look at things and back, and the ears turn with the head.
+- Anything that moves the horse ends all of this at once. Grazing and head shakes are unchanged.
