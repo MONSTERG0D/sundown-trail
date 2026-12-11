@@ -451,3 +451,19 @@ body { overscroll-behavior: none; -webkit-user-select: none; user-select: none; 
   .sd-photo-thumb { width: 150px; }
 }
 .sd-photo-wrap.sd-collapsed .sd-photo-head { flex-direction: row-reverse; justify-content: flex-end; }
+
+/* Part 25f: the Trading Post (gold store) and the title-screen ad banner */
+.sd-gold { width: min(920px, 94vw); max-height: 92vh; display: flex; flex-direction: column; gap: calc(10 * var(--s)); }
+.sd-gold .sd-book-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.sd-gold-balance { font-family: var(--font-display, 'Rye', serif); font-size: calc(20 * var(--s)); color: #a8741a; white-space: nowrap; }
+.sd-gold-balance::before { content: '◉ '; color: #d4a84a; }
+.sd-gold-body { overflow: auto; flex: 1 1 auto; min-height: 0; padding-right: 4px; }
+.sd-gold-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: calc(10 * var(--s)); }
+.sd-gold-card { border: 1px solid rgba(60, 40, 20, 0.25); border-radius: 6px; padding: calc(10 * var(--s)); background: rgba(255, 248, 230, 0.35); display: flex; flex-direction: column; gap: 6px; }
+.sd-gold-card.sd-owned { border-color: rgba(168, 116, 26, 0.6); background: rgba(212, 168, 74, 0.12); }
+.sd-gold-card .sd-button { margin-top: auto; }
+.sd-gold-card-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.sd-gold-price { color: #8a5a12; font-weight: 600; white-space: nowrap; }
+.sd-gold-foot { flex-direction: row; justify-content: flex-end; gap: 10px; }
+.sd-ad-banner { position: fixed; left: 50%; bottom: calc(6px + var(--safe-bottom, 0px)); transform: translateX(-50%); width: min(728px, 96vw); min-height: 50px; z-index: 30; pointer-events: auto; }
+.sd-ad-banner[hidden] { display: none; }

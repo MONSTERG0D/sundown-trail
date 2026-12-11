@@ -194,7 +194,7 @@ await test('loader: present modules register, missing ones fall back', async () 
   assert.deepEqual(registered, [['base', 5]]);
   assert.equal(g.sys('terrain').getHeightAt(5, 5), 0);
   assert.equal(g.sys('somethingNew').anyMethod(), null);
-  assert.equal(MODULES.length, 49); assert.equal(new Set(MODULES.map((m) => m.id)).size, 49); // Part 18: railroad, density, trains, traffic, vehicles; Part 20: wardrobe; Part 21: activities; Part 22: garage, gunsmith, homestead; Part 23: romance
+  assert.equal(MODULES.length, 50); assert.equal(new Set(MODULES.map((m) => m.id)).size, 50); // Part 18: railroad, density, trains, traffic, vehicles; Part 20: wardrobe; Part 21: activities; Part 22: garage, gunsmith, homestead; Part 23: romance; Part 25f: gold
   for (const m of MODULES) assert.ok(FALLBACKS[m.id], `fallback for ${m.id}`);
 });
 await test('data: honor tiers, item catalog, pelts, ranch total', () => {
@@ -638,6 +638,54 @@ await test('horse body modelled in Blender (Part 25c): file, weights, coats, man
     const old = buildHorseGeometry(resolveHorse({ seed: 'juniper' }), HLODS[1]);
     assert.equal(old.groups.length, 0); old.dispose();
   } finally { HORSE_MODEL.lods = saved.lods; HORSE_MODEL.header = saved.header; }
+});
+await test('gold and the Trading Post (Part 25f): purse, daily streak, ad limits, packs credited once, catalogue', async () => {
+  const { default: GoldSystem, TUNING: GT } = await import('../../src/store/Gold.js');
+  const { MONETIZATION } = await import('../../src/data/monetization.js');
+  const { GOLD_STORE, STORE_TABS } = await import('../../src/data/goldStore.js');
+  const { COATS: C2, BREEDS: B2 } = await import('../../src/horse/rig/Coats.js');
+  const { Storage: St } = await import('../../src/core/Storage.js');
+  St.remove(GT.key);
+  const events = []; const g = fakeGame(); g.events = { emit: (n, d) => events.push([n, d]), on: () => {} }; g.state = 'title';
+  const G = new GoldSystem(g);
+  assert.equal(G.balance, GT.startGold);
+  G.earn(10, 'test'); assert.equal(G.balance, GT.startGold + 10);
+  assert.equal(G.spend(1e6), false); assert.ok(G.spend(20)); assert.equal(G.balance, GT.startGold - 10);
+  assert.ok(events.some(([n]) => n === 'gold:changed'));
+  // daily: once a day, day 1 pays the first amount
+  assert.ok(G.dailyReady); const before = G.balance; assert.ok(G.claimDaily()); assert.equal(G.balance, before + MONETIZATION.daily[0]);
+  assert.equal(G.claimDaily(), false);
+  // rewarded ads: a cooldown after each, and a daily cap
+  assert.equal(G.adWait(), 0);
+  G.state.ads = { day: null, count: 0, last: Date.now() }; assert.ok(G.adWait() > 0);
+  const d = new Date(), key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  G.state.ads = { day: key, count: MONETIZATION.rewarded.perDay, last: 0 }; assert.equal(G.adWait(), -1);
+  // a gold pack is credited once per purchase token (a replay after a restart changes nothing); pending is not credited
+  const pack = MONETIZATION.goldPacks.find((p) => p.id === 'gold_650'), b0 = G.balance;
+  G._native('billing', { type: 'purchase', state: 'purchased', id: 'gold_650', token: 'tok1', quantity: 1 });
+  assert.equal(G.balance, b0 + pack.gold + pack.bonus);
+  G._native('billing', { type: 'purchase', state: 'purchased', id: 'gold_650', token: 'tok1', quantity: 1 });
+  assert.equal(G.balance, b0 + pack.gold + pack.bonus);
+  G._native('billing', { type: 'purchase', state: 'pending', id: 'gold_120', token: 'tok2' });
+  assert.equal(G.balance, b0 + pack.gold + pack.bonus);
+  G._native('billing', { type: 'products', items: [{ id: 'gold_120', price: '₹89.00' }] }); assert.equal(G.prices.gold_120, '₹89.00');
+  // the purse is kept outside the save slots
+  const again = new GoldSystem(g); assert.equal(again.balance, G.balance); assert.ok(again.state.granted.includes('tok1'));
+  // new places pay once per device (even across new games); perfect pelts pay a few times a day
+  const v0 = G.balance, place = Object.keys(WORLD.locations).find((k) => WORLD.locations[k].type !== 'edge');
+  G._discovered(place); assert.equal(G.balance, v0 + MONETIZATION.earn.firstVisit);
+  G._discovered(place); assert.equal(G.balance, v0 + MONETIZATION.earn.firstVisit);
+  const p0 = G.balance; for (let k = 0; k < MONETIZATION.earn.perfectPeltPerDay + 5; k++) G._perfectPelt();
+  assert.equal(G.balance, p0 + MONETIZATION.earn.perfectPelt * MONETIZATION.earn.perfectPeltPerDay);
+  // shortcuts wait for the trail; unknown items are refused
+  const pardon = GOLD_STORE.find((i) => i.id === 'pardon'); assert.ok(G.blocked(pardon));
+  assert.equal(G.buy('nothing'), false);
+  // the catalogue: every tab has goods, ids are unique, prices positive; exclusive horses exist and never appear at random
+  for (const [t] of STORE_TABS.filter(([t]) => t !== 'gold')) assert.ok(GOLD_STORE.some((i) => i.tab === t), t);
+  assert.equal(new Set(GOLD_STORE.map((i) => i.id)).size, GOLD_STORE.length);
+  for (const i of GOLD_STORE) { assert.ok(i.price > 0 && i.name && i.text, i.id); if (i.horse) { assert.ok(C2[i.horse.coat]?.exclusive, i.id); assert.ok(B2[i.horse.breed], i.id); } }
+  for (let k = 0; k < 60; k++) { const h = resolveHorse({ seed: `random${k}` }); assert.ok(!C2[h.coat].exclusive && !B2[h.breed].exclusive, `${h.coat}/${h.breed}`); }
+  St.remove(GT.key);
 });
 
 console.log('combat (Part 6)');

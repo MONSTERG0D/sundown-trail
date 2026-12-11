@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -15,6 +16,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 import android.window.OnBackInvokedDispatcher;
 
 import androidx.webkit.WebViewAssetLoader;
@@ -28,11 +30,15 @@ import androidx.webkit.WebViewAssetLoader;
  *
  * The phone's back gesture opens and closes the pause menu (window.sundownBack in the game); on the title screen it
  * sends the app to the background. Leaving the app saves and pauses the game (window.sundownPause).
+ *
+ * Part 25f: gold packs (Google Play Billing) and ads (AdMob: a banner on the title screen, rewarded ads for gold)
+ * live in Monetization, reached from the game as window.SundownNative. The game itself still needs no connection.
  */
 public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final String START = "https://" + HOST + "/assets/game/index.html";
     private WebView web;
+    private Monetization money;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -75,8 +81,17 @@ public class MainActivity extends Activity {
             }
         });
         web.setWebChromeClient(new WebChromeClient());
-        setContentView(web);
+        // Part 25f: the WebView fills the screen; the title-screen banner sits over its bottom edge when shown
+        FrameLayout root = new FrameLayout(this);
+        root.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        FrameLayout bannerBox = new FrameLayout(this);
+        bannerBox.setVisibility(View.GONE);
+        root.addView(bannerBox, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        setContentView(root);
+        money = new Monetization(this, web, bannerBox);
+        web.addJavascriptInterface(money.bridge, "SundownNative");
         web.loadUrl(START);
+        money.start();
         hideSystemBars();
 
         if (Build.VERSION.SDK_INT >= 33) {
@@ -126,6 +141,7 @@ public class MainActivity extends Activity {
             web.evaluateJavascript("window.sundownPause && window.sundownPause()", null);
             web.onPause();
         }
+        if (money != null) money.onPause();
         super.onPause();
     }
 
@@ -136,11 +152,13 @@ public class MainActivity extends Activity {
             web.onResume();
             web.evaluateJavascript("window.sundownResume && window.sundownResume()", null);
         }
+        if (money != null) money.onResume();
         hideSystemBars();
     }
 
     @Override
     protected void onDestroy() {
+        if (money != null) { money.onDestroy(); money = null; }
         if (web != null) {
             web.destroy();
             web = null;

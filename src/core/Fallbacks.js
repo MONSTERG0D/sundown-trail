@@ -93,6 +93,7 @@ export const FALLBACKS = {
   homestead: { open: no, start: no, help: no, repaint: no, plot: none, plots: [] }, // Part 22
   romance: { open: no, available: no, affection: () => 0, stage: () => 'stranger', stageName: () => '', scheduleFor: none, dateOpen: no, partner: null, spouse: null, state: {} }, // Part 23
   hud: {}, map: {}, menus: {},
+  gold: { balance: 0, earn: () => 0, spend: no, buy: no, owns: no, open: noop, claimDaily: no, watchAd: async () => false, dailyReady: false }, // Part 25f
   missions: { active: null, register: noop, start: no, complete: noop, fail: noop, available: empty },
   encounters: { active: null, trigger: no },
   photo: {},

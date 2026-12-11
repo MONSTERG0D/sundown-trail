@@ -1,4 +1,4 @@
-# Sundown Trail: Google Play listing (Part 17)
+# Sundown Trail: Google Play listing (Part 17, updated for Part 25f: gold packs and ads)
 
 Everything to paste into Play Console. Graphics are in this folder.
 
@@ -41,9 +41,13 @@ THE STORY
 • Eight story missions, plus side jobs, strangers in need, bounties and twelve kinds of road encounter.
 • Your choices decide how it ends.
 
+THE TRADING POST
+• Earn gold on the trail: missions, encounters, legendary hunts and a daily reward.
+• Spend it on exclusive horses, engraved guns, outfits and handy shortcuts, or buy gold to get there sooner.
+
 ALSO
 • Photo mode: freeze time, move the camera and add filters, depth of field and a parchment border.
-• Plays fully offline. No ads, no in-app purchases, no account, and no data collected.
+• Plays offline, no account needed. No ads ever interrupt play: just a banner on the title screen and short videos you can choose to watch for gold.
 • Touch controls you can rearrange, plus gamepad support.
 • Graphics settings from Low to High.
 
@@ -67,16 +71,23 @@ Made by THE AAMIR SHEIKH. Every model, texture, animation, sound and piece of mu
 
 **Privacy policy:** the URL above.
 
-**Ads:** No, my app does not contain ads.
+**Ads:** **Yes, my app contains ads** (a banner on the title screen and opt-in rewarded videos, from Google AdMob).
 
 **App access:** All functionality is available without special access.
 
 **Target audience and content:** 16–17 and 18 and over. Don't tick any younger age group: the game has gunfights, so it isn't for children, and ticking under-13 brings in the Families policy.
 
-**Data safety:**
-- Does your app collect or share any of the required user data types? **No.**
-- The app has no internet permission. Saves stay on the phone. There are no analytics, no accounts and no ads.
-- So the summary reads "No data collected" and "No data shared".
+**Data safety** (from version 1.1, because of AdMob and Google Play Billing; see Google's AdMob guide, developers.google.com/admob/android/privacy/play-data-disclosure):
+- Does your app collect or share any of the required user data types? **Yes.**
+- Is all of the user data collected by your app encrypted in transit? **Yes** (the ads SDK uses TLS; billing goes through Google Play).
+- Do you provide a way for users to request that their data is deleted? There are no accounts and the game keeps nothing on a server. Answer **No**; players can reset or delete their advertising ID in Android settings.
+- Data types to tick, each **Collected** and **Shared** (with Google, by the ads SDK), not ephemeral, **required** (ads can't be turned off, though consent limits them), purposes **Advertising or marketing**, **Analytics**, **Fraud prevention, security, and compliance**:
+  - **Location › Approximate location** (estimated from the IP address)
+  - **App activity › App interactions** (app launches, taps, ad views)
+  - **App info and performance › Crash logs** and **Diagnostics**
+  - **Device or other IDs** (advertising ID, app set ID)
+- And **Financial info › Purchase history**: **Collected**, **not shared**, purpose **App functionality** (Google Play Billing tells the game which gold pack was bought).
+- Saves, settings and the gold purse still stay on the phone.
 
 **Government apps:** No. **Financial features:** None. **Health:** No. **News:** No.
 
@@ -88,6 +99,6 @@ Made by THE AAMIR SHEIKH. Every model, texture, animation, sound and piece of mu
 - Language: mild ("damn"-level) if any. Check the dialogue you've written, and answer No if there's none.
 - Controlled substances: **alcohol**. The saloon sells whiskey and Eli can get drunk.
 - Gambling: No (no real or simulated betting).
-- User interaction / user-generated content: No. Digital purchases: No.
+- User interaction / user-generated content: No. Digital purchases: **Yes** (gold packs; nothing random, no loot boxes). The rating will show "In-Game Purchases".
 - Shares location: No.
 - Expect roughly **PEGI 16 / ESRB Teen–Mature / IARC 16+**. Whatever the questionnaire gives is the rating.

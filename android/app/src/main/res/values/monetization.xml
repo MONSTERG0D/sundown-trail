@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Sundown Trail (Part 25f): AdMob ids. These are Google's TEST ids: they show test ads and earn nothing.
+  Before publishing, create the app and two ad units (a banner and a rewarded ad) in AdMob (apps.admob.com)
+  and paste your own ids here. Never click your own live ads.
+-->
+<resources>
+    <string name="admob_app_id" translatable="false">ca-app-pub-3940256099942544~3347511713</string>
+    <string name="admob_banner_id" translatable="false">ca-app-pub-3940256099942544/9214589741</string>
+    <string name="admob_rewarded_id" translatable="false">ca-app-pub-3940256099942544/5224354917</string>
+</resources>

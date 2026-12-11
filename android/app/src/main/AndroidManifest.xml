@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Sundown Trail (Part 17). No INTERNET permission: everything is inside the app. -->
+<!-- Sundown Trail (Part 17). The game itself is inside the app and plays offline. Part 25f: INTERNET is for ads
+     (AdMob, behind Google's consent form) and gold packs (Google Play Billing adds its own permission). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -16,6 +20,11 @@
         android:largeHeap="true"
         android:supportsRtl="true"
         android:theme="@style/Theme.SundownTrail">
+
+        <!-- Part 25f: your AdMob app id (res/values/monetization.xml; Google's test id until you replace it) -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="@string/admob_app_id" />
 
         <activity
             android:name=".MainActivity"

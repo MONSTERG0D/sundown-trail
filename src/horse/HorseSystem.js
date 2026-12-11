@@ -454,8 +454,14 @@ export default class HorseSystem extends System {
       bond: { ...h.bond }, health: h.health, stamina: h.stamina, mounted: h.rider === this.game.player };
   }
   deserialize(d) {
-    const h = this.playerHorse;
+    let h = this.playerHorse;
     if (!d || !h) return;
+    // Part 25f: a horse bought at a livery or the Trading Post comes back as itself (it used to load as a bay mustang)
+    const L = d.look;
+    if (L && L.seed && (L.seed !== h.look.seed || L.coat !== h.look.coat || L.breed !== h.look.breed)) {
+      const old = h, nh = this.createHorse({ seed: L.seed, name: d.name || old.name, coat: L.coat, breed: L.breed });
+      if (nh) { this.setPlayerHorse(nh); this.stabled = (this.stabled || []).filter((x) => x !== old); old.dispose(); h = nh; }
+    }
     if (Array.isArray(d.position)) { h.position.fromArray(d.position); h.animator.teleported(); }
     if (typeof d.yaw === 'number') h.yaw = d.yaw;
     if (d.bond) { h.bond.level = d.bond.level || 1; h.bond.xp = d.bond.xp || 0; }

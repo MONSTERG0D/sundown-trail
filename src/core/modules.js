@@ -44,6 +44,7 @@ export const MODULES = Object.freeze([
   { id: 'hud', file: 'ui/HUD.js', part: 14, order: 70 },
   { id: 'map', file: 'ui/MapScreen.js', part: 14, order: 71 },
   { id: 'menus', file: 'ui/Menus.js', part: 14, order: 72 },
+  { id: 'gold', file: 'store/Gold.js', part: 25, order: 73 }, // Added in Part 25f: gold, the Trading Post, gold packs and ads
   { id: 'missions', file: 'missions/MissionSystem.js', part: 15, order: 75 },
   { id: 'encounters', file: 'missions/Encounters.js', part: 15, order: 76 },
   { id: 'photo', file: 'ui/PhotoMode.js', part: 16, order: 80 },

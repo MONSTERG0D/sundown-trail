@@ -42,13 +42,22 @@ Useful extras:
 
 ## Android app (Google Play)
 
-The `android/` folder is an Android Studio project (plain Java) that wraps the game in a full-screen, fully offline WebView app: `com.theaamirsheikh.sundowntrail`, Android 8.0+ (minSdk 26), targeting API 36. It asks for no permissions, not even internet.
+The `android/` folder is an Android Studio project (plain Java) that wraps the game in a full-screen WebView app that plays offline: `com.theaamirsheikh.sundowntrail`, Android 8.0+ (minSdk 26), targeting API 36. Since Part 25f (version 1.1) it asks for internet access, used only for ads and gold packs.
 
 - Every build copies `index.html`, `style.css`, `src/`, `assets/` and `vendor/` into the app, so you never copy game files by hand. `vendor/` holds three.js r160 and the Rye font for offline use; the website keeps using the CDN.
 - The phone's back gesture opens and closes the pause menu (`window.sundownBack`); leaving the app saves and pauses (`window.sundownPause`).
 - To build: open `E:\sundown-trail\android` in Android Studio, let it sync, press Run with a phone plugged in. For the Play Store, build a signed `.aab` (keep the `.jks` key outside this folder and never commit it).
 - **android/ANDROID_RELEASE.md** is the full step-by-step guide: signing, the Play developer account, the 14-day closed test with 12 testers, and updates.
 - `store/` has the listing text, icon, feature graphic and screenshots; `privacy.html` is the privacy policy (theaamirsheikh.com/sundown-trail/privacy.html).
+
+## Gold, the Trading Post and ads
+
+**Gold** is the game's second currency, next to dollars. The purse is kept on the device outside the save slots (`sundown.gold.v1`), so a new game or a deleted save keeps it. Everything is tuned in `src/data/monetization.js` (packs, the reward video, the daily streak, what the trail pays) and `src/data/goldStore.js` (the goods).
+
+- **Earning:** 20 per story mission, 4 per road encounter, 10 for each place found for the first time (once per device), 3 for a three-star pelt (up to 10 a day), a daily reward (10, 12, 14, 16, 18, 20, then 40 on day 7 of a streak), and a reward video: 15 gold, up to 12 a day, 4 minutes apart.
+- **Buying (Android app):** four gold packs through Google Play Billing (`gold_120`, `gold_650`, `gold_1400`, `gold_3600`). A pack is credited once per purchase token and then consumed, so a pack paid for while the app was closed arrives the next time it starts.
+- **Spending (Trading Post, from the title or pause menu):** shortcuts (a pardon, ammunition, tonics, horse care, $75 of credit, gun parts), four outfits, four horses found nowhere else (buckskin quarter horse Dusty, appaloosa Spirit, black Friesian Nightshade, white Arabian Sultan) and four engraved guns.
+- **Ads:** a banner on the title screen only, and the reward video the player chooses to watch. Nothing interrupts play. In the app they come from AdMob behind Google's consent form (`android/.../Monetization.java`, reached from the game as `window.SundownNative`, see `src/store/Native.js`); on the website from AdSense once `web.adsenseClient` is set. The ad ids are Google's test ids until you replace them: **android/ANDROID_RELEASE.md, section 10** walks through Play Console products, AdMob, consent and app-ads.txt.
 
 ## Controls
 

@@ -62,6 +62,7 @@ export default class Menus extends System {
       ui.button('Continue', () => g.continueGame(), { disabled: !latest, primary: !!latest }),
       ui.button('New game', () => (latest ? ui.openScreen('confirm', { text: 'Start a new game? Your saves are kept.', yes: 'Ride out', onYes: () => g.newGame() }) : g.newGame()), { primary: !latest }),
       ui.button('Load game', () => ui.openScreen('saveload', { mode: 'load' }), { disabled: !latest }),
+      ...(g.get('gold') ? [ui.button(`Trading Post · ${g.get('gold').balance} gold`, () => g.get('gold').open())] : []), // Part 25f
       ui.button('Settings', () => ui.openScreen('settings')),
       ui.button('Credits', () => ui.openScreen('credits')),
     );
@@ -85,6 +86,7 @@ export default class Menus extends System {
       ...(g.get('map') ? [ui.button('Map', () => openOver('map'))] : []),
       ...(g.get('hud') ? [ui.button('Journal', () => openOver('journal')), ui.button('Satchel', () => openOver('satchel'))] : []),
       ...(g.get('photo') ? [ui.button('Photo mode', () => g.get('photo').open())] : []), // Part 16
+      ...(g.get('gold') ? [ui.button(`Trading Post · ${g.get('gold').balance} gold${g.get('gold').dailyReady ? ' ★' : ''}`, () => g.get('gold').open(g.get('gold').dailyReady ? 'gold' : undefined))] : []), // Part 25f
       ui.button('Save game', () => ui.openScreen('saveload', { mode: 'save' })),
       ui.button('Load game', () => ui.openScreen('saveload', { mode: 'load' })),
       ui.button('Settings', () => ui.openScreen('settings')),

@@ -2477,3 +2477,34 @@ Things Eli can own, change and make. Three new systems, each with a workshop scr
 Trees, props and grass change on the next load; people, animals and travelers follow at once.
 
 **Bug fixed:** since Part 18, wildlife's spawn interval, spawn distances and despawn distances sat inside a comment, so after the starting animals no new ones ever appeared and nothing despawned. Animals now keep coming and going as you travel. A scan of every TUNING block found no other setting lost this way.
+
+## Part 25f: gold, the Trading Post and ads (11 Dec 2026)
+
+**Gold** (store/Gold.js, data/monetization.js, data/goldStore.js) is a second currency beside dollars. The purse lives on the device outside the save slots (`sundown.gold.v1`: balance, owned goods, credited purchase tokens, places that have paid, the daily streak, today's ads), so a new game keeps it; each save only notes the balance. New players start with 50.
+
+| Earned by | Gold |
+|---|---|
+| A story mission | 20 |
+| A road encounter resolved | 4 |
+| A place found for the first time (once per device, even across new games) | 10 |
+| A three-star pelt | 3, up to 10 a day |
+| Daily visit (streak, day 1 → 7) | 10, 12, 14, 16, 18, 20, 40 |
+| A reward video the player chooses | 15, up to 12 a day, 4 min apart |
+| Gold packs (Android, Google Play) | 120 · 600+50 · 1,200+200 · 3,000+600 |
+
+**The Trading Post** (title menu and pause menu; ★ in the pause menu when the daily gold is ready): five tabs.
+- **Shortcuts:** a governor's pardon (clears the bounty; only when wanted), a crate of cartridges, a case of tonics, horse care (only with a horse nearby), $75 of store credit, six gun parts.
+- **Looks:** four outfits (Midnight rider, Riverboat gambler, Desert drifter, Federal marshal). Owned outfits can be worn again at any time.
+- **Horses:** four horses found nowhere else: Dusty (buckskin quarter horse), Spirit (appaloosa, with the spotted blanket), Nightshade (black Friesian), Sultan (white Arabian). They arrive beside you and become your horse. Their coats and breeds are marked exclusive and never appear on random horses.
+- **Guns:** four engraved guns (gilded revolver, silver repeater "Saint", black shotgun "Widow", copper rifle) built from gunsmith parts, ready to wear on the hip or back.
+- **Get gold:** the daily reward, the reward video, how the trail pays, and the gold packs.
+
+**Android** (version 1.1.0, versionCode 2): `Monetization.java` adds Google Play Billing 9.2.1 (one-time consumable packs; a pack is credited once per purchase token, then consumed; packs paid while the app was closed are delivered on the next start; pending payments wait), AdMob 25.5.0 (an anchored adaptive banner only while the title screen is up; rewarded ads only on the player's tap) and Google's consent form (UMP 4.0.0; "Ad privacy choices" in the Trading Post where the law needs it). The game reaches it as `window.SundownNative`; replies come back through `window.sundownNative(kind, json)` (src/store/Native.js). The manifest now asks for INTERNET and ACCESS_NETWORK_STATE; the game itself still plays offline. Ad ids in `res/values/monetization.xml` are Google's test ids until replaced. ANDROID_RELEASE.md section 10 covers the Play Console products, licence testers, AdMob, the consent message and app-ads.txt; `store/listing.md` has the new Ads, Data safety and content-rating answers; `privacy.html` explains what AdMob and Play Billing handle.
+
+**Website:** AdSense hooks (a display banner on the title, H5 Games Ads `adBreak` for the reward video) stay off until `web.adsenseClient` is set in data/monetization.js. Gold packs aren't sold on the web.
+
+**Which ads pay best** (sources consulted Dec 2026: mwm.ai, appfollow.io, monetizemore.com, megadigital.ai, blog.playio.co, cas.ai, appalize, pocketgamer.biz): rewarded video earns far more per thousand views than banners (US roughly $10–30 against $0.10–2; India Android roughly $1–5 against $0.30–1), and players choose it, so it costs no goodwill. Start with AdMob; once there are a few thousand players a day, add mediation (InMobi tends to pay better in India; AppLovin MAX is the most used mediation among top-grossing games; networks claim 30–100% uplift, which should be tested, not assumed). Web reward-video networks other than AdSense mostly want 5,000+ daily players.
+
+**Fix:** a saved player horse whose seed, coat or breed differ from the one built at load (any horse bought at a livery or in the Trading Post) is now rebuilt on load instead of coming back as a bay mustang.
+
+Tests: one new node test (purse, earning, daily streak, ad limits, packs credited once per token, pending payments, catalogue checks, exclusive coats never random); 90 pass.

@@ -1,6 +1,6 @@
 # Sundown Trail on Google Play: step by step
 
-The `android` folder is a complete Android Studio project. It wraps the game in a full-screen, fully offline app (`com.theaamirsheikh.sundowntrail`, Android 8.0 and up, targeting Android 16 / API 36 as Google Play requires). Every build copies the current game from the folder above (`index.html`, `style.css`, `src/`, `assets/`, `vendor/`), so you never copy game files by hand.
+The `android` folder is a complete Android Studio project. It wraps the game in a full-screen app that plays offline (`com.theaamirsheikh.sundowntrail`, Android 8.0 and up, targeting Android 16 / API 36 as Google Play requires). Every build copies the current game from the folder above (`index.html`, `style.css`, `src/`, `assets/`, `vendor/`), so you never copy game files by hand.
 
 Allow an afternoon for steps 1–4. Steps 5–9 run over about three weeks, mostly waiting: Google checks your identity, testers play for 14 days, then Google reviews the app.
 
@@ -25,7 +25,8 @@ Allow an afternoon for steps 1–4. Steps 5–9 run over about three weeks, most
    - New game works, and the touch controls appear.
    - The back gesture opens the pause menu and the same gesture closes it.
    - Leave the app and come back: you land in the pause menu and **Continue** has your save.
-   - Airplane mode changes nothing: the game needs no internet.
+   - Airplane mode: the game plays normally. Only the title-screen banner, the reward videos and gold packs need a connection.
+   - The title screen shows a banner marked **Test Ad**, and **Trading Post › Gold › Watch** plays a test video and pays 15 gold (see section 10).
 
 ## 4. Make your signing key and build the release bundle (.aab)
 Google Play only accepts a signed **Android App Bundle**.
@@ -73,6 +74,35 @@ After 14 days with 12+ testers, the Play Console **Dashboard** shows **Apply for
 1. **Production › Create new release** › add the bundle from the closed test (or a newer one) › release notes › **Review** › **Start rollout to Production**.
 2. The first review usually takes a few days. You'll get an email when Sundown Trail is live.
 
+## 10. Gold packs and ads (version 1.1, Part 25f)
+The app sells gold through **Google Play Billing** and shows ads through **Google AdMob**: a banner on the title screen only, and reward videos the player chooses to watch for gold. Nothing interrupts play. Until you do the steps below, the app uses Google's **test** ad ids (they show "Test Ad" and earn nothing) and the gold packs show no price.
+
+**Gold packs (Play Console)**
+1. Play Console needs a **payments profile** before you can sell anything: **Settings › Payments profile** (or **Monetize › Monetization setup**), and set it up with your bank account for payouts. Google keeps a service fee from each sale (see Play Console's fee page for the current rate).
+2. Upload a build that includes the billing library (version 1.1 or later) to a testing track first. Play Console asks for this before it lets you create products.
+3. **Monetize › Products › One-time products › Create** four products with exactly these ids, each with one **Buy** purchase option:
+   | Product id | Name | Suggested price (India) |
+   | --- | --- | --- |
+   | `gold_120` | A pouch of gold (120) | ₹89 |
+   | `gold_650` | A saddlebag of gold (650) | ₹399 |
+   | `gold_1400` | A strongbox of gold (1,400) | ₹799 |
+   | `gold_3600` | A bank vault of gold (3,600) | ₹1,799 |
+   Let Play convert the price for other countries. The ids, amounts and bonuses live in `src/data/monetization.js`; if you change one there, change it here too. Activate each product.
+4. **Settings › License testing**: add your own and your testers' Google accounts. Their purchases use test cards and charge nothing. Buy each pack once with a test account: the gold arrives, and the game consumes the purchase so the pack can be bought again.
+
+**Ads (AdMob)**
+1. Sign in at **admob.google.com** with the same Google account and create the AdMob account (it links to an AdSense payments account; you're paid each month once earnings pass the payment threshold, about US$100 or the local equivalent).
+2. **Apps › Add app** › Android › "Is the app listed on a supported app store?" **No** for now (link it to the Play listing once it's live). Copy the **App ID** (`ca-app-pub-…~…`).
+3. **Ad units › Add ad unit**: one **Banner** ("Title banner") and one **Rewarded** ("Gold for a video", reward 15 gold). Copy both unit ids (`ca-app-pub-…/…`).
+4. Paste the three ids into `android/app/src/main/res/values/monetization.xml`, replacing the test ids. **Never tap your own live ads**: AdMob closes accounts for it. To keep seeing test ads on your own phone, add it under **Settings › Test devices** in AdMob.
+5. **Privacy & messaging › European regulations › Create message** and publish it. The app already shows Google's consent form where the law requires it (EEA, UK, Switzerland), and the Trading Post shows **Ad privacy choices** there.
+6. Put an **app-ads.txt** file at `https://theaamirsheikh.com/app-ads.txt` with the line AdMob shows you (**Apps › View all apps › app-ads.txt**), and set the website on the Play listing. Without it, many advertisers won't bid.
+7. In Play Console, update **App content › Ads** to *Yes* and the **Data safety** form, both as written in `store/listing.md`, and raise `versionCode` before uploading.
+
+**Which ads earn most:** reward videos earn far more per view than banners (roughly ₹80–400 per 1,000 views in India against ₹25–80 for banners, and several times that in the US), and players choose them, so they don't hurt reviews. Start with AdMob alone. Once there are a few thousand players a day, add **mediation** (AdMob mediation with networks such as InMobi or AppLovin, or AppLovin MAX) so several networks bid for each ad; the networks claim 30–100% more, so test it on your own numbers.
+
+**The website version:** ads there come from **AdSense** (H5 Games Ads, the Ad Placement API, for the reward video; a normal display unit for the title banner). Apply at adsense.google.com with theaamirsheikh.com, then request H5 Games Ads access. When approved, put your `ca-pub-…` id and the banner slot in `src/data/monetization.js` (`web.adsenseClient`, `web.bannerSlot`) and set `web.test` to `false`. Gold packs aren't sold on the website; it says they're in the Android app.
+
 ---
 
 ## Updates
@@ -86,4 +116,6 @@ After 14 days with 12+ testers, the Play Console **Dashboard** shows **Apply for
 - **Black screen in the app:**
   1. Update **Android System WebView** and **Chrome** on the phone from the Play Store (the game runs in the phone's WebView, which needs WebGL 2).
   2. Then in Android Studio: **View › Tool Windows › Logcat** and filter on `chromium` to see the error.
+- **No ads in the app:** it's normal for the first minutes after install, with no connection, or if the player declined the consent form in the EEA/UK. With real ids, new ad units can take an hour or so to start filling. Logcat filtered on `Ads` shows the reason.
+- **Gold packs show no price:** the products aren't created or active in Play Console yet, the app wasn't installed from Play (test with a build from a testing track), or the account isn't a licence tester.
 - **Debugging the game inside the app:** with the phone plugged in, open `chrome://inspect` in Chrome on the PC to inspect the app's WebView. It's on in debug builds.

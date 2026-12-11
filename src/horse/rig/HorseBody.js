@@ -71,12 +71,19 @@ function palette(look) {
   const c = (h) => new THREE.Color(h);
   const body = c(look.body), mane = c(look.mane), white = c('#ece6dc'), hoof = c('#3a332c'), hoofLight = c('#9a8a70');
   const points = look.points ? c(look.points) : body.clone().multiplyScalar(0.8);
-  const muzzle = body.clone().lerp(c('#1e1814'), 0.55);
+  const muzzle = look.muzzle ? c(look.muzzle) : body.clone().lerp(c('#1e1814'), 0.55);
   return {
     c, body, mane, white, hoof, hoofLight, points, muzzle, nostril: c('#140f0c'), eye: c('#ffffff'),
     belly: body.clone().lerp(c('#d8c0a0'), look.coat === 'bay' || look.coat === 'chestnut' ? 0.12 : 0.04),
     leather: c('#5a3a22'), darkLeather: c('#3a2616'), saddle: c('#7a4e2c'), metal: c('#b9b2a4'), canvas: c('#b7a98a'), rope: c('#b49a6a'), fleece: c('#d8ccb4'),
   };
+}
+
+/** Part 25f: the Appaloosa's white blanket over the hips, with dark spots in it (true = white). */
+export function appaloosaBlanket(p) {
+  const over = sm(p[2], 0.05, 0.38) * sm(p[1], 0.98, 1.2) * (1 - sm(p[2], 1.0, 1.08));
+  if (over < 0.5) return false;
+  return Math.sin(p[0] * 43 + 1.1) * Math.sin(p[1] * 39 + 2.3) * Math.sin(p[2] * 41 + 0.4) < 0.32;
 }
 
 /** Pinto patch mask: smooth 3-D noise from sines, stable per seed. */
@@ -90,7 +97,7 @@ export function buildHorseGeometry(look, L) {
   // Part 25c: the Blender-modelled body replaces the lofted barrel, neck, head, legs and hooves when it is loaded
   const model = HORSE_MODEL.lods ? HORSE_MODEL.lods[L.name.startsWith('LOD0') ? 0 : L.name === 'LOD1' ? 1 : 2] : null;
   const b = new SkinBuilder(), C = palette(look), bw = look.build;
-  const pinto = look.pattern === 'pinto' ? pintoMask(look.pintoSeed) : () => false;
+  const pinto = look.pattern === 'pinto' ? pintoMask(look.pintoSeed) : look.pattern === 'appaloosa' ? appaloosaBlanket : () => false;
   const coatRegion = look.pattern === 'dapple' ? R.dapple : R.coat;
   const coatColor = (p, under = 0) => {
     if (pinto(p)) return C.white;
