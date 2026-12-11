@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import System from '../core/System.js';
 import { EVENTS } from '../core/Events.js';
-import { damp, dampAngle, clamp } from '../core/utils/math.js';
+import { damp, dampAngle, clamp, angleDelta, springStep } from '../core/utils/math.js';
 
 /**
  * The player, Eli Rourke (GAME_BIBLE §4, §11 player API): camera-relative movement with acceleration curves,
@@ -10,8 +10,9 @@ import { damp, dampAngle, clamp } from '../core/utils/math.js';
  * The body is a procedural Human from the 'characters' system; without it a placeholder capsule is used.
  */
 export const TUNING = {
-  walkSpeed: 1.6, runSpeed: 4.2, sprintSpeed: 6.8, crouchSpeed: 1.3, aimSpeed: 1.9, acceleration: 9, startBoost: 1.6,
-  deceleration: 13, airControl: 0.35, turnRate: 10, turnRateSlow: 16, aimTurnRate: 20, runStick: 0.55,
+  walkSpeed: 1.6, runSpeed: 4.2, sprintSpeed: 6.8, crouchSpeed: 1.3, aimSpeed: 1.9, acceleration: 5.5, startBoost: 1.25,
+  deceleration: 8, airControl: 0.35, turnRate: 10, turnRateSlow: 16, aimTurnRate: 20, runStick: 0.55, turnOmega: 11, turnOmegaRun: 8.5, // Part 25: a body with weight
+
   jumpHeight: 1.1, staminaDrain: 18, staminaRegen: 12, staminaDelay: 1, sprintMinStamina: 6,
   fallDamageHeight: 6, fallDamagePerMeter: 14, radius: 0.35, height: 1.8, crouchHeight: 1.2, respawnDelay: 2.5,
   slopeUphill: 0.55, slopeDownhill: 0.12, slopeMin: 0.55,
@@ -106,7 +107,13 @@ export default class Player extends System {
     // ---------- facing
     const hs = Math.hypot(this.velocity.x, this.velocity.z);
     if (this.aiming) this.yaw = dampAngle(this.yaw, g.cameraRig.yaw, TUNING.aimTurnRate, dt);
-    else if (hs > 0.3) this.yaw = dampAngle(this.yaw, Math.atan2(-this.velocity.x, -this.velocity.z), hs < 2.5 ? TUNING.turnRateSlow : TUNING.turnRate, dt);
+    else if (hs > 0.3) {
+      // Part 25: the body turns through a critically damped spring (it starts and finishes a turn smoothly)
+      const target = this.yaw + angleDelta(this.yaw, Math.atan2(-this.velocity.x, -this.velocity.z));
+      const st = this._yawSpring || (this._yawSpring = { x: this.yaw, v: 0 });
+      if (Math.abs(st.x - this.yaw) > 1e-6) { st.x = this.yaw; }
+      this.yaw = springStep(st, target, hs < 2.5 ? TUNING.turnOmega : TUNING.turnOmegaRun, dt);
+    } else if (this._yawSpring) this._yawSpring.v *= Math.exp(-12 * dt);
     this.object3d.position.copy(this.position);
     this.object3d.rotation.y = this.yaw;
     if (h) this._animate(hs);

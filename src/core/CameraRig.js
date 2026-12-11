@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, damp } from './utils/math.js';
+import { clamp, damp, dampAngle } from './utils/math.js';
 import { EVENTS } from './Events.js';
 
 /** Third-person camera: smooth follow, collision, shoulder/aim/ride modes, trauma shake, FOV kicks. */
@@ -7,17 +7,21 @@ export const TUNING = {
   followDistance: 4.3, followHeight: 1.6, shoulder: 0.55, pivotLag: 16, zoomOut: 5,
   aimDistance: 1.9, aimHeight: 1.55, aimShoulder: 0.8, aimFov: 46,
   rideDistance: 5.8, rideHeight: 2.0, rideShoulder: 0.3, rideFov: 62,
-  baseFov: 58, speedFovMax: 7, fovLerp: 6, pitchMin: -1.2, pitchMax: 1.0,
+  baseFov: 58, speedFovMax: 4, fovLerp: 6, pitchMin: -1.2, pitchMax: 1.0,
+  ridePivotLag: 28, // Part 25: the ride camera keeps up at a gallop
   padding: 0.25, probeRadius: 0.2, shoulderOut: 8,
   shakeAmplitude: 0.22, shakeRoll: 0.035, shakeFrequency: 17, shakeDecay: 1.7,
   orbitSpeed: 0.045, orbitRadius: 22, orbitHeight: 6.5,
+  // Part 25: when you move without touching the camera it eases back behind you (riding most of all), and the
+  // ground under the camera lifts it smoothly instead of popping it up
+  autoFollow: true, followDelay: 1.1, followRate: 0.9, rideFollowRate: 1.4, followMinSpeed: 2.2, floorRise: 18, floorFall: 5,
 };
 
 const _pivot = new THREE.Vector3(), _fwd = new THREE.Vector3(), _back = new THREE.Vector3();
 const _right = new THREE.Vector3(), _up = new THREE.Vector3(), _side = new THREE.Vector3();
 const _origin = new THREE.Vector3(), _probe = new THREE.Vector3(), _look = new THREE.Vector3(), _dir = new THREE.Vector3();
 const PROBES = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
-const RAY_OPTS = { ignoreEntities: true };
+const RAY_OPTS = { ignoreEntities: true, minRadius: 0.32 }; // Part 25: see Physics.raycast
 
 export class CameraRig {
   constructor(game) {
@@ -53,6 +57,7 @@ export class CameraRig {
     if (g.state === 'playing' && !g.ui.isScreenOpen()) {
       this.yaw -= g.input.look.x;
       this.pitch = clamp(this.pitch - g.input.look.y, TUNING.pitchMin, TUNING.pitchMax);
+      this._autoFollow(rawDt, t);
     }
     const m = this.mode, pad = TUNING.padding;
     const dist = m === 'aim' ? TUNING.aimDistance : m === 'ride' ? TUNING.rideDistance : TUNING.followDistance;
@@ -64,7 +69,7 @@ export class CameraRig {
     _pivot.set(t.position.x, t.position.y + height + this._lift + (this.mode === 'ride' ? this.bob || 0 : 0), t.position.z);
     if (this._snap) this.pivot.copy(_pivot);
     else {
-      this.pivot.lerp(_pivot, 1 - Math.exp(-TUNING.pivotLag * rawDt));
+      this.pivot.lerp(_pivot, 1 - Math.exp(-(this.mode === 'ride' ? TUNING.ridePivotLag : TUNING.pivotLag) * rawDt));
       _dir.subVectors(this.pivot, _pivot);
       const lag = _dir.length();
       if (lag > 1e-4) {
@@ -109,12 +114,30 @@ export class CameraRig {
 
     cam.position.copy(_origin).addScaledVector(_back, this.distance);
     const floor = g.sys('terrain').getHeightAt(cam.position.x, cam.position.z) + 0.3;
-    if (cam.position.y < floor) cam.position.y = floor;
+    // Part 25: rise over the ground quickly but smoothly, and settle back gently (bumpy ground used to pop the view)
+    const need = Math.max(0, floor - cam.position.y);
+    this._floor = this._snap ? need : damp(this._floor || 0, need, need > (this._floor || 0) ? TUNING.floorRise : TUNING.floorFall, rawDt);
+    cam.position.y += this._floor;
+    if (cam.position.y < floor - 0.25) cam.position.y = floor - 0.25; // never far underground
     _look.copy(_origin).addScaledVector(_fwd, 10);
     cam.lookAt(_look);
     this._applyShake(rawDt);
     this._applyFov(rawDt);
     this._snap = false;
+  }
+
+  /** Part 25: eases the camera back behind the way you're moving after a moment without camera input. */
+  _autoFollow(rawDt, t) {
+    const g = this.game, look = g.input.look;
+    if (Math.abs(look.x) > 1e-4 || Math.abs(look.y) > 1e-4 || this.mode === 'aim') { this._idleLook = 0; return; }
+    this._idleLook = (this._idleLook || 0) + rawDt;
+    if (!TUNING.autoFollow || g.settings.get('cameraAutoFollow') === false || this._idleLook < TUNING.followDelay) return;
+    const v = t.velocity, sp = v ? Math.hypot(v.x, v.z) : 0;
+    if (sp < TUNING.followMinSpeed) return;
+    const travel = Math.atan2(-v.x, -v.z), ramp = Math.min(1, (this._idleLook - TUNING.followDelay) / 1.2) * Math.min(1, (sp - TUNING.followMinSpeed) / 3);
+    const rate = (this.mode === 'ride' ? TUNING.rideFollowRate : TUNING.followRate) * ramp;
+    this.yaw = dampAngle(this.yaw, travel, rate, rawDt);
+    this.pitch += (-0.18 - this.pitch) * (1 - Math.exp(-rate * 0.6 * rawDt));
   }
 
   _orbit(rawDt) {

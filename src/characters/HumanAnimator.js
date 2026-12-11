@@ -7,6 +7,7 @@ import { Locomotion, TUNING as LOCO } from './anim/Locomotion.js';
 import { CoatSprings, HairSprings, Kick, HitReaction, Ragdoll, TUNING as SEC } from './anim/Secondary.js';
 import { EXPRESSIONS } from './people/RealPeople.js';
 import { PhysRagdoll } from './anim/PhysRagdoll.js';
+import { springStep } from '../core/utils/math.js';
 
 /**
  * Drives a HumanRig's 34 bones. Layers, in order:
@@ -27,7 +28,7 @@ export const TUNING = {
   // Part 19: facial expressions of the real people (morphs): how fast they change, and the automatic ones
   face: { rate: 7, talkSmile: 0.25, aimAngry: 0.55, hitPain: 1, hitHold: 0.7, sprintPain: 0.3, waveSmile: 0.85, coverSad: 0.6, coverSurprise: 0.55,
     deadEyes: 0.75, deadMouth: 0.25, mood: 0.18 },
-  landKick: 1.6, landRate: 10, reachMargin: 0.985, groundClamp: 0.45, footSmoothing: 22, pelvisSmoothing: 16,
+  landKick: 1.6, landRate: 10, reachMargin: 0.985, groundClamp: 0.45, footSmoothing: 22, pelvisSmoothing: 16, pelvisOmega: 26,
   fade: { loco: 0.25, revive: 0.35 },
   physicsRagdoll: true, // Part 20: deaths fall as a physics ragdoll (particles + constraints) instead of the scripted topple
 };
@@ -456,9 +457,13 @@ export class HumanAnimator {
       const reach = d2 < maxLeg * maxLeg ? Math.sqrt(maxLeg * maxLeg - d2) : 0;
       allowed = Math.min(allowed, ay + reach - (hipsRest + OFF[th * 3 + 1]));
     }
+    // Part 25: the hips follow what the feet can reach through a critically damped spring. They used to be clamped
+    // hard to it every frame, which jolted the body whenever a foot changed; now a foot at the very end of its reach
+    // simply straightens its leg for a moment.
     const want = Math.min(this.pelvis[1], allowed);
-    this.pelvisAdj += (want - this.pelvis[1] - this.pelvisAdj) * (1 - Math.exp(-T.pelvisSmoothing * dt));
-    if (this.pelvis[1] + this.pelvisAdj > allowed) this.pelvisAdj = allowed - this.pelvis[1];
+    const adj = this._pelvisSpring || (this._pelvisSpring = { x: 0, v: 0 });
+    springStep(adj, want - this.pelvis[1], T.pelvisOmega, dt);
+    this.pelvisAdj = adj.x;
     this.pelvis[1] += this.pelvisAdj;
     // hips in model space (root is identity whenever IK runs)
     qCopy4(_hipsM, Q, B.hips * 4);

@@ -7,7 +7,7 @@ import { springStep } from '../../core/utils/math.js';
  */
 export const TUNING = {
   substep: 1 / 60,
-  coat: { omega: 7.5, omega2: 9, gravity: 1, drag: 3.6, dragSide: 2.2, dragFront: 1.4, inertia: 1.6, legPush: 0.5, backPush: 0.55, flare: 1.6, max: 55, windScale: 2.5,
+  coat: { omega: 6.5, omega2: 8.5, gravity: 1, drag: 5.2, dragSide: 2.6, dragFront: 2.0, inertia: 2.0, legPush: 0.9, backPush: 0.8, flare: 2.2, max: 70, windScale: 2.5, // Part 25: the duster flows with the legs and streams behind
     // Part 20: livelier cloth: the hems whip (under-damped), a falling body lifts the tails (less effective gravity), wind flutters
     tipDamping: 0.55, lift: 0.6, flutter: 5, flutterRate: 7.5 },
   hat: { omega: 14, gain: 0.25, max: 4 },

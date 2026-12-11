@@ -471,7 +471,7 @@ await test('locomotion: planted feet never slide, any speed', () => {
     }
     assert.ok(worst < 1e-3, `speed ${speed}: stance foot moved ${(worst * 1000).toFixed(2)} mm per frame`);
   }
-  const g = blendGait({}, 4.2, 0); near(g.L, 2.6, 1e-9); assert.equal(g.runness, 1);
+  const g = blendGait({}, 4.2, 0); near(g.L, 2.9, 1e-9); assert.equal(g.runness, 1); // Part 25: a longer, slower running stride (about 174 steps a minute)
 });
 await test('outfits: seeded, varied, and Eli wears his duster and flat-brim', () => {
   const a = resolveLook({ seed: 'x1', role: 'cowboy' }), b = resolveLook({ seed: 'x1', role: 'cowboy' });
@@ -494,6 +494,36 @@ await test('gaits: footfall patterns and blending', () => {
   for (let s = 0; s <= 14; s += 0.25) { const ww = gaitWeights(s); near(ww.reduce((a, b) => a + b, 0), 1, 1e-9); }
   // every leg spends `duty` of the cycle on the ground
   for (const g of Object.keys(GAITS)) { const P = blendGaits(gaitWeights({ walk: 2, trot: 4.5, canter: 8, gallop: 12.5 }[g]), {}); for (let l = 0; l < 4; l++) { let on = 0; for (let i = 0; i < 1000; i++) on += legPhase(P, l, i / 1000)[0] ? 1 : 0; near(on / 1000, P.duty, 0.002); } }
+});
+await test('horse motion (Part 25): smooth body, hooves on their marks, straight front legs in stance', async () => {
+  const { HorseAnimator, LEG2, solveLeg } = await import('../../src/horse/HorseAnimator.js');
+  const { HBONES: HBN } = await import('../../src/horse/rig/HorseBones.js');
+  // the solver reproduces the rest pose of every leg
+  for (const G of LEG2) {
+    const out = [0, 0, 0, 0, 0];
+    const fet = [G.top[0] - Math.cos(G.r0) * G.l0 - Math.cos(G.r1) * G.l1 - Math.cos(G.r2) * G.l2, G.top[1] - Math.sin(G.r0) * G.l0 - Math.sin(G.r1) * G.l1 - Math.sin(G.r2) * G.l2];
+    solveLeg(G, G.top, fet, G.rho, out);
+    near(out[0], G.r0, 1e-3); near(out[1], G.r1, 1e-3); near(out[2], G.r2, 1e-3);
+  }
+  const bones = HBN.map(() => ({ quaternion: { set() {} }, position: { set() {} } }));
+  for (const speed of [1.9, 4.3, 7.6, 12.5]) {
+    const A = new HorseAnimator({ bones }), dt = 1 / 30, env = { x: 0, y: 0, z: 0, yaw: 0, scale: 1, lod: 0, ground: () => 0 };
+    let z = 0, worstMiss = 0, sumMiss = 0, n = 0, jerk = 0, kneeInStance = 0;
+    const f = [], r = [];
+    for (let i = 0; i < 300; i++) {
+      z -= Math.min(speed, speed * i / 30) * dt; env.z = z;
+      A.update(dt, env);
+      if (i < 150) continue;
+      worstMiss = Math.max(worstMiss, A.stats.miss); sumMiss += A.stats.miss; n++;
+      f.push(A.body.f.x); r.push(A.body.r.x);
+      for (let l = 0; l < 2; l++) if (A.hooves[l].stance) kneeInStance = Math.max(kneeInStance, Math.abs(A.hooves[l].ang[2] - A.hooves[l].ang[1]));
+    }
+    for (const a of [f, r]) for (let i = 1; i < a.length - 1; i++) jerk = Math.max(jerk, Math.abs(a[i + 1] - 2 * a[i] + a[i - 1]));
+    assert.ok(worstMiss < 0.08 && sumMiss / n < 0.006, `${speed} m/s: hooves miss their marks (worst ${worstMiss.toFixed(3)} m)`);
+    assert.ok(jerk < 0.06, `${speed} m/s: the body jolts (${jerk.toFixed(3)} m per frame²)`);
+    assert.ok(kneeInStance < 1e-6, `${speed} m/s: a front knee buckles under weight`);
+    assert.ok(Math.max(...f) <= LEG2[0].top[0] + 1e-6, 'the withers never rise above their resting height');
+  }
 });
 await test('horse skeleton and coats', () => {
   assert.ok(HBONES.length >= 30 && HLEGS.length === 4);

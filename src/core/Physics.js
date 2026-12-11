@@ -122,6 +122,8 @@ export class Physics {
     for (let i = 0; i < near.length; i++) {
       const c = near[i];
       if (opts.ignoreTag && c.tag === opts.ignoreTag) continue;
+      // Part 25: the camera ignores thin things (posts, poles, trunks) so they don't yank it in as they pass
+      if (opts.minRadius && (c.type === 'cylinder' ? c.radius : c.type === 'box' ? Math.max(c.size.x, c.size.z) / 2 : Infinity) < opts.minRadius) continue;
       const d = this._rayCollider(c, origin, dir, bestD);
       if (d !== null && d < bestD) { bestD = d; best = { distance: d, normal: _n.clone(), surface: c.surface, collider: c, entity: null, hitZone: null }; }
     }

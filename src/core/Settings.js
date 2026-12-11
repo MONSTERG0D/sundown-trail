@@ -17,7 +17,7 @@ export const DEFAULT_KEYBINDS = Object.freeze({
 export const DEFAULT_SETTINGS = Object.freeze({
   quality: 'auto', detectedQuality: null, fpsCap: 30, uiScale: 1,
   sensitivity: 1, touchSensitivity: 1, invertY: false, crouchToggle: true,
-  aimAssist: true, cameraShake: 1, haptics: true, subtitles: true,
+  aimAssist: true, cameraShake: 1, cameraAutoFollow: true, haptics: true, subtitles: true,
   targetLock: true, killCam: true, // Added in Part 6
   // Added in Part 14: accessibility, HUD, touch layout, gamepad map and per-option graphics overrides ('auto' = the preset's value)
   subtitleSize: 1, subtitleBackdrop: false, colorblind: false, reduceMotion: false, aimToggle: false, minimap: 'on', hudFade: true,

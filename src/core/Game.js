@@ -184,6 +184,7 @@ export class Game {
     const interval = 1000 / this.fpsCap, since = now - this._lastRender;
     if (since < interval - 1.5) return; // frame limiter: render on an even cadence (every 2nd vsync at 60 Hz for 30 fps)
     this._lastRender = since > interval * 2 ? now : this._lastRender + interval;
+    if (this._pendingScale) { this._pendingScale = false; this._applyPixelRatio(); } // Part 25: before drawing, see _measure
     const rawDt = Math.min((now - this._last) / 1000, 0.05), work = performance.now();
     this._last = now;
     const dt = rawDt * this.timeScale;
@@ -231,9 +232,13 @@ export class Game {
     this._dynT = 0;
     const target = 1000 / this.fpsCap, q = this.quality;
     let s = this.renderScale;
-    if (this._intervalAvg > target * 1.12) s = Math.max(q.scaleMin, s - TUNING.dynResStep);
-    else if (this._intervalAvg < target * 1.04 && this.frameMs < target * 0.5) s = Math.min(q.scaleMax, s + TUNING.dynResStep / 2);
-    if (Math.abs(s - this.renderScale) > 1e-3) { this.renderScale = s; this._applyPixelRatio(); }
+    // down at once when frames run long; up only after three calm checks in a row (no see-sawing, each resize costs)
+    if (this._intervalAvg > target * 1.12) { s = Math.max(q.scaleMin, s - TUNING.dynResStep); this._dynUp = 0; }
+    else if (this._intervalAvg < target * 1.04 && this.frameMs < target * 0.5) { if (++this._dynUp >= 3) { this._dynUp = 0; s = Math.min(q.scaleMax, s + TUNING.dynResStep / 2); } }
+    else this._dynUp = 0;
+    // Part 25: resize at the start of the next frame, never after this one was drawn (a resize clears the canvas, so
+    // the old way showed a black frame, a visible stutter, whenever the resolution changed)
+    if (Math.abs(s - this.renderScale) > 1e-3) { this.renderScale = s; this._pendingScale = true; }
   }
   _systemError(id, err) {
     const last = this._errors.get(id) || 0;

@@ -337,6 +337,7 @@ function buildSettings(ui) {
   row(ctl, 'Snap to target when aiming', toggle('targetLock'));
   row(ctl, 'Slow-motion kill camera', toggle('killCam'));
   row(ctl, 'Camera shake', slider('cameraShake', 0, 1, 0.05));
+  row(ctl, 'Camera follows behind', toggle('cameraAutoFollow')); // Part 25
   row(ctl, 'Vibration', toggle('haptics'));
   row(ctl, 'Subtitles', toggle('subtitles'));
 

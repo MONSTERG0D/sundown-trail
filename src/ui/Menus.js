@@ -202,6 +202,7 @@ export default class Menus extends System {
       row('Colour-blind-friendly markers', toggle('colorblind'), 'Map and minimap marks keep their shapes and use a safe palette');
       row('Reduce motion', toggle('reduceMotion'), 'Less camera shake and fewer screen animations');
       row('Camera shake', slider('cameraShake', 0, 1, 0.05, pct));
+      row('Camera follows behind', toggle('cameraAutoFollow'), 'While you move without touching the camera, it eases back behind you'); // Part 25
       row('Aim assist', toggle('aimAssist'));
       row('Minimap', select('minimap', [['on', 'Shown'], ['off', 'Hidden']]));
       row('Fade the HUD when calm', toggle('hudFade'));

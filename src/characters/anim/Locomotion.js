@@ -11,12 +11,12 @@ import { hermite1, smooth01 } from './Curves.js';
 export const TUNING = {
   speeds: { walk: 1.6, run: 4.2, sprint: 6.8 },
   gaits: {
-    walk: { L: 1.38, duty: 0.6, lift: 0.09, arm: 16, elbow: 14, elbowSwing: 10, lean: 2, bob: 0.022, yaw: 5, roll: 3, sway: 0.014, width: 0.1, heel: 16, toe: 26, abduct: 6 },
-    run: { L: 2.6, duty: 0.38, lift: 0.2, arm: 32, elbow: 78, elbowSwing: 16, lean: 12, bob: 0.042, yaw: 8, roll: 2.5, sway: 0.008, width: 0.075, heel: 8, toe: 40, abduct: 9 },
-    sprint: { L: 3.5, duty: 0.32, lift: 0.28, arm: 50, elbow: 88, elbowSwing: 22, lean: 18, bob: 0.05, yaw: 10, roll: 2, sway: 0.005, width: 0.07, heel: 5, toe: 50, abduct: 11 },
-    crouch: { L: 1.0, duty: 0.66, lift: 0.08, arm: 8, elbow: 45, elbowSwing: 6, lean: 24, bob: 0.014, yaw: 4, roll: 2, sway: 0.01, width: 0.15, heel: 8, toe: 18, abduct: 14 },
+    walk: { ahead: 0.45, L: 1.38, duty: 0.6, lift: 0.09, arm: 16, elbow: 14, elbowSwing: 10, lean: 2, bob: 0.022, yaw: 5, roll: 3, sway: 0.014, width: 0.1, heel: 16, toe: 26, abduct: 6 },
+    run: { ahead: 0.4, L: 2.9, duty: 0.32, lift: 0.34, arm: 32, elbow: 78, elbowSwing: 16, lean: 14, bob: 0.042, yaw: 8, roll: 2.5, sway: 0.008, width: 0.075, heel: 10, toe: 58, abduct: 9 },
+    sprint: { ahead: 0.4, L: 3.9, duty: 0.27, lift: 0.46, arm: 50, elbow: 88, elbowSwing: 22, lean: 20, bob: 0.05, yaw: 10, roll: 2, sway: 0.005, width: 0.07, heel: 6, toe: 62, abduct: 11 },
+    crouch: { ahead: 0.46, L: 1.0, duty: 0.66, lift: 0.08, arm: 8, elbow: 45, elbowSwing: 6, lean: 24, bob: 0.014, yaw: 4, roll: 2, sway: 0.01, width: 0.15, heel: 8, toe: 18, abduct: 14 },
   },
-  crouchDrop: 0.34, ankleHeight: 0.08, toeLever: 0.13, heelLever: 0.055,
+  crouchDrop: 0.34, runDrop: 0.035, ankleHeight: 0.08, toeLever: 0.13, heelLever: 0.055,
   moveOn: 0.18, moveOff: 0.1, moveRate: 7,
   step: { threshold: 0.12, yawThreshold: 0.6, duration: 0.3, height: 0.075, cooldown: 0.06, lead: 0.15 },
   idleFeet: { width: 0.105, crouchWidth: 0.15, toeOut: 7 },
@@ -76,12 +76,12 @@ export class Locomotion {
       let along, h = 0, pitch;
       if (psi < d) {
         const s = psi / d;
-        along = L * d * (0.5 - s);
+        along = L * d * (P.ahead - s); // Part 25: a foot lands a little less far ahead than it pushes off behind
         pitch = s < 0.14 ? P.heel * (1 - s / 0.14) : s > 0.62 ? -P.toe * Math.pow((s - 0.62) / 0.38, 1.6) : 0;
       } else {
         const s = (psi - d) / (1 - d), m0 = -L * (1 - d) * 0.55;
-        along = hermite1(-L * d / 2, m0, L * d / 2, m0, s);
-        h = P.lift * Math.sin(Math.PI * Math.pow(s, 0.85)) * (0.6 + 0.4 * Math.min(1, m.speed / 2));
+        along = hermite1(-L * d * (1 - P.ahead), m0, L * d * P.ahead, m0, s);
+        h = P.lift * Math.sin(Math.PI * Math.pow(s, 0.85 - 0.25 * P.runness)) * (0.6 + 0.4 * Math.min(1, m.speed / 2)); // Part 25: a runner's heel kicks up early
         pitch = -P.toe + (P.toe + P.heel) * smooth01(s * 1.15);
       }
       const width = (P.width + 0.05 * Math.abs(dx)) * side;
@@ -158,7 +158,7 @@ export class Locomotion {
     // ---------- pelvis: crouch drop, bob and sway
     const bobSign = 1 - 2 * P.runness, ph2 = 4 * Math.PI * (this.phase - d / 2);
     this.pelvis[0] = P.sway * Math.cos(2 * Math.PI * (this.phase - d / 2)) * mw;
-    this.pelvis[1] = -TUNING.crouchDrop * this.crouch + P.bob * bobSign * Math.cos(ph2) * mw * Math.min(1, m.speed / 1.2);
+    this.pelvis[1] = -TUNING.crouchDrop * this.crouch - TUNING.runDrop * P.runness * mw + P.bob * bobSign * Math.cos(ph2) * mw * Math.min(1, m.speed / 1.2);
     this.pelvis[2] = 0;
     return P;
   }

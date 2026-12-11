@@ -2377,3 +2377,32 @@ Things Eli can own, change and make. Three new systems, each with a workshop scr
 - **The score:** manners runs from 0 to 100. Someone in the room says something when a rule is broken. Good manners take 5% off shop prices; rough ones add 8%.
 
 86 node tests pass.
+
+## Part 25a: smooth, lifelike motion for Eli, the horses and the camera (11 Dec 2026)
+
+**Why:** the horses moved like stick figures (the body dropped to reach the ground, front knees bent under weight, the walk looked like a gallop), Eli's run looked stiff, and the picture stuttered.
+
+**The horse, re-animated** (horse/HorseAnimator.js, horse/anim/Gaits.js)
+- Every leg is solved in its own side plane with real joint chains. A planted front leg stays straight, the way a horse's knee locks; the hind leg's hock and stifle move together, as they do in life.
+- A hoof stays put on the ground until it lifts, rolls over its toe first, then folds the knee or hock as it swings forward and reaches out to land.
+- The body is carried by the legs, not the other way round: its height comes from what the planted legs can reach, with a little give at mid-stride. The back end rises and falls on its own, so the walk nods, the trot is level and springy, the canter rocks and the gallop gathers and stretches.
+- The neck pumps with each gait, the shoulder blade slides with the front leg, and turns lean the body, bend the spine and lead with the head.
+- New gait settings: walk 1.9 m/s, trot 4.3, canter 7.6, gallop 12.5, each with its own stride, ground time, fold and breakover.
+- Moving off and stopping have momentum (jerk-limited), and turns build up instead of snapping.
+- A ridden horse is animated before its rider, so Eli sits in this frame's saddle; riderless horses are animated after traffic, wagons and missions have moved them.
+
+**Measured in the game** (screen jerk of the body against its footing, lower is smoother): walk 110 → 23, trot 104 → 9, canter 186 → 7, gallop 152 → 7. Hooves now land within 5 cm of their mark at a gallop and within 1 cm at a walk.
+
+**Eli**
+- Longer, lower running strides with the heel kicking up early; a little more lean in the sprint.
+- The hips settle with a spring instead of a hard clamp, so walking over bumps is smooth.
+- He turns with a spring towards where he is going, and speeds up and slows down with weight.
+- The duster swings and flares with the legs.
+
+**The camera and the frame rate**
+- The camera ignores thin posts and branches, so it no longer jumps in and out near fences and trees.
+- Its floor height and the ride camera's bob are smoothed; the speed zoom is gentler.
+- New setting (Accessibility): "Camera follows behind", on by default. After a moment with the stick still, the camera eases back behind Eli or the horse.
+- Dynamic resolution now changes size at the start of a frame, not after drawing. That removes a black frame that flashed about once a second, and it only raises the resolution after three calm checks, so it no longer flips back and forth.
+
+**Tests:** 87 node tests pass, including a new horse motion test: the leg solver rebuilds the rest pose, hooves stay on their marks in every gait, the body never jerks, the front knee stays straight while loaded, and the withers never rise above standing height.

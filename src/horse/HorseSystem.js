@@ -19,7 +19,7 @@ import { GAIT_NAMES } from './anim/Gaits.js';
 export const TUNING = {
   bondLevels: [0, 100, 300, 600], xpRide: 1, xpPat: 5, xpBrush: 15, xpFeed: 10, xpCalm: 10,
   mountTime: 1.3, dismountTime: 1.1, mountRadius: 2.6, headRadius: 1.7, maxDismountSpeed: 3.5,
-  cinematicHold: 0.35, cinematicCut: 4.5, cameraBob: 0.025, breathEvery: 3.2, sweatRise: 1 / 70, sweatFall: 1 / 240,
+  cinematicHold: 0.35, cinematicCut: 4.5, cameraBob: 0.025, cameraBobShare: 0.35, breathEvery: 3.2, sweatRise: 1 / 70, sweatFall: 1 / 240,
   footstepSounds: true, showHitboxes: false,
 };
 
@@ -176,16 +176,22 @@ export default class HorseSystem extends System {
       else if (inv.has?.('horse_brush', 1)) { h.brush(); g.ui.notify(`You brush ${h.name}.`); }
     }
     if (TUNING.showHitboxes !== this._hb) { this._hb = TUNING.showHitboxes; showHorseHitboxes(this._hb); }
+    this._animate(dt, true);
   }
 
-  /** Animation after movement (and after the rider's human update), plus reins, sweat and breath. */
-  lateUpdate(dt) {
+  /**
+   * Part 25: horses are posed right after they move (in update), so a rider, who is animated in the characters'
+   * late update, always sits on this frame's saddle instead of last frame's. Reins, sweat and breath stay in the late
+   * update, after the rider's hands are posed.
+   */
+  _animate(dt, ridden) {
     const g = this.game, cam = g.camera, t0 = performance.now();
     cam.getWorldPosition(_cam);
     _pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); _frustum.setFromProjectionMatrix(_pv);
     const terrain = g.sys('terrain');
     const env = this._env || (this._env = { x: 0, y: 0, z: 0, yaw: 0, scale: 1, lod: 0, ground: (x, z) => terrain.getHeightAt(x, z) });
     for (const h of this.horses) {
+      if (!!h.rider !== ridden) continue; // ridden horses here (before their riders), the rest after every system has moved them
       const o = h.object3d;
       env.x = o.position.x; env.y = o.position.y; env.z = o.position.z; env.yaw = o.rotation.y; env.scale = o.scale.x;
       const dist = o.position.distanceTo(_cam), lod = h.forceLOD ?? h.rig.updateLOD(dist, lodBias()); // Part 16: High keeps detail further out
@@ -195,8 +201,20 @@ export default class HorseSystem extends System {
       const every = h.rider ? 1 : !onScreen ? 6 : lod >= 2 ? 2 : 1;
       h._acc += dt; h.animator.ridden = !!h.rider;
       if (++h._frame % every === 0 || h._acc > 0.4) { env.lod = onScreen || h.rider ? lod : 3; h.animator.update(h._acc, env); h._acc = 0; }
-      // rider gait info, reins, sweat, breath
-      if (h.rider?.human && h.riderReady) h.rider.human.setRideMotion({ w: h.animator.w, phase: h.animator.phase, speed: h.speed });
+      // rider gait info (read by the rider's animator in this frame's late update)
+      if (h.rider?.human && h.riderReady) h.rider.human.setRideMotion({ w: h.animator.w, phase: h.animator.phase, speed: h.speed, heave: h.animator._lift || 0, pitch: h.animator.bodyPitch || 0 });
+      h._lod = lod;
+    }
+    this.stats.horses = this.horses.size;
+    this._animMs = (ridden ? 0 : this._animMs || 0) + performance.now() - t0;
+    if (!ridden) this.stats.animMs += (this._animMs - this.stats.animMs) * 0.1;
+  }
+
+  /** Riderless horses (moved by traffic, wagons and missions after update), then reins, sweat and breath. */
+  lateUpdate(dt) {
+    this._animate(dt, false);
+    for (const h of this.horses) {
+      const lod = h._lod ?? 3;
       if (h.rig.reins.visible && lod < 2) {
         const hu = h.rider?.human;
         if (hu && h.riderReady) { hu.getAttach('handL').getWorldPosition(_hl); hu.getAttach('handR').getWorldPosition(_hr); h.rig.updateReins([_hl, _hr]); }
@@ -207,8 +225,6 @@ export default class HorseSystem extends System {
       h.material.roughness = 1 - 0.45 * h.sweat; h.material.envMapIntensity = 0.6 + 0.5 * h.sweat;
       this._breath(h, dt);
     }
-    this.stats.horses = this.horses.size;
-    this.stats.animMs += (performance.now() - t0 - this.stats.animMs) * 0.1;
   }
 
   // ---------------------------------------------------------------- whistle
@@ -329,7 +345,10 @@ export default class HorseSystem extends System {
       rig.override = (cam, rawDt) => this._cineShot(cam, rawDt);
     } else if (!held && this.cinematic) { this.cinematic = null; rig.override = null; rig.snap(); }
     // subtle ride bob on the follow camera
-    if (!this.cinematic) rig.bob = Math.sin(h.animator.phase * Math.PI * 2 * (h.gait === 'trot' ? 2 : 1)) * TUNING.cameraBob * Math.min(1, h.speed / 4);
+    // Part 25: the follow camera rides a little of the body's real rise and fall (its slow sink at speed filtered out)
+    const lift = h.animator._lift || 0;
+    h._liftLP = h._liftLP === undefined ? lift : h._liftLP + (lift - h._liftLP) * (1 - Math.exp(-2.5 * dt));
+    if (!this.cinematic) rig.bob = (lift - h._liftLP) * TUNING.cameraBobShare;
   }
   _cineShot(cam, rawDt) {
     const c = this.cinematic, h = this.playerHorse;

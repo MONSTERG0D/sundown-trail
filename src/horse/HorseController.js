@@ -18,6 +18,7 @@ export const TUNING = {
   jumpHeight: 1.35, jumpMinSpeed: 2.5, radius: 0.55, height: 1.9, noseProbe: 1.35, hitStumbleSpeed: 4.5,
   call: { range: 250, stopAt: 3.5, gallopAt: 35, canterAt: 15, trotAt: 6, avoid: 4.5, spawnBehind: 70 },
   levelBonus: { speed: 0.04, stamina: 15 },
+  speedGain: 2.4, jerk: 9, turnAccel: [7, 6, 4.2, 3], // Part 25: how fast the push and the turn build (m/s³, rad/s²)
 };
 
 const GAIT_SPEEDS = () => [GAITS.speeds.walk, GAITS.speeds.trot, GAITS.speeds.canter, GAITS.speeds.gallop];
@@ -31,6 +32,7 @@ export class HorseController {
     this.horse = horse; this.game = horse.game;
     this.level = 0; this.holdT = 0; this.speed = 0; this.vy = 0; this.grounded = true; this.wasGrounded = true;
     this.mode = 'idle'; this.target = new THREE.Vector3(); this.brakeT = 0; this.distance = 0; this._stumbleCool = 0;
+    this.accel = 0; this.yawVel = 0; // Part 25: momentum in speed and in turning
   }
 
   /** The horse's top speed for gait level 0..3, after breed, bond and terrain. */
@@ -67,17 +69,22 @@ export class HorseController {
     if (this.speed > GAITS.speeds.canter + 1) h.stamina = Math.max(0, st - TUNING.staminaGallop / (h.look.stamina || 1) * dt);
     else if (this.speed > GAITS.speeds.trot + 1) h.stamina = Math.max(0, st - TUNING.staminaCanter * dt);
     else h.stamina = Math.min(max, st + (this.speed < 2.5 ? TUNING.staminaRegen[0] : TUNING.staminaRegen[1]) * dt);
-    // momentum
+    // momentum (Part 25: the push builds and eases instead of switching on and off, so speed changes flow)
     const lvl = Math.min(3, Math.max(0, this._levelFor(Math.abs(wishSpeed))));
     const rate = wishSpeed > this.speed ? TUNING.accel[lvl] : this.brakeT > 0 ? TUNING.brake : TUNING.decel;
-    this.speed += clamp(wishSpeed - this.speed, -rate * dt, rate * dt);
-    // turning: wide at speed, tight when slow
-    if (turn) {
-      const s = Math.abs(this.speed), tl = this._levelFor(s);
-      let max = s < 0.6 ? TUNING.turnInPlace : TUNING.turnRate[tl];
-      if (h.bond.level >= 3) max *= TUNING.tightTurnBonus;
-      h.yaw += clamp(turn, -max * dt, max * dt);
-    }
+    const aWant = clamp((wishSpeed - this.speed) * TUNING.speedGain, -rate, rate);
+    const jerk = (this.brakeT > 0 ? TUNING.jerk * 2 : TUNING.jerk) * dt;
+    this.accel += clamp(aWant - this.accel, -jerk, jerk);
+    const before = this.speed;
+    this.speed += this.accel * dt;
+    if ((wishSpeed - before) * (wishSpeed - this.speed) < 0) { this.speed = wishSpeed; this.accel *= 0.5; } // don't overshoot
+    // turning: wide at speed, tight when slow; the turn rate itself builds and eases (no instant swing of the body)
+    const s = Math.abs(this.speed), tl = this._levelFor(s);
+    let maxTurn = s < 0.6 ? TUNING.turnInPlace : TUNING.turnRate[tl];
+    if (h.bond.level >= 3) maxTurn *= TUNING.tightTurnBonus;
+    const yawWant = turn ? clamp(turn, -maxTurn, maxTurn) : 0, yawAcc = TUNING.turnAccel[tl] * dt;
+    this.yawVel += clamp(yawWant - this.yawVel, -yawAcc, yawAcc);
+    h.yaw += this.yawVel * dt;
     this._move(dt, this.speed);
   }
 
