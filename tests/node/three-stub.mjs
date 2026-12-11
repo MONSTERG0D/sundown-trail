@@ -49,10 +49,27 @@ export class Euler { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; 
 export class Matrix4 { constructor() { this.elements = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]; } copy() { return this; } multiplyMatrices() { return this; } invert() { return this; } } // Part 16: PostFX's module scope
 // Part 20: geometry containers (the wardrobe's index subsets share buffers)
 export class BufferAttribute { constructor(array, itemSize, normalized = false) { this.array = array; this.itemSize = itemSize; this.normalized = normalized; this.count = array.length / itemSize; } }
+// Part 25c: typed attributes, groups and vertex normals, so procedural meshes (the horse) can be built in the tests
+export class Float32BufferAttribute extends BufferAttribute { constructor(a, n, norm) { super(a instanceof Float32Array ? a : new Float32Array(a), n, norm); } }
+export class Uint16BufferAttribute extends BufferAttribute { constructor(a, n, norm) { super(a instanceof Uint16Array ? a : new Uint16Array(a), n, norm); } }
+export class Uint32BufferAttribute extends BufferAttribute { constructor(a, n, norm) { super(a instanceof Uint32Array ? a : new Uint32Array(a), n, norm); } }
 export class BufferGeometry {
-  constructor() { this.attributes = {}; this.morphAttributes = {}; this.index = null; this.boundingSphere = null; this.boundingBox = null; this.name = ''; this.morphTargetsRelative = false; this.disposed = false; }
+  constructor() { this.attributes = {}; this.morphAttributes = {}; this.index = null; this.boundingSphere = null; this.boundingBox = null; this.name = ''; this.morphTargetsRelative = false; this.disposed = false; this.groups = []; }
   setAttribute(n, a) { this.attributes[n] = a; return this; }
   getAttribute(n) { return this.attributes[n]; }
   setIndex(i) { this.index = Array.isArray(i) ? new BufferAttribute(new Uint32Array(i), 1) : i; return this; }
+  addGroup(start, count, materialIndex = 0) { this.groups.push({ start, count, materialIndex }); }
+  computeVertexNormals() {
+    const p = this.attributes.position.array, n = new Float32Array(p.length), I = this.index ? this.index.array : null, tris = I ? I.length : p.length / 3;
+    for (let t = 0; t < tris; t += 3) {
+      const a = I ? I[t] : t, b = I ? I[t + 1] : t + 1, c = I ? I[t + 2] : t + 2;
+      const ux = p[b * 3] - p[a * 3], uy = p[b * 3 + 1] - p[a * 3 + 1], uz = p[b * 3 + 2] - p[a * 3 + 2];
+      const vx = p[c * 3] - p[a * 3], vy = p[c * 3 + 1] - p[a * 3 + 1], vz = p[c * 3 + 2] - p[a * 3 + 2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      for (const v of [a, b, c]) { n[v * 3] += nx; n[v * 3 + 1] += ny; n[v * 3 + 2] += nz; }
+    }
+    for (let i = 0; i < n.length; i += 3) { const l = Math.hypot(n[i], n[i + 1], n[i + 2]) || 1; n[i] /= l; n[i + 1] /= l; n[i + 2] /= l; }
+    this.attributes.normal = new Float32BufferAttribute(n, 3);
+  }
   dispose() { this.disposed = true; }
 }

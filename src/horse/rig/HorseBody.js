@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { HB, hrest } from './HorseBones.js';
 import { HREGIONS as R } from './HorseTextures.js';
 import { SkinBuilder, loft, ellipsoid } from '../../characters/rig/MeshKit.js';
+import { HORSE_MODEL } from './HorseModel.js';
 
 /**
  * Procedural mid-poly horse body and tack, skinned to the horse skeleton, built in the rest pose:
@@ -86,6 +87,8 @@ function pintoMask(seed) {
 
 /** @param {object} look from resolveHorse() @param {object} L an entry of HLODS */
 export function buildHorseGeometry(look, L) {
+  // Part 25c: the Blender-modelled body replaces the lofted barrel, neck, head, legs and hooves when it is loaded
+  const model = HORSE_MODEL.lods ? HORSE_MODEL.lods[L.name.startsWith('LOD0') ? 0 : L.name === 'LOD1' ? 1 : 2] : null;
   const b = new SkinBuilder(), C = palette(look), bw = look.build;
   const pinto = look.pattern === 'pinto' ? pintoMask(look.pintoSeed) : () => false;
   const coatRegion = look.pattern === 'dapple' ? R.dapple : R.coat;
@@ -95,7 +98,7 @@ export function buildHorseGeometry(look, L) {
   };
 
   // ---------- barrel
-  loft(b, {
+  if (!model) loft(b, {
     segs: L.body, region: () => coatRegion, capStart: true, capEnd: true,
     rings: subdiv(pick(BARREL, L.step), L.sub).map(([z, cy, rx, dn, up]) => ({ c: [0, cy, z], X: [1, 0, 0], Z: [0, 1, 0], rx: rx * bw, rzF: dn * (0.96 + 0.04 * bw), rzB: up })),
     color: (p) => coatColor(p, sm(1.0 - p[1], 0.0, 0.18) * 0.8),
@@ -122,9 +125,15 @@ export function buildHorseGeometry(look, L) {
     const t = clamp01((p[1] - 1.2) / 0.7), h = sm(t, 0.85, 1.0);
     return [[HB.front, 1 - sm(t, 0.0, 0.25)], [HB.neck1, sm(t, 0.0, 0.25) * (1 - sm(t, 0.35, 0.65))], [HB.neck2, sm(t, 0.35, 0.65) * (1 - h)], [HB.head, h]];
   };
-  loft(b, { segs: L.ring, region: () => coatRegion, rings: neck.map((_, i) => neckRing(i)), color: (p) => coatColor(p, 0), weights: neckW });
-  // mane: a thin fin on the crest, falling to the right
-  const maneRings = NECK.slice(0, 5).map(([[y, z], [, , cr]], i) => {
+  if (!model) loft(b, { segs: L.ring, region: () => coatRegion, rings: neck.map((_, i) => neckRing(i)), color: (p) => coatColor(p, 0), weights: neckW });
+  // mane: a thin fin on the crest, falling to the right (on the modelled body: along its measured crest line)
+  const crest = model && HORSE_MODEL.header?.crest?.length >= 5 ? HORSE_MODEL.header.crest : null;
+  const maneRings = crest ? crest.slice(0, 5).map(([y, z, ny, nz], i) => {
+    const up = [0, ny, nz], len = [0.06, 0.12, 0.14, 0.12, 0.07][i];
+    const X = [0.8, -0.6 * up[1], -0.6 * up[2]], Z = [0.6, 0.8 * up[1], 0.8 * up[2]];
+    const top = [0, y - up[1] * 0.004, z - up[2] * 0.004];
+    return { c: [top[0] + X[0] * len * 0.5, top[1] + X[1] * len * 0.5, top[2] + X[2] * len * 0.5], X, Z, rx: len * 0.55, rzF: 0.016, rzB: 0.01 };
+  }) : NECK.slice(0, 5).map(([[y, z], [, , cr]], i) => {
     const [ty, tz] = norm2(NECK[Math.min(4, i + 1)][0][0] - NECK[Math.max(0, i - 1)][0][0], NECK[Math.min(4, i + 1)][0][1] - NECK[Math.max(0, i - 1)][0][1]);
     const up = [0, -tz, ty], len = [0.08, 0.13, 0.14, 0.12, 0.07][i];
     // the hair leaves the crest and falls down the right side: X runs along the hair, Z across it
@@ -132,9 +141,14 @@ export function buildHorseGeometry(look, L) {
     const top = [0, y + up[1] * (cr - 0.004), z + up[2] * (cr - 0.004)];
     return { c: [top[0] + X[0] * len * 0.5, top[1] + X[1] * len * 0.5, top[2] + X[2] * len * 0.5], X, Z, rx: len * 0.55, rzF: 0.016, rzB: 0.01 };
   });
-  loft(b, {
+  if (crest) maneShell(b, model, C, crest);
+  else loft(b, {
     segs: Math.max(4, L.ring >> 1), region: () => R.hair, color: () => C.mane, capStart: true, capEnd: true, rings: maneRings,
-    weights: (p) => { const w = neckW(p); const m = clamp01((p[1] - 1.3) / 0.5); w.push([m < 0.5 ? HB.mane1 : HB.mane2, 0.6]); return w; },
+    weights: (p) => {
+      const w = model ? nearestWeights(p) : neckW(p);
+      const m = model ? clamp01((-0.55 - p[2]) / 0.55) : clamp01((p[1] - 1.3) / 0.5);
+      w.push([m < 0.5 ? HB.mane1 : HB.mane2, 0.6]); return w;
+    },
   });
 
   // ---------- head
@@ -144,7 +158,7 @@ export function buildHorseGeometry(look, L) {
     return [[HB.head, (1 - jaw) * (1 - neck * 0.5)], [HB.neck2, neck * 0.5], [HB.jaw, jaw]];
   };
   const hr = subdiv(pick(HEAD, L.step === 3 ? 2 : 1), L.sub);
-  loft(b, {
+  if (!model) loft(b, {
     segs: L.head, region: (u, v) => (v > 0.7 ? R.muzzle : coatRegion), capEnd: true,
     rings: hr.map(([[y, z], [rx, jaw, fh]], i) => {
       const nx = hr[Math.min(hr.length - 1, i + 1)][0], pv = hr[Math.max(0, i - 1)][0];
@@ -165,10 +179,11 @@ export function buildHorseGeometry(look, L) {
     },
     weights: (p, u, v, Rg, a) => headW(p, Math.sin(a) > 0.2),
   });
+  const eyeX = model && HORSE_MODEL.header?.eyeSurfaceX ? Math.max(0.098, HORSE_MODEL.header.eyeSurfaceX - 0.006) : 0.098;
   if (L.eye) {
     for (const s of [1, -1]) {
       ellipsoid(b, {
-        center: [s * 0.098, 1.8, -1.35], radii: [0.022, 0.024, 0.026], rows: L.eye[0], cols: L.eye[1],
+        center: [s * eyeX, 1.8, -1.35], radii: [0.022, 0.024, 0.026], rows: L.eye[0], cols: L.eye[1],
         region: () => R.eye, color: () => C.eye, weights: () => [[HB.head, 1]], uMap: (d) => [0.5 + d[2] * 0.4, 0.5 - d[1] * 0.4],
       });
     }
@@ -207,7 +222,7 @@ export function buildHorseGeometry(look, L) {
 
   // ---------- legs
   const sockCol = (p, h) => (h > 0 && p[1] < h ? C.white : null);
-  for (const [legIdx, s, front] of [[0, 1, true], [1, -1, true], [2, 1, false], [3, -1, false]]) {
+  for (const [legIdx, s, front] of model ? [] : [[0, 1, true], [1, -1, true], [2, 1, false], [3, -1, false]]) {
     const T = front ? FRONT_LEG : HIND_LEG, x0 = front ? 0.16 : 0.17, sock = look.socks[legIdx];
     const nm = (base) => base + (s > 0 ? 'R' : 'L');
     const bones = front ? [HB.front, HB[nm('shoulder')], HB[nm('forearm')], HB[nm('fcannon')], HB[nm('fpastern')]] : [HB.rear, HB[nm('thigh')], HB[nm('gaskin')], HB[nm('hcannon')], HB[nm('hpastern')]];
@@ -235,7 +250,143 @@ export function buildHorseGeometry(look, L) {
   }
 
   if (L.tack && !look.harness) buildTack(b, C, L, look); // Part 18: harness horses carry no saddle
-  return b.geometry();
+  const geo = b.geometry();
+  return model ? withModelBody(geo, model, look, C, pinto) : geo;
+}
+
+// ------------------------------------------------------------------ Part 25c: the modelled body
+const LEG_OF = new Map([
+  ['forearmR', 0], ['fcannonR', 0], ['fpasternR', 0], ['forearmL', 1], ['fcannonL', 1], ['fpasternL', 1],
+  ['gaskinR', 2], ['hcannonR', 2], ['hpasternR', 2], ['gaskinL', 3], ['hcannonL', 3], ['hpasternL', 3],
+].map(([n, i]) => [HB[n], i]));
+const TRUNK = new Set([HB.body, HB.front, HB.rear]), UPPER = new Set([HB.shoulderR, HB.shoulderL, HB.thighR, HB.thighL]);
+const FACE = [0, 0.79, -0.61]; // the nasal plane faces up and forward
+
+/** The four weights of the modelled body's vertex nearest to `p` (so parts attached to it move with its skin). */
+function nearestWeights(p) {
+  const m = HORSE_MODEL.lods[0], P = m.position;
+  let best = 0, bd = Infinity;
+  for (let i = 0, n = m.count; i < n; i++) {
+    const dx = P[i * 3] - p[0], dy = P[i * 3 + 1] - p[1], dz = P[i * 3 + 2] - p[2], d = dx * dx + dy * dy + dz * dz;
+    if (d < bd) { bd = d; best = i; }
+  }
+  const w = [];
+  for (let k = 0; k < 4; k++) { const x = m.skinWeight[best * 4 + k]; if (x > 0) w.push([m.skinIndex[best * 4 + k], x]); }
+  return w;
+}
+
+/**
+ * Part 25c: the mane on the modelled body is a shell over its crest: the triangles along the top of the neck and
+ * down its right side, lifted a few millimetres off the skin, in mane colour with the hair texture. It moves with the
+ * skin under it, plus a little with the mane bones (the mane spring swings it).
+ */
+function maneShell(b, model, C, crest) {
+  const P = model.position, Nn = model.normal, n = model.count, depth = 0.15, lift = 0.009;
+  const seg = [], lens = [0];
+  for (let i = 0; i < crest.length - 1; i++) { const a = crest[i], c = crest[i + 1]; seg.push([a, c]); lens.push(lens[i] + Math.hypot(c[0] - a[0], c[1] - a[1])); }
+  const total = lens[lens.length - 1], info = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+    if (x < -0.02) { info[i] = null; continue; } // the mane falls to the right
+    let best = Infinity, s = 0, nx = 0, ny = 0;
+    seg.forEach(([a, c], k) => {
+      const dy = c[0] - a[0], dz = c[1] - a[1], l2 = dy * dy + dz * dz, t = clamp01(((y - a[0]) * dy + (z - a[1]) * dz) / l2);
+      const cy = a[0] + dy * t, cz = a[1] + dz * t, d = Math.hypot(x, y - cy, z - cz);
+      if (d < best) { best = d; s = (lens[k] + Math.sqrt(l2) * t) / total; ny = a[2] + (c[2] - a[2]) * t; nx = a[3] + (c[3] - a[3]) * t; }
+    });
+    const facing = Nn[i * 3 + 1] * ny + Nn[i * 3 + 2] * nx + Nn[i * 3] * 0.6; // up the crest or out to the right
+    info[i] = best < depth * (0.55 + 0.45 * Math.sin(Math.PI * Math.min(1, s * 1.15))) && facing > 0.15 && s > 0.02 && s < 0.99 ? { s, v: best / depth } : null;
+  }
+  const map = new Map(), I = model.index;
+  const vert = (i) => {
+    let k = map.get(i);
+    if (k !== undefined) return k;
+    const f = info[i], p = [P[i * 3] + Nn[i * 3] * lift, P[i * 3 + 1] + Nn[i * 3 + 1] * lift, P[i * 3 + 2] + Nn[i * 3 + 2] * lift];
+    const w = [];
+    for (let j = 0; j < 4; j++) { const x = model.skinWeight[i * 4 + j]; if (x > 0) w.push([model.skinIndex[i * 4 + j], x]); }
+    w.push([f.s < 0.5 ? HB.mane1 : HB.mane2, 0.35]);
+    k = b.vert(p, R.hair, f.s * 0.999, f.v, C.mane, w);
+    map.set(i, k);
+    return k;
+  };
+  b.part();
+  for (let t = 0; t < I.length; t += 3) {
+    const a = I[t], c = I[t + 1], d = I[t + 2];
+    if (!info[a] || !info[c] || !info[d]) continue;
+    b.tri(vert(a), vert(c), vert(d));
+  }
+}
+
+/** Coat colours for the modelled body: belly, points, socks, hooves, muzzle, face markings, nostrils, pinto patches, dapples. */
+function bodyColors(model, look, C, pinto) {
+  const n = model.count, P = model.position, Nn = model.normal, col = new Float32Array(n * 3), p = [0, 0, 0], c = new THREE.Color();
+  const dappled = look.pattern === 'dapple', light = C.body.clone().lerp(C.white, 0.35);
+  for (let i = 0; i < n; i++) {
+    const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2]; p[0] = x; p[1] = y; p[2] = z;
+    let legW = 0, leg = -1, best = 0, trunk = 0, head = 0;
+    for (let k = 0; k < 4; k++) {
+      const bi = model.skinIndex[i * 4 + k], w = model.skinWeight[i * 4 + k];
+      const l = LEG_OF.get(bi);
+      if (l !== undefined) { legW += w; if (w > best) { best = w; leg = l; } }
+      if (TRUNK.has(bi)) trunk += w;
+      if (bi === HB.head || bi === HB.jaw) head += w;
+    }
+    if (leg >= 0) leg = (z < 0 ? 0 : 2) + (x > 0 ? 0 : 1); // the weights pick a leg; the position picks its side
+    const front = leg === 0 || leg === 1, sock = leg >= 0 ? look.socks[leg] : 0;
+    if (legW > 0.5 && y < 0.074) c.copy(sock ? C.hoofLight : C.hoof);
+    else if (legW > 0.3 && sock > 0 && y < sock) c.copy(C.white);
+    else if (pinto(p)) c.copy(C.white);
+    else {
+      c.copy(C.body);
+      const line = front ? 0.62 : 0.56;
+      if (legW > 0.3 && look.points && y < line) c.copy(C.points).lerp(C.body, sm(y, line - 0.12, line));
+      else if (y < 1.0 && legW < 0.5) c.lerp(C.belly, sm(1.0 - y, 0.0, 0.18) * 0.8 * Math.min(1, trunk + 0.3));
+      if (dappled && legW < 0.5 && head < 0.5) {
+        const d = Math.sin(x * 37 + 1.3) * Math.sin(y * 31 + 0.7) * Math.sin(z * 34 + 2.1);
+        if (d > 0.18) c.lerp(light, sm(d, 0.18, 0.45));
+      }
+    }
+    if (head > 0.5 && z < -1.2) {
+      const t = clamp01((1.92 - y) / 0.44), fr = Nn[i * 3] * FACE[0] + Nn[i * 3 + 1] * FACE[1] + Nn[i * 3 + 2] * FACE[2];
+      if (t > 0.68) c.lerp(C.muzzle, sm(t, 0.68, 0.78));
+      if (look.face === 'star' && fr > 0.88 && t > 0.15 && t < 0.35) c.copy(C.white);
+      if (look.face === 'blaze' && fr > 0.82 - t * 0.1 && t > 0.12) c.copy(t > 0.75 ? C.white.clone().lerp(C.muzzle, 0.25) : C.white);
+      if (look.face === 'snip' && fr > 0.7 && t > 0.7 && t < 0.9) c.copy(C.white);
+      const ax = Math.abs(x), dn = Math.hypot((ax - 0.05) / 0.022, (y - 1.54) / 0.026, (z + 1.712) / 0.03);
+      if (dn < 1 && Nn[i * 3 + 2] < -0.1) c.copy(C.nostril);
+      const de = Math.hypot(ax - 0.095, y - 1.8, z + 1.35);
+      if (de < 0.045) c.lerp(C.muzzle, 0.45 * (1 - sm(de, 0.025, 0.045))); // dark skin round the eye
+    }
+    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+  }
+  return col;
+}
+
+/** Appends the modelled body (material group 1) to the procedural parts (group 0: eyes, ears, mane, tail, tack). */
+function withModelBody(geo, model, look, C, pinto) {
+  const A = geo.attributes, na = A.position.count, nb = model.count, N = na + nb, bw = look.build;
+  const cat = (T, a, bArr, k) => { const o = new T(N * k); o.set(a, 0); o.set(bArr, na * k); return o; };
+  const pos = new Float32Array(model.position);
+  if (bw !== 1) { // breed build: a wider barrel (and the tops of the legs a little)
+    for (let i = 0; i < nb; i++) {
+      let w = 0;
+      for (let k = 0; k < 4; k++) { const bi = model.skinIndex[i * 4 + k]; if (TRUNK.has(bi)) w += model.skinWeight[i * 4 + k]; else if (UPPER.has(bi)) w += 0.5 * model.skinWeight[i * 4 + k]; }
+      pos[i * 3] *= 1 + (bw - 1) * Math.min(1, w);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(cat(Float32Array, A.position.array, pos, 3), 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(cat(Float32Array, A.normal.array, model.normal, 3), 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(cat(Float32Array, A.uv.array, model.uv, 2), 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(cat(Float32Array, A.color.array, bodyColors(model, look, C, pinto), 3), 3));
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(cat(Uint16Array, A.skinIndex.array, model.skinIndex, 4), 4));
+  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(cat(Float32Array, A.skinWeight.array, model.skinWeight, 4), 4));
+  const ia = geo.index.array, ib = model.index, I = new (N > 65535 ? Uint32Array : Uint16Array)(ia.length + ib.length);
+  I.set(ia, 0); for (let k = 0; k < ib.length; k++) I[ia.length + k] = ib[k] + na;
+  g.setIndex(new THREE.BufferAttribute(I, 1));
+  g.addGroup(0, ia.length, 0); g.addGroup(ia.length, ib.length, 1);
+  geo.dispose();
+  return g;
 }
 
 /** Blanket, saddle, horn, fenders and stirrups, cinch, bedroll, saddlebags, bridle. All rigid on body bones. */

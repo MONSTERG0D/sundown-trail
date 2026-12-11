@@ -9,6 +9,7 @@ import { HorseController, TUNING as CTRL_TUNING } from './HorseController.js';
 import { resolveHorse } from './rig/Coats.js';
 import { buildHorseAtlas, TUNING as TEX } from './rig/HorseTextures.js';
 import { hairOverride } from '../render/BakedMaps.js';
+import { preloadHorseModel, horseBodyMaterial, HORSE_MODEL } from './rig/HorseModel.js';
 import { GAIT_NAMES } from './anim/Gaits.js';
 
 /**
@@ -35,7 +36,8 @@ export class Horse {
     this.look = resolveHorse(opts);
     this.name = this.look.name;
     this.material = system.material.clone(); // per-horse copy (same shader) so sweat can change roughness
-    this.rig = new HorseRig(this.look, this.material);
+    this.bodyMaterial = HORSE_MODEL.lods ? horseBodyMaterial(0.6) : null; // Part 25c: the modelled body
+    this.rig = new HorseRig(this.look, this.material, this.bodyMaterial);
     this.object3d = this.rig.object3d; this.object3d.userData.horse = this;
     this.position = this.object3d.position; this.saddleAttach = this.rig.attach.seat;
     this.animator = new HorseAnimator(this.rig);
@@ -94,7 +96,7 @@ export class Horse {
   }
   /** Brings a dead horse back (horse reviver, or respawn). */
   revive(health = 50) { this.alive = true; this.entity.alive = true; this.health = health; this.animator.revive(); }
-  dispose() { this.system.horses.delete(this); this.game.entities.remove(this.entity); this.rig.reins?.removeFromParent(); this.object3d.removeFromParent(); this.rig.dispose(); this.material.dispose(); }
+  dispose() { this.system.horses.delete(this); this.game.entities.remove(this.entity); this.rig.reins?.removeFromParent(); this.object3d.removeFromParent(); this.rig.dispose(); this.material.dispose(); this.bodyMaterial?.dispose(); }
 }
 
 export default class HorseSystem extends System {
@@ -113,6 +115,8 @@ export default class HorseSystem extends System {
     });
     this.material.normalScale.set(0.8, 0.8); this.material.name = 'horse';
     this.atlasMs = performance.now() - t0;
+    await preloadHorseModel(); // Part 25c: the Blender-modelled body (falls back to the procedural one)
+    this.stats.model = HORSE_MODEL.lods ? `blender (${HORSE_MODEL.header?.tris?.join('/')} tris, ${HORSE_MODEL.stats.ms} ms)` : 'procedural';
     try { this.items = (await import('../data/items.js')).ITEMS; } catch { this.items = {}; }
     // Juniper waits beside the player
     this.playerHorse = this.createHorse({ seed: 'juniper', name: 'Juniper', coat: 'bay', breed: 'mustang' });
@@ -223,6 +227,7 @@ export default class HorseSystem extends System {
       const galloping = h.gait === 'gallop';
       h.sweat = Math.min(1, Math.max(0, h.sweat + (galloping ? TUNING.sweatRise : -TUNING.sweatFall) * dt));
       h.material.roughness = 1 - 0.45 * h.sweat; h.material.envMapIntensity = 0.6 + 0.5 * h.sweat;
+      if (h.bodyMaterial) { h.bodyMaterial.roughness = 0.6 - 0.28 * h.sweat; h.bodyMaterial.envMapIntensity = 0.6 + 0.5 * h.sweat; }
       this._breath(h, dt);
     }
   }

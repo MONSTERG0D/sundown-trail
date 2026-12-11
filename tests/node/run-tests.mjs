@@ -585,6 +585,60 @@ await test('horse skeleton and coats', () => {
   const coats = new Set(Array.from({ length: 40 }, (_, i) => resolveHorse({ seed: `h${i}` }).coat)); assert.ok(coats.size >= 5);
   for (const c of Object.keys(COATS)) assert.equal(resolveHorse({ seed: 1, coat: c }).coat, c);
 });
+await test('horse body modelled in Blender (Part 25c): file, weights, coats, mane on the crest, fallback', async () => {
+  const fs = await import('node:fs');
+  const { parseSDM } = await import('../../src/characters/people/SDM.js');
+  const { HORSE_MODEL, adoptHorseModel } = await import('../../src/horse/rig/HorseModel.js');
+  const { buildHorseGeometry, HLODS } = await import('../../src/horse/rig/HorseBody.js');
+  const buf = fs.readFileSync(new URL('../../assets/horse/horse.sdm', import.meta.url));
+  const parsed = parseSDM(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+  assert.equal(parsed.header.kind, 'horse'); assert.equal(parsed.lods.length, 3);
+  assert.ok(parsed.header.tris[0] > 8000 && parsed.header.tris[0] < 20000 && parsed.header.tris[2] < 2500, `tris ${parsed.header.tris}`);
+  assert.equal(parsed.header.crest.length, 5);
+  for (const f of ['horse_normal.webp', 'horse_normal_1k.webp', 'horse_detail.webp', 'horse_detail_1k.webp']) assert.ok(fs.existsSync(new URL(`../../assets/horse/${f}`, import.meta.url)), f);
+  const saved = { lods: HORSE_MODEL.lods, header: HORSE_MODEL.header };
+  try {
+    adoptHorseModel(parsed);
+    const m = HORSE_MODEL.lods[0];
+    // weights sum to one, bones are real, the hooves stand on the ground and hang from the pasterns
+    let minY = Infinity;
+    for (let i = 0; i < m.count; i++) {
+      let s = 0; for (let k = 0; k < 4; k++) { s += m.skinWeight[i * 4 + k]; assert.ok(m.skinIndex[i * 4 + k] < HBONES.length); }
+      near(s, 1, 0.02); minY = Math.min(minY, m.position[i * 3 + 1]);
+      if (m.position[i * 3 + 1] < 0.05) assert.ok([HBONE.fpasternR, HBONE.fpasternL, HBONE.hpasternR, HBONE.hpasternL].includes(m.skinIndex[i * 4]), 'hoof on a pastern');
+    }
+    assert.ok(minY > -0.01 && minY < 0.01, `hooves on the ground (${minY})`);
+    for (const [coat, socks] of [['bay', true], ['pinto', false], ['dappleGrey', false]]) {
+      const look = resolveHorse({ seed: `t${coat}`, coat }); if (socks) look.socks = [0.25, 0, 0, 0];
+      for (const L of HLODS) {
+        const g = buildHorseGeometry(look, L);
+        assert.equal(g.groups.length, 2, 'atlas parts + modelled body');
+        const body = g.groups[1], col = g.attributes.color.array, pos = g.attributes.position.array, idx = g.index.array;
+        assert.ok(Number.isFinite(pos.reduce((a, v) => a + v, 0)));
+        if (socks && L.name === 'LOD0') { // the right fore sock is white above the hoof, the left fore is not
+          let white = 0, other = 0;
+          for (let k = body.start; k < body.start + body.count; k++) {
+            const v = idx[k], y = pos[v * 3 + 1], x = pos[v * 3], z = pos[v * 3 + 2];
+            if (y > 0.1 && y < 0.2 && z < 0) { const w = col[v * 3 + 2] > 0.45 && col[v * 3] > 0.45; if (x > 0 && w) white++; if (x < 0 && w) other++; }
+          }
+          assert.ok(white > 10 && other === 0, `sock ${white}/${other}`);
+        }
+        g.dispose();
+      }
+    }
+    // the mane lies on the crest: its vertices sit within a few cm of the measured crest line
+    const g = buildHorseGeometry(resolveHorse({ seed: 'juniper' }), HLODS[0]);
+    const uv = g.attributes.uv.array, pos = g.attributes.position.array, si = g.attributes.skinIndex.array;
+    let mane = 0;
+    for (let v = 0; v < g.groups[0].count; v++) if (si[v * 4] !== undefined && [...si.slice(v * 4, v * 4 + 4)].some((b) => b === HBONE.mane1 || b === HBONE.mane2)) { mane++; assert.ok(pos[v * 3 + 1] > 1.35 && pos[v * 3 + 2] < -0.4, 'mane on the neck'); }
+    assert.ok(mane > 50, `mane vertices ${mane}`); void uv;
+    g.dispose();
+    // without the model the horse is built the old way
+    HORSE_MODEL.lods = null;
+    const old = buildHorseGeometry(resolveHorse({ seed: 'juniper' }), HLODS[1]);
+    assert.equal(old.groups.length, 0); old.dispose();
+  } finally { HORSE_MODEL.lods = saved.lods; HORSE_MODEL.header = saved.header; }
+});
 
 console.log('combat (Part 6)');
 await test('weapons match the Bible table', () => {

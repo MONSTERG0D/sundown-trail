@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { HBONES, HB, HOFFSET, HPARENT } from './rig/HorseBones.js';
 import { buildHorseGeometry, HLODS, HLOD_HIGH } from './rig/HorseBody.js';
 import { DETAIL } from '../render/TextureDetail.js';
+import { HORSE_MODEL } from './rig/HorseModel.js';
 
 /**
  * A procedural horse: one THREE.Skeleton shared by three SkinnedMesh LODs (geometry cached per coat/breed),
@@ -13,7 +14,7 @@ export const TUNING = { lodDistances: [16, 45, 110], cullDistance: 220, hysteres
 const _cache = new Map();
 function acquire(look) {
   const { scale, name, ...shape } = look; void scale; void name;
-  const high = DETAIL.mesh === 'high', key = (high ? 'high|' : '') + JSON.stringify(shape); // Part 16
+  const high = DETAIL.mesh === 'high', key = (high ? 'high|' : '') + (HORSE_MODEL.lods ? 'model|' : '') + JSON.stringify(shape); // Part 16; Part 25c
   let e = _cache.get(key);
   if (!e) {
     const geos = (high ? [HLOD_HIGH, HLODS[1], HLODS[2]] : HLODS).map((L) => buildHorseGeometry(look, L));
@@ -47,8 +48,11 @@ const ATTACH = [
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _p = new THREE.Vector3();
 
 export class HorseRig {
-  /** @param {object} look resolveHorse() result @param {THREE.Material} material */
-  constructor(look, material) {
+  /**
+   * @param {object} look resolveHorse() result @param {THREE.Material} material the atlas material
+   * @param {THREE.Material|null} bodyMaterial Part 25c: the modelled body's material (geometry group 1), if loaded
+   */
+  constructor(look, material, bodyMaterial = null) {
     this.look = look;
     const root = new THREE.Group(); root.name = `Horse:${look.name}`;
     this.object3d = root;
@@ -59,7 +63,7 @@ export class HorseRig {
     this._geo = acquire(look);
     this.tris = this._geo.tris;
     this.meshes = this._geo.geos.map((g, i) => {
-      const m = new THREE.SkinnedMesh(g, material);
+      const m = new THREE.SkinnedMesh(g, g.groups.length > 1 && bodyMaterial ? [material, bodyMaterial] : material);
       m.bind(this.skeleton);
       m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0), TUNING.boundsRadius);
       m.castShadow = i < 2; m.receiveShadow = i === 0; m.visible = i === 0; m.raycast = () => {};

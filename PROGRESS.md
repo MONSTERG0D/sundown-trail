@@ -2427,3 +2427,23 @@ Things Eli can own, change and make. Three new systems, each with a workshop scr
 **NPCs start, stop and turn with weight:** speed and heading follow critically damped springs instead of snapping (quicker in a fight). The duster's front panels kick forward a little less, so a running coat streams back instead of belling out.
 
 **Tests:** 88 node tests pass, including Part 25b: styles are seeded and varied (women sway more, old people step shorter), a minute standing produces weight shifts, glances and fidgets that stay in range, glances release when not free, the arm springs are stable at 10 fps and settle, and a styled gait never slides a planted foot.
+
+## Part 25c: the horse body modelled in Blender (11 Dec 2026)
+
+**Why:** the procedural horse was smooth tubes on an egg: thin legs and neck, no muscle, which read as a stick figure whatever the animation did.
+
+**The model** (tools/blender/horse_kit.py, run through the Blender MCP; tools/horse_maps.py converts the bakes)
+- Built in the rest pose of the game's horse skeleton from anatomical lofts (barrel with withers, dipped back and rising croup; a deep neck that narrows at the throat latch; a head with a round jowl and a narrow face; legs; hooves with a sloped toe and a coronet band) plus muscle and bone volumes: shoulder blade, point of shoulder, triceps, pectorals, forearm muscles, knee, tendons, fetlock and ergot; croup, point of hip, outer and back thigh, the buttocks, stifle and flank fold, gaskin, hock and point of hock; crest, the muscle along the lower neck, cheek, brow, nostrils and chin.
+- Fused with a voxel remesh, then the creases are filleted in an SDF (geometry nodes: Mesh to SDF Grid → SDF Grid Fillet → SDF Grid Mean → Grid to Mesh), so muscles swell out of the body instead of sitting on it. About 230k faces.
+- One UV-unwrapped mid mesh decimated into three LODs (13,000 / 4,600 / 1,500 triangles) that share one texture set.
+- Baked on the GPU: a tangent-space normal map from the high mesh (muscle definition, joints, hoof rings, the grain of a short coat) and the body's own ambient occlusion, which becomes a detail map that the coat colour is multiplied by, so creases (armpits, flank, jowl, between the legs) show in sunlight too.
+- Skin weights from Blender's automatic (heat) weights on an armature built from the game's joints; the jaw takes the lower head; four bones per vertex.
+- Ships as assets/horse/horse.sdm (the people's SDM1 format, plus the measured crest line and where the head's surface is at the eye) and horse_normal / horse_detail webp at 2k and 1k (about 0.7 MB in all).
+
+**In the game** (horse/rig/HorseModel.js, HorseBody.js, HorseRig.js, HorseSystem.js)
+- Loaded once at start (falls back to the old procedural body if the files are missing). The body is geometry group 1 with its own material; eyes, ears, forelock, tail and all the tack stay procedural on the atlas material.
+- Coat colours are painted per vertex from the look: belly, dark points, socks per leg, light or dark hooves, muzzle, star, blaze or snip on the face (found from the face's normal), nostrils, dark skin round the eyes, pinto patches and dapples. Breeds still differ: a draft's barrel is wider.
+- The mane is a shell over the measured crest, down the right side of the neck, lifted a few millimetres off the skin; it moves with the skin under it and swings a little on the mane bones.
+- Sweat makes the body glossier as before.
+
+**Tests:** 89 node tests pass, including Part 25c (the file and its LODs, weights that sum to one on real bones, hooves on the ground hanging from the pasterns, every coat and LOD builds with two groups, a sock on the right fore only, the mane along the neck, and the procedural fallback). The node three stub gained typed attributes, groups and vertex normals for this.
