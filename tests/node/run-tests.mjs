@@ -485,6 +485,58 @@ await test('outfits: seeded, varied, and Eli wears his duster and flat-brim', ()
   for (const r of Object.keys(ROLES)) { const l = resolveLook({ seed: 3, role: r }); assert.ok(l.skin && l.boots && l.face, r); }
 });
 
+await test('people move their own way (Part 25b): styles, weight shifts, glances, arm follow-through', async () => {
+  const { makeStyle, HERO_STYLE, IdleLife, ArmSprings, TUNING: ST } = await import('../../src/characters/anim/Style.js');
+  const look = (seed, role = 'townsman') => resolveLook({ seed, role });
+  const a = makeStyle(look('s1'), 's1'), b = makeStyle(look('s1'), 's1');
+  assert.deepEqual(a, b, 'the same person always moves the same way');
+  const many = Array.from({ length: 40 }, (_, i) => makeStyle(look(`p${i}`), `p${i}`));
+  assert.ok(new Set(many.map((m) => m.stride.toFixed(3))).size > 30, 'strides differ');
+  for (const m of many) { assert.ok(m.stride > 0.8 && m.stride < 1.12, 'stride'); assert.ok(m.arm > 0.4 && m.arm < 1.4, 'arm'); assert.ok(Math.abs(m.slouch) < 13, 'slouch'); }
+  const f = makeStyle({ sex: 'f', age: 0.3 }, 'f'), mm = makeStyle({ sex: 'm', age: 0.3 }, 'f');
+  assert.ok(f.sway > mm.sway && f.width < mm.width, 'women sway more and step narrower');
+  const old = makeStyle({ age: 0.95 }, 'o'), young = makeStyle({ age: 0.2 }, 'o');
+  assert.ok(old.stride < young.stride && old.slouch > young.slouch, 'old people take shorter steps and stoop');
+  assert.equal(HERO_STYLE.talkHand, 'R');
+  // standing a minute: weight goes from leg to leg, eyes wander, a fidget or two, nothing blows up
+  const il = new IdleLife(a); let sides = new Set(), maxYaw = 0, fidgets = 0, last = null;
+  for (let i = 0; i < 1800; i++) {
+    il.update(1 / 30, 1, true);
+    if (Math.abs(il.w.x) > 0.3) sides.add(Math.sign(il.w.x));
+    maxYaw = Math.max(maxYaw, Math.abs(il.gy.x));
+    if (il.fidget && il.fidget !== last) fidgets++; last = il.fidget;
+    assert.ok(Number.isFinite(il.w.x + il.gy.x + il.gp.x));
+  }
+  assert.ok(maxYaw > 5 && maxYaw <= ST.idle.glanceYaw + 1, `glances ${maxYaw.toFixed(1)} deg`);
+  assert.ok(fidgets >= 1, 'fidgets');
+  assert.ok(sides.size >= 1, 'weight shifts');
+  // not free (talking, aiming): the eyes come back ahead
+  for (let i = 0; i < 90; i++) il.update(1 / 30, 1, false);
+  assert.ok(Math.abs(il.gy.x) < 1, 'glance released');
+  // arms: stable at slow update rates, lag a little behind the swing, settle when the swing stops
+  for (const dt of [1 / 60, 1 / 30, 0.1]) {
+    const arms = new ArmSprings(), tg = [0, 0, 0, 0]; let peak = 0;
+    for (let i = 0; i < 300; i++) {
+      const t = i * dt, target = i < 150 ? 30 * Math.sin(t * Math.PI * 2 * 0.9) : 0;
+      tg[0] = target; tg[1] = -target; tg[2] = 20; tg[3] = 20;
+      arms.update(dt, tg, 0);
+      assert.ok(Number.isFinite(tg[0]) && Math.abs(tg[0]) < 45, `dt ${dt}: arm ${tg[0]}`);
+      if (i > 250) peak = Math.max(peak, Math.abs(tg[0]));
+    }
+    assert.ok(peak < 1, `dt ${dt}: arms settle (${peak.toFixed(2)})`);
+  }
+  // a style never makes planted feet slide
+  const xf = { yaw: 0, x: 0, z: 0, s: 1, toWorld(lx, lz, o) { o[0] = this.x + lx; o[1] = this.z + lz; return o; }, toLocal(wx, wz, o) { o[0] = wx - this.x; o[1] = wz - this.z; return o; } };
+  for (const st of [f, old, many[3]]) {
+    const L = new Locomotion(); L.style = st; let worst = 0; const prev = [null, null];
+    for (let k = 0; k < 240; k++) {
+      xf.z -= 1.45 / 30; L.update(1 / 30, { vx: 0, vz: -1.45, speed: 1.45, crouch: 0 }, xf);
+      for (let i = 0; i < 2; i++) { const wz = L.target[i][2] + xf.z, on = L.lift[i] < 1e-4 && k > 60; if (on && prev[i] !== null) worst = Math.max(worst, Math.abs(wz - prev[i])); prev[i] = on ? wz : null; }
+    }
+    assert.ok(worst < 1e-3, `styled stance foot slid ${(worst * 1000).toFixed(2)} mm`);
+  }
+});
+
 console.log('horse (Part 5)');
 await test('gaits: footfall patterns and blending', () => {
   const beats = (g) => { const P = blendGaits(gaitWeights({ walk: 2, trot: 4.5, canter: 8, gallop: 12.5 }[g]), {}); return [...new Set(P.off.map((o) => o.toFixed(2)))].length; };

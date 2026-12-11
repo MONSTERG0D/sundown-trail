@@ -2406,3 +2406,24 @@ Things Eli can own, change and make. Three new systems, each with a workshop scr
 - Dynamic resolution now changes size at the start of a frame, not after drawing. That removes a black frame that flashed about once a second, and it only raises the resolution after three calm checks, so it no longer flips back and forth.
 
 **Tests:** 87 node tests pass, including a new horse motion test: the leg solver rebuilds the rest pose, hooves stay on their marks in every gait, the body never jerks, the front knee stays straight while loaded, and the withers never rise above standing height.
+
+## Part 25b: people who move like people (11 Dec 2026)
+
+**Everyone walks their own way** (characters/anim/Style.js, Locomotion.js)
+- Each person gets a motion style from their look and seed: stride length, arm swing, elbow bend, hip sway, bounce, step width, posture (upright to stooped), head tilt and carriage, toe-out, the leg they like to stand on, how restless they are, and how fast they gesture when talking (a quarter of people talk with their left hand).
+- Women sway more and step narrower; older people take shorter steps, swing their arms less and stoop. Eli has a fixed, slightly wider and steadier style.
+- Runners lean from the hips: a third of the lean tilts the pelvis instead of hunching the back. The running lean is a little stronger (16°).
+
+**Standing still is never still** (IdleLife)
+- People shift their weight from leg to leg: the hips move over the standing leg, the other hip drops, its knee softens and its heel lifts, and the shoulders tilt the other way.
+- They glance around (wider when standing, smaller when walking) and look back ahead when someone talks to them or they aim.
+- Now and then they fidget: a shrug, a neck stretch, a look at the ground, a stretch of the back.
+- A slow, never-repeating noise moves the head, chest, arms and fingers a little; seated people glance and breathe too.
+
+**Rest poses:** hands on the hips, thumbs in the belt, hands behind the back, hands clasped in front, or arms crossed. Each person has a favourite (cowboys favour the belt, lawmen the belt or behind the back, women clasped hands, old men behind the back). The wrists are placed by arm IK, so it fits every body; the pose fades in after a moment standing and drops when they walk, talk, aim or carry something, and they let their arms hang now and then.
+
+**Arms with follow-through:** arm swings pass through springs, so the arms lag a touch behind the stride and swing on for a moment when the body stops (body deceleration throws them forward).
+
+**NPCs start, stop and turn with weight:** speed and heading follow critically damped springs instead of snapping (quicker in a fight). The duster's front panels kick forward a little less, so a running coat streams back instead of belling out.
+
+**Tests:** 88 node tests pass, including Part 25b: styles are seeded and varied (women sway more, old people step shorter), a minute standing produces weight shifts, glances and fidgets that stay in range, glances release when not free, the arm springs are stable at 10 fps and settle, and a styled gait never slides a planted foot.

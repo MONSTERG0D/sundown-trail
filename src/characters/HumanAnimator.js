@@ -8,6 +8,7 @@ import { CoatSprings, HairSprings, Kick, HitReaction, Ragdoll, TUNING as SEC } f
 import { EXPRESSIONS } from './people/RealPeople.js';
 import { PhysRagdoll } from './anim/PhysRagdoll.js';
 import { springStep } from '../core/utils/math.js';
+import { makeStyle, HERO_STYLE, IdleLife, ArmSprings, wobble, REST_POSES, TUNING as STY } from './anim/Style.js';
 
 /**
  * Drives a HumanRig's 34 bones. Layers, in order:
@@ -56,6 +57,17 @@ const _q = new Float32Array(4), _q2 = new Float32Array(4), _q3 = new Float32Arra
 const _thM = new Float32Array(4), _shM = new Float32Array(4), _ftM = new Float32Array(4), _inv = new Float32Array(4);
 const _v = [0, 0, 0], _A = [0, 0, 0], _T = [0, 0, 0], _pole = [0, 0, 0], _knee = [0, 0, 0], _end = [0, 0, 0], _hp = [0, 0, 0], _w2 = [0, 0];
 const ID = new Float32Array([0, 0, 0, 1]);
+// Part 25b: rest poses (arm IK in model space)
+const RY180 = new Float32Array([0, 1, 0, 0]);
+const _mH = new Float32Array(4), _mS = new Float32Array(4), _mC = new Float32Array(4), _mSh = new Float32Array(4), _qU = new Float32Array(4), _qL = new Float32Array(4);
+const _pH = [0, 0, 0], _pS = [0, 0, 0], _pC = [0, 0, 0], _pSh = [0, 0, 0], _pA = [0, 0, 0], _tg = [0, 0, 0], _pl = [0, 0, 0], _mid = [0, 0, 0], _e2 = [0, 0, 0], _o = [0, 0, 0];
+/** Model-space rotation and position of `bone` from its parent's. pOut may alias pParent. */
+function chainChild(mOut, pOut, mParent, pParent, Q, bone, OFF) {
+  _o[0] = OFF[bone * 3]; _o[1] = OFF[bone * 3 + 1]; _o[2] = OFF[bone * 3 + 2];
+  qRotate(_o, mParent, 0, _o);
+  pOut[0] = pParent[0] + _o[0]; pOut[1] = pParent[1] + _o[1]; pOut[2] = pParent[2] + _o[2];
+  qMul(mOut, 0, mParent, 0, Q, bone * 4);
+}
 
 export class HumanAnimator {
   /** @param {{bones: THREE.Bone[], look: object}} rig */
@@ -78,6 +90,10 @@ export class HumanAnimator {
     this.outPelvis = [0, 0, 0]; this.outRootPos = [0, 0, 0]; this.outRootQ = new Float32Array([0, 0, 0, 1]);
     this.dPelvis = [0, 0, 0]; this.dRootPos = [0, 0, 0]; this.dRootQ = new Float32Array([0, 0, 0, 1]);
     this.loco = new Locomotion(); this.coat = new CoatSprings(); this.hitR = new HitReaction(); this.rag = new Ragdoll(); this.phys = new PhysRagdoll();
+    // Part 25b: a personal way of moving (stride, arm swing, sway, posture), life while standing, arms with follow-through
+    const lk = rig.look || {};
+    this.style = lk.role === 'eli' ? HERO_STYLE : makeStyle(lk, `${lk.role}:${(lk.height ?? 1).toFixed(4)}:${(lk.age ?? 0.4).toFixed(4)}:${(lk.build ?? 1).toFixed(4)}`);
+    this.loco.style = this.style; this.idle = new IdleLife(this.style); this.arms = new ArmSprings(); this._armT = [0, 0, 0, 0];
     this.hair = rig.model?.hairSwing ? new HairSprings() : null; // Part 20: ponytails and braids
     this.recoil = new Kick(SEC.recoil.omega); this.land = { x: 0, v: 0 }; this.hatK = new Kick(SEC.hat.omega);
     this.base = { kind: 'loco', clip: null, t: 0, rate: 1 };
@@ -112,9 +128,10 @@ export class HumanAnimator {
     let clipName = name;
     if (name === 'sit' && opts.ground) clipName = 'sitGround';
     if (opts.hand === 'L' && COMPILED[name + 'L']) clipName = name + 'L';
+    else if (name === 'talk' && !opts.hand && this.style.talkHand === 'L') clipName = 'talkL'; // Part 25b: some people talk with their left hand
     const clip = COMPILED[clipName];
     if (!clip) { console.warn(`[human] unknown state "${name}"`); return false; }
-    const rate = opts.speed ?? 1;
+    const rate = opts.speed ?? (name === 'talk' ? this.style.talkRate : 1);
     if (clip.layer === 'upper') {
       if (this.upper?.clip === clip && clip.loop && !opts.restart) return true;
       if (this.upper?.clip.loop) this._upperResume = this.upper.clip;
@@ -169,7 +186,7 @@ export class HumanAnimator {
    */
   setRideMotion(m) { this.rideMotion = m; }
   /** Call after teleporting the object: resets planted feet and motion history. */
-  teleported() { this._last = null; this.loco.reset(); }
+  teleported() { this._last = null; this.loco.reset(); this.arms.reset(); this.idle.reset(); }
   /** Part 19: holds an expression (see Human.setExpression); name null clears every hold. */
   setExpression(name, weight = 1, seconds = 0) {
     if (name == null) { this.exprHold.clear(); return; }
@@ -220,7 +237,12 @@ export class HumanAnimator {
     if (this.base.kind === 'loco') {
       this.loco.upper(this.E, this._gaitP, motion, this._time);
       for (let k = 0; k < 3; k++) this.pelvis[k] = this.loco.pelvis[k];
+      const E = this.E, a = this._armT;
+      a[0] = E.upperArmR[0]; a[1] = E.upperArmL[0]; a[2] = E.lowerArmR[0]; a[3] = E.lowerArmL[0];
+      this.arms.update(dt, a, this.acc[2]);
+      E.upperArmR[0] = a[0]; E.upperArmL[0] = a[1]; E.lowerArmR[0] = a[2]; E.lowerArmL[0] = a[3];
     } else {
+      this.arms.reset();
       const c = this.base.clip;
       this._sample(c, Math.min(1, this.base.t), EU, true);
       feet = c.feet; eyes = c.eyes;
@@ -252,6 +274,7 @@ export class HumanAnimator {
     this.land.v += (-TUNING.landRate * TUNING.landRate * this.land.x - 2 * TUNING.landRate * this.land.v) * dt;
     this.land.x += this.land.v * dt;
     this.pelvis[1] += Math.max(-0.25, Math.min(0.05, this.land.x * 0.1));
+    if (this.base.kind === 'loco' && !this.rag.active) this._restPose(dt);
     // ---------- 4. ragdoll: physics (Part 20) or the scripted topple
     if (this.rag.active && this.phys.active) {
       this.rag.update(dt); this.phys.update(dt, this.sk.offset);
@@ -365,6 +388,9 @@ export class HumanAnimator {
     if (this.base.kind === 'loco') { add(B.hips, 0, 0, this.lean); add(B.spine, 0, 0, this.lean * 0.3); add(B.head, 0, 0, -this.lean * 0.6); }
     // acceleration lean (forward when speeding up)
     if (this.base.kind === 'loco') add(B.spine, Math.max(-8, Math.min(8, this.acc[2] * 1.2)), 0, 0);
+    // Part 25b: weight shifts, glances, fidgets and slow noise
+    const st = this.base.kind === 'loco' ? 2 : this.base.kind === 'clip' && (this.state === 'sit' || this.state === 'sitGround') ? 1 : 0;
+    if (st) this._idleLife(dt, add, st === 2);
     // landing squash
     if (this.land.x < 0) { add(B.spine, this.land.x * 8, 0, 0); add(B.neck, -this.land.x * 5, 0, 0); }
     // riding posture (Part 5)
@@ -408,6 +434,84 @@ export class HumanAnimator {
     // hat bob from vertical pelvis motion
     if (this.base.kind === 'loco' && this.loco.moveW > 0.3) this.hatK.impulse(Math.sin(4 * Math.PI * this.loco.phase) * this.speed * SEC.hat.gain * dt * 40);
     void jaw; void env;
+  }
+
+  /**
+   * Part 25b: what a person does when not walking with purpose (anim/Style.js IdleLife): stands on one leg with the
+   * other hip dropped and its heel up, the shoulders tilted the other way; glances around; shrugs, stretches the neck
+   * or the back, looks at the ground; and a slow noise on the head, chest, arms and fingers. Seated people only glance.
+   */
+  _idleLife(dt, add, standing) {
+    const I = STY.idle, N = STY.noise, il = this.idle, mw = this.loco.moveW;
+    const idleW = standing ? (1 - mw) * (1 - this.loco.crouch) : 0;
+    const free = !this.lookTarget && !this.aimTarget && this.aimW < 0.05 && !this.upper && !this.talking && !this.rag.active;
+    this._idleFree = free || (!!this.lookTarget && !this.aimTarget && this.aimW < 0.05 && !this.upper && !this.talking); // arms may rest while watching
+    il.update(dt, standing ? idleW : 1, free);
+    if (standing) {
+      const w = il.w.x * idleW;
+      this.pelvis[0] += w * I.shift; this.pelvis[1] -= Math.abs(w) * I.drop;
+      add(B.hips, 0, 0, w * I.hipRoll); add(B.spine, 0, 0, -w * I.spineRoll); add(B.chest, 0, 0, -w * I.chestRoll); add(B.head, 0, 0, w * I.headRoll);
+      this.loco.footPitch[w > 0 ? 1 : 0] -= Math.abs(w) * I.heel; // the free leg rests on its toes
+    }
+    const gy = il.gy.x, gp = il.gp.x;
+    add(B.chest, 0, gy * I.chestFollow, 0); add(B.neck, gp * 0.4, gy * 0.35, 0); add(B.head, gp * 0.6, gy * (0.65 - I.chestFollow), 0);
+    if (il.fidget && standing) {
+      const e = il.fEnv, sd = il.fSide;
+      if (il.fidget === 'shrug') { add(B.shoulderR, 0, 0, 9 * e); add(B.shoulderL, 0, 0, -9 * e); add(B.neck, -3 * e, 0, 0); }
+      else if (il.fidget === 'neck') { const k = Math.sin(il.fT * Math.PI * 2) * e; add(B.neck, 0, 0, 10 * k * sd); add(B.head, 0, 0, 8 * k * sd); }
+      else if (il.fidget === 'lookDown') { add(B.chest, -3 * e, 0, 0); add(B.neck, -12 * e, 0, 0); add(B.head, -10 * e, 6 * sd * e, 0); }
+      else if (il.fidget === 'stretch') {
+        add(B.spine, 5 * e, 0, 0); add(B.chest, 4 * e, 0, 0); add(B.neck, 4 * e, 0, 0);
+        add(B.upperArmR, -10 * e, 0, 4 * e); add(B.upperArmL, -10 * e, 0, -4 * e); add(B.shoulderR, 0, 0, 4 * e); add(B.shoulderL, 0, 0, -4 * e);
+      }
+    }
+    const t = this._time, k = this.style.phase, nw = standing ? N.moving + (1 - N.moving) * idleW : 0.7;
+    add(B.head, N.head[0] * nw * wobble(t * 0.9, k), N.head[1] * nw * wobble(t * 0.8, k + 1), N.head[2] * nw * wobble(t * 0.6, k + 2));
+    add(B.chest, N.chest[0] * nw * wobble(t * 0.5, k + 3), N.chest[1] * nw * wobble(t * 0.45, k + 4), N.chest[2] * nw * wobble(t * 0.55, k + 5));
+    if (!standing || this.upper) return; // seated hands rest; upper-body clips own the arms
+    add(B.upperArmR, N.arm * nw * wobble(t * 0.7, k + 6), 0, N.arm * 0.5 * nw * wobble(t * 0.6, k + 7));
+    add(B.upperArmL, N.arm * nw * wobble(t * 0.75, k + 8), 0, -N.arm * 0.5 * nw * wobble(t * 0.65, k + 9));
+    add(B.lowerArmR, N.elbow * nw * wobble(t * 0.8, k + 10), 0, 0); add(B.lowerArmL, N.elbow * nw * wobble(t * 0.85, k + 11), 0, 0);
+    add(B.fingersR, 0, 0, N.fingers * nw * wobble(t * 0.9, k + 12)); add(B.fingersL, 0, 0, -N.fingers * nw * wobble(t * 0.95, k + 13));
+  }
+
+  /**
+   * Part 25b: people rest their arms while they stand: hands on the hips, thumbs in the belt, hands behind the back,
+   * clasped in front, or arms crossed (style.restPose). The wrists are placed by a two-bone IK in model space, so
+   * the pose fits any body; it fades in once they have stood a moment and drops when they walk, talk or draw.
+   */
+  _restPose(dt) {
+    const st = this.style;
+    if (!st.restPose) return;
+    const R = STY, rp = this._rp || (this._rp = { w: { x: 0, v: 0 }, on: Math.random() < 0.75, t: 2 + Math.random() * 10 });
+    rp.t -= dt;
+    if (rp.t <= 0) { rp.on = !rp.on; const r = rp.on ? R.restOn : R.restOff; rp.t = r[0] + Math.random() * (r[1] - r[0]); }
+    const idleW = (1 - this.loco.moveW) * (1 - this.loco.crouch);
+    springStep(rp.w, rp.on && this._idleFree && idleW > 0.85 ? 1 : 0, R.restOmega * (idleW > 0.85 ? 1 : 2.5), dt);
+    const w = Math.max(0, Math.min(1, rp.w.x)) * idleW;
+    if (w < 0.005) return;
+    const pose = REST_POSES[st.restPose], Q = this.Q, OFF = this.sk.offset, RST = this.sk.rest;
+    qMul(_mH, 0, this.rootQ, 0, Q, B.hips * 4);
+    _pH[0] = RST[B.hips * 3] + this.pelvis[0]; _pH[1] = RST[B.hips * 3 + 1] + this.pelvis[1]; _pH[2] = RST[B.hips * 3 + 2] + this.pelvis[2];
+    chainChild(_mS, _pS, _mH, _pH, Q, B.spine, OFF);
+    chainChild(_mC, _pC, _mS, _pS, Q, B.chest, OFF);
+    for (let side = 1; side >= -1; side -= 2) {
+      const R1 = side > 0, sh = R1 ? B.shoulderR : B.shoulderL, ua = R1 ? B.upperArmR : B.upperArmL, la = R1 ? B.lowerArmR : B.lowerArmL;
+      const hd = R1 ? B.handR : B.handL, fg = R1 ? B.fingersR : B.fingersL;
+      chainChild(_mSh, _pSh, _mC, _pC, Q, sh, OFF);
+      _o[0] = OFF[ua * 3]; _o[1] = OFF[ua * 3 + 1]; _o[2] = OFF[ua * 3 + 2]; qRotate(_o, _mSh, 0, _o);
+      _pA[0] = _pSh[0] + _o[0]; _pA[1] = _pSh[1] + _o[1]; _pA[2] = _pSh[2] + _o[2];
+      const l1 = Math.hypot(OFF[la * 3], OFF[la * 3 + 1], OFF[la * 3 + 2]), l2 = Math.hypot(OFF[hd * 3], OFF[hd * 3 + 1], OFF[hd * 3 + 2]);
+      const h = !R1 && pose.handL ? pose.handL : pose.hand, mx = !R1 && !pose.handL ? -1 : 1;
+      _tg[0] = _pH[0] + h[0] * mx; _tg[1] = _pH[1] + h[1]; _tg[2] = _pH[2] + h[2];
+      _pl[0] = pose.pole[0] * side; _pl[1] = pose.pole[1]; _pl[2] = pose.pole[2];
+      solveTwoBone(_pA, _tg, l1, l2, _pl, _mid, _e2, _qU, 0, _qL, 0);
+      qMul(_qU, 0, _qU, 0, RY180, 0); qMul(_qL, 0, _qL, 0, RY180, 0); // the solver's bend side is +Z; an elbow folds toward −Z
+      qInvert(_inv, 0, _mSh, 0); qMul(_q, 0, _inv, 0, _qU, 0); qSlerp(Q, ua * 4, Q, ua * 4, _q, 0, w);
+      qInvert(_inv, 0, _qU, 0); qMul(_q, 0, _inv, 0, _qL, 0); qSlerp(Q, la * 4, Q, la * 4, _q, 0, w);
+      qFromEuler(_q2, 0, pose.wrist[0], pose.wrist[1] * side, pose.wrist[2] * side); qSlerp(_q2, 0, ID, 0, _q2, 0, w); qMul(Q, hd * 4, Q, hd * 4, _q2, 0);
+      qFromEuler(_q2, 0, 0, 0, pose.fingers * side); qSlerp(Q, fg * 4, Q, fg * 4, _q2, 0, w);
+    }
   }
 
   /** Smoothly tracks yaw/pitch (degrees) toward a world target from a model-space height. */

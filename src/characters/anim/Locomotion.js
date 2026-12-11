@@ -12,7 +12,7 @@ export const TUNING = {
   speeds: { walk: 1.6, run: 4.2, sprint: 6.8 },
   gaits: {
     walk: { ahead: 0.45, L: 1.38, duty: 0.6, lift: 0.09, arm: 16, elbow: 14, elbowSwing: 10, lean: 2, bob: 0.022, yaw: 5, roll: 3, sway: 0.014, width: 0.1, heel: 16, toe: 26, abduct: 6 },
-    run: { ahead: 0.4, L: 2.9, duty: 0.32, lift: 0.34, arm: 32, elbow: 78, elbowSwing: 16, lean: 14, bob: 0.042, yaw: 8, roll: 2.5, sway: 0.008, width: 0.075, heel: 10, toe: 58, abduct: 9 },
+    run: { ahead: 0.4, L: 2.9, duty: 0.32, lift: 0.34, arm: 32, elbow: 78, elbowSwing: 16, lean: 16, bob: 0.042, yaw: 8, roll: 2.5, sway: 0.008, width: 0.075, heel: 10, toe: 58, abduct: 9 },
     sprint: { ahead: 0.4, L: 3.9, duty: 0.27, lift: 0.46, arm: 50, elbow: 88, elbowSwing: 22, lean: 20, bob: 0.05, yaw: 10, roll: 2, sway: 0.005, width: 0.07, heel: 6, toe: 62, abduct: 11 },
     crouch: { ahead: 0.46, L: 1.0, duty: 0.66, lift: 0.08, arm: 8, elbow: 45, elbowSwing: 6, lean: 24, bob: 0.014, yaw: 4, roll: 2, sway: 0.01, width: 0.15, heel: 8, toe: 18, abduct: 14 },
   },
@@ -52,6 +52,8 @@ export class Locomotion {
     this.footYaw = [0, 0]; this.footPitch = [0, 0]; this.lift = [0, 0];
     this.pelvis = [0, 0, 0];
     this._cool = 0; this._first = true;
+    /** Part 25b: the person's motion style (anim/Style.js), or null for the plain gait. */
+    this.style = null;
   }
   reset() { this._first = true; this.moveW = 0; for (const f of this.feet) { f.stance = false; f.ox = f.oz = 0; } }
 
@@ -61,7 +63,8 @@ export class Locomotion {
    * @param {object} xf model↔world transform helpers { toWorld(lx, lz, out), toLocal(wx, wz, out), yaw }
    */
   update(dt, m, xf) {
-    const P = blendGait(this.p, m.speed, this.crouch);
+    const P = blendGait(this.p, m.speed, this.crouch), st = this.style;
+    if (st) { P.L *= st.stride; P.arm *= st.arm; P.elbow *= st.elbow; P.sway *= st.sway; P.roll *= st.roll; P.bob *= st.bob; P.width *= st.width; P.abduct *= st.abduct; } // Part 25b: everyone walks their own way
     this.crouch += (m.crouch - this.crouch) * (1 - Math.exp(-6 * dt));
     const moving = m.speed > (this.moveW > 0.5 ? TUNING.moveOff : TUNING.moveOn);
     this.moveW += ((moving ? 1 : 0) - this.moveW) * (1 - Math.exp(-TUNING.moveRate * dt));
@@ -137,7 +140,7 @@ export class Locomotion {
       const stepping = this.feet.some((f) => f.mode === 'step');
       if (worst >= 0 && !stepping && this._cool <= 0 && (worstErr > S.threshold)) {
         const f = this.feet[worst];
-        f.mode = 'step'; f.t = 0; f.fx = f.wx; f.fz = f.wz; f.tx = f._dx; f.tz = f._dz; f.fromYaw = f.yaw; f.toYaw = xf.yaw + (worst === 0 ? -1 : 1) * TUNING.idleFeet.toeOut * Math.PI / 180;
+        f.mode = 'step'; f.t = 0; f.fx = f.wx; f.fz = f.wz; f.tx = f._dx; f.tz = f._dz; f.fromYaw = f.yaw; f.toYaw = xf.yaw + (worst === 0 ? -1 : 1) * (TUNING.idleFeet.toeOut + (this.style?.toeOut || 0)) * Math.PI / 180;
       }
     }
     this._first = false;
@@ -152,7 +155,7 @@ export class Locomotion {
       this.lift[i] = stepH + (g[1] - stepH) * mw;
       this.footPitch[i] = stepPitch + (this._gpitch[i] - stepPitch) * mw;
       const plantedYaw = angleDiff(xf.yaw, f.yaw);
-      const gaitYaw = faceYaw + (i === 0 ? -1 : 1) * TUNING.idleFeet.toeOut * Math.PI / 180 * 0.6;
+      const gaitYaw = faceYaw + (i === 0 ? -1 : 1) * (TUNING.idleFeet.toeOut + (this.style?.toeOut || 0)) * Math.PI / 180 * 0.6;
       this.footYaw[i] = plantedYaw + (gaitYaw - plantedYaw) * mw;
     }
     // ---------- pelvis: crouch drop, bob and sway
@@ -168,12 +171,15 @@ export class Locomotion {
     const mw = this.moveW, c = Math.cos(2 * Math.PI * this.phase), s2 = Math.cos(2 * Math.PI * (this.phase - P.duty / 2));
     const spd = Math.min(1, m.speed / 2), amp = mw * (0.35 + 0.65 * spd), cr = this.crouch;
     const hipYaw = P.yaw * c * amp, hipRoll = P.roll * s2 * amp;
-    const idleSway = (1 - mw) * Math.sin(t * 0.42) * 1.2;
-    set(E.hips, -cr * 6, hipYaw, hipRoll + idleSway * 0.6);
-    set(E.spine, -P.lean * 0.55 * mw - cr * 12, -hipYaw * 0.4, -hipRoll * 0.6 - idleSway * 0.4);
-    set(E.chest, -P.lean * 0.45 * mw - cr * 8, -hipYaw * 0.9, -hipRoll * 0.3);
-    set(E.neck, P.lean * 0.4 * mw + cr * 9, hipYaw * 0.25, hipRoll * 0.4);
-    set(E.head, P.lean * 0.4 * mw + cr * 7, hipYaw * 0.1, 0);
+    const st = this.style, ph = st ? st.phase : 0;
+    const idleSway = (1 - mw) * (Math.sin(t * 0.42 + ph) * 0.8 + Math.sin(t * 0.23 + ph * 1.7) * 0.5);
+    // Part 25b: a runner leans from the hips, not by hunching; a third of the lean tilts the pelvis
+    const lean = P.lean * mw, fromHips = 0.34 * P.runness, slouch = st ? st.slouch * (1 - 0.5 * P.runness * mw) : 0;
+    set(E.hips, -cr * 6 - lean * fromHips, hipYaw, hipRoll + idleSway * 0.6);
+    set(E.spine, -lean * 0.55 * (1 - fromHips) - cr * 12 - slouch * 0.4, -hipYaw * 0.4, -hipRoll * 0.6 - idleSway * 0.4);
+    set(E.chest, -lean * 0.45 * (1 - fromHips) - cr * 8 - slouch * 0.6, -hipYaw * 0.9, -hipRoll * 0.3);
+    set(E.neck, lean * 0.4 + cr * 9 + slouch * 0.5 + (st ? st.chin * 0.4 : 0), hipYaw * 0.25, hipRoll * 0.4);
+    set(E.head, lean * 0.4 + cr * 7 + slouch * 0.3 + (st ? st.chin * 0.6 : 0), hipYaw * 0.1, st ? st.headTilt : 0);
     const arm = P.arm * amp, el = P.elbow * mw + 9 * (1 - mw) + cr * 25 * (1 - mw), ab = P.abduct * mw + 5 * (1 - mw) + cr * 6;
     set(E.upperArmR, 3 - arm * c + cr * 12, 0, ab);
     set(E.upperArmL, 3 + arm * c + cr * 12, 0, -ab);

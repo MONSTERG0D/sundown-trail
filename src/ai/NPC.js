@@ -9,6 +9,7 @@ import { Perception } from './Perception.js';
 import { Navigator } from './Navigation.js';
 import { Brain, chest } from './Brain.js';
 import { aimError, claim } from './Tactics.js';
+import { springStep } from '../core/utils/math.js';
 
 /**
  * One NPC (Part 7) = a Human (characters) + an entity (combat, lasso, law) + a Brain (Brain.js) with Perception and
@@ -19,6 +20,8 @@ import { aimError, claim } from './Tactics.js';
 export const TUNING = {
   speeds: { walk: 1.45, run: 3.9, sprint: 5.8, crouch: 1.3, ride: 4.5, gallop: 11 },
   accel: 7, turnRate: 9, radius: 0.34, height: 1.8,
+  // Part 25b: people speed up, slow down and turn with weight (springs) instead of snapping to the new heading
+  accelOmega: 5.5, accelOmegaRun: 9, turnOmega: 7.5, turnOmegaCombat: 12,
   health: { civilian: 60, law: 110, cinder: 100, blackstone: 100, default: 90 },
   fireGap: [0.25, 0.7], movingSpread: 1.4, burstPause: [0.9, 1.6],
   punch: { damage: 9, reach: 1.7, cool: [0.9, 1.6] },
@@ -316,8 +319,11 @@ export class NPC {
     if (this.posing || this._stagger > 0 || this.surrendered) speed = 0;
     const dir = speed > 0 && !this.nav.arrived ? this.nav.steer(dt, speed, _d) : null;
     if (!dir && !this.arrived && this.nav.arrived) this.arrived = true;
-    const wx = dir ? dir.x * speed : 0, wz = dir ? dir.z * speed : 0, k = Math.min(1, TUNING.accel * dt);
-    this.velocity.x += (wx - this.velocity.x) * k; this.velocity.z += (wz - this.velocity.z) * k;
+    const wx = dir ? dir.x * speed : 0, wz = dir ? dir.z * speed : 0;
+    const vs = this._vs || (this._vs = { x: { x: 0, v: 0 }, z: { x: 0, v: 0 } }), om = speed > 2.5 ? TUNING.accelOmegaRun : TUNING.accelOmega;
+    vs.x.x = this.velocity.x; vs.z.x = this.velocity.z; // pushes and teleports change the velocity directly
+    springStep(vs.x, wx, om, dt); springStep(vs.z, wz, om, dt);
+    this.velocity.x = vs.x.x; this.velocity.z = vs.z.x;
     if (this._push) { this.velocity.add(this._push); this._push = null; }
     const before = _v.copy(this.position);
     const res = g.physics.moveCapsule(this.position, this.velocity, TUNING.radius, this.crouched ? 1.2 : TUNING.height, dt, { wasGrounded: this._wasGrounded });
@@ -329,7 +335,12 @@ export class NPC {
     else if (this.groundSpeed > 0.3) want = Math.atan2(-this.velocity.x, -this.velocity.z);
     if (this._aimP && this.groundSpeed < 0.3) want = Math.atan2(-(this._aimP.x - this.position.x), -(this._aimP.z - this.position.z));
     if (this.groundSpeed > 0.6 && !this._aimP) this._face = null; // moving again: look where you go
-    if (want !== null) { let d = want - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); this.yaw += d * Math.min(1, TUNING.turnRate * dt); }
+    const ys = this._ys || (this._ys = { x: this.yaw, v: 0 });
+    if (want !== null) {
+      let d = want - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+      ys.x = this.yaw; springStep(ys, this.yaw + d, this._aimP || this.brain?.state === 'fight' || this.brain?.state === 'flee' ? TUNING.turnOmegaCombat : TUNING.turnOmega, dt);
+      this.yaw = ys.x;
+    } else ys.v *= Math.exp(-10 * dt);
     this.object3d.position.copy(this.position); this.object3d.rotation.y = this.yaw;
   }
 

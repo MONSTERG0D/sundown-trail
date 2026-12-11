@@ -194,7 +194,7 @@ export function compileClip(name, def, mirror = false, bones = B, mask = UPPER_M
 export const COMPILED = (() => {
   const out = {};
   for (const [name, def] of Object.entries(CLIPS)) out[name] = compileClip(name, def);
-  for (const name of ['punch', 'wave', 'aimPistol', 'draw', 'holster', 'mount', 'dismount']) out[`${name}L`] = compileClip(`${name}L`, CLIPS[name], true);
+  for (const name of ['punch', 'wave', 'aimPistol', 'draw', 'holster', 'mount', 'dismount', 'talk']) out[`${name}L`] = compileClip(`${name}L`, CLIPS[name], true);
   return out;
 })();
 export { CLIPS };
