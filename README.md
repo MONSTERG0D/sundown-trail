@@ -62,6 +62,10 @@ Ashwater County is a lush painted western: green valleys with flower drifts, map
 
 Up the Greywind road the Ashwater drops about 80 m over a granite lip into a gorge. Beside the falls, on its crag, stands Falkenrath Castle, with the half-timbered town of Falkenrath below its gate and a suspension bridge across the gorge to the Falcon's Lookout. The castle and houses are modelled in Blender: `tools/blender/castle_kit.py` (run `build_castle()` inside Blender to re-export `assets/buildings/castle.sdk`) and `tools/blender/castle_materials.py` (`bake_castle()` for the slate, clay tile, granite and cobble textures). `src/town/CastleTown.js` puts it all together; `src/world/Waterfall.js` draws the falls.
 
+## Jade Hollow (Part 26c)
+
+North of Mirror Lake a trail climbs into Jade Hollow: a level valley floor of warm springs and tall bamboo, ringed by green walls and usually full of mist, with the Temple of the Quiet Rain in a walled courtyard at its head. The temple is modelled in Blender: `tools/blender/temple_kit.py` (run `build_temple()` inside Blender to re-export `assets/buildings/temple.sdk`) and `tools/blender/temple_materials.py` (`bake_temple()` for the glazed roof tiles). `tools/blender/export_blend.py` saves the castle and the temple, textured, as `.blend` files in `blender/`. The hollow's data (the bowl, the springs, the layout, the paths) is in `src/data/jadeHollow.js`; `src/world/JadeHollow.js` builds the temple, the paving, the steam, the drifting leaves and the mist.
+
 ## Gold, the Trading Post and ads
 
 **Gold** is the game's second currency, next to dollars. The purse is kept on the device outside the save slots (`sundown.gold.v1`), so a new game or a deleted save keeps it. Everything is tuned in `src/data/monetization.js` (packs, the reward video, the daily streak, what the trail pays) and `src/data/goldStore.js` (the goods).

@@ -144,7 +144,7 @@ export default class MapScreen extends System {
     }
     L.append(el('h3', null, 'Legend'));
     const row = (draw, text) => { const r = el('div', 'sd-leg-row'), c = el('canvas'); c.width = c.height = 44; const x = c.getContext('2d'); draw(x); r.append(c, el('span', null, text)); L.append(r); };
-    for (const [t, n] of [['town', 'Town'], ['castle', 'Castle'], ['home', 'Rourke Ranch'], ['outpost', 'Outpost'], ['estate', 'Estate'], ['camp', 'Camp'], ['hideout', 'Hideout'], ['landmark', 'Landmark']]) row((x) => drawIcon(x, t, 22, 24, 28), n);
+    for (const [t, n] of [['town', 'Town'], ['castle', 'Castle'], ['temple', 'Temple'], ['home', 'Rourke Ranch'], ['outpost', 'Outpost'], ['estate', 'Estate'], ['camp', 'Camp'], ['hideout', 'Hideout'], ['landmark', 'Landmark']]) row((x) => drawIcon(x, t, 22, 24, 28), n);
     row((x) => { x.strokeStyle = 'rgba(52,36,22,.85)'; x.lineWidth = 7; x.beginPath(); x.moveTo(4, 22); x.lineTo(40, 22); x.stroke(); x.strokeStyle = 'rgb(226,206,160)'; x.lineWidth = 4; x.stroke(); }, 'Road');
     row((x) => { x.setLineDash([5, 4]); x.strokeStyle = 'rgba(52,36,22,.8)'; x.lineWidth = 2; x.beginPath(); x.moveTo(4, 22); x.lineTo(40, 22); x.stroke(); }, 'Trail');
     const P = PALETTES[this.game.settings.get('colorblind') ? 'colorblind' : 'normal'];

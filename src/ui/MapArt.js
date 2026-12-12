@@ -173,6 +173,14 @@ export function drawIcon(ctx, type, x, y, s, color = 'rgba(52,36,22,0.95)') {
       ctx.beginPath(); ctx.arc(0, s * 0.3, s * 0.09, Math.PI, 0); ctx.lineTo(s * 0.09, s * 0.45); ctx.lineTo(-s * 0.09, s * 0.45); ctx.closePath(); ctx.fill();
       break;
     }
+    case 'temple': { // Part 26c: a two-tier hall with up-curled eaves, on a plinth
+      const roof = (y, w, h) => { ctx.beginPath(); ctx.moveTo(-w, y - h * 0.35); ctx.quadraticCurveTo(-w * 0.72, y, -w * 0.45, y - h * 0.05); ctx.lineTo(-w * 0.3, y - h); ctx.lineTo(w * 0.3, y - h); ctx.lineTo(w * 0.45, y - h * 0.05); ctx.quadraticCurveTo(w * 0.72, y, w, y - h * 0.35); ctx.closePath(); ctx.fill(); };
+      roof(-s * 0.08, s * 0.5, s * 0.22); roof(-s * 0.36, s * 0.36, s * 0.16);
+      ctx.strokeRect(-s * 0.3, -s * 0.06, s * 0.6, s * 0.38);
+      for (const x of [-s * 0.16, 0, s * 0.16]) { ctx.beginPath(); ctx.moveTo(x, -s * 0.06); ctx.lineTo(x, s * 0.32); ctx.stroke(); }
+      ctx.fillRect(-s * 0.42, s * 0.32, s * 0.84, s * 0.1);
+      break;
+    }
     default: ctx.beginPath(); ctx.moveTo(0, -s * 0.45); ctx.lineTo(s * 0.32, 0); ctx.lineTo(0, s * 0.45); ctx.lineTo(-s * 0.32, 0); ctx.closePath(); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, s * 0.08, 0, Math.PI * 2); ctx.fill(); // landmark
   }
   ctx.restore();

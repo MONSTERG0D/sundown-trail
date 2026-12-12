@@ -707,7 +707,7 @@ export default class TownSystem extends System {
     const vfx = this.game.sys('vfx');
     for (const l of this.lamps) {
       if (l.interior) { if (!l.glow) l.glow = vfx.spawn('lamp_glow', { position: l.pos, scale: 0.7, flicker: 0.12, intensity: 1.2 }); continue; }
-      if (lit && !l.glow) l.glow = vfx.spawn('lamp_glow', { position: l.pos, scale: 1.0, flicker: 0.15 });
+      if (lit && !l.glow) l.glow = vfx.spawn('lamp_glow', { position: l.pos, scale: l.scale ?? 1.0, flicker: 0.15, ...(l.color ? { color: l.color } : {}) }); // Part 26c: the temple's red lanterns
       else if (!lit && l.glow) { l.glow.stop(); l.glow = null; }
     }
   }

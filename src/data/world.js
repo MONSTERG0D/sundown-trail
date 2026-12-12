@@ -29,6 +29,8 @@ export const WORLD = Object.freeze({
     castleTown: { name: 'Falkenrath', x: 270, z: -660, radius: 50, type: 'town', padY: 157 },
     castle: { name: 'Falkenrath Castle', x: 203, z: -650, radius: 30, type: 'castle' }, // after the town: its pad is the crag's flat top
     falconLookout: { name: "Falcon's Lookout", x: 54, z: -618, radius: 14, type: 'landmark', padY: 157 }, // the far end of the castle's suspension bridge
+    // Added in Part 26c: the warm-spring valley north of Mirror Lake and its temple (src/data/jadeHollow.js)
+    jadeHollow: { name: 'Jade Hollow', x: -295, z: -805, radius: 70, type: 'temple', padY: 62 },
   },
   /** River control points, north to south; it fades into the salt pan at the last point. */
   river: [[120, -1000], [150, -640], [60, -380], [-10, -120], [-20, 60], [-60, 300], [-200, 560], [-420, 880]],
@@ -42,6 +44,7 @@ export const WORLD = Object.freeze({
     { id: 'hideoutTrail', from: 'saltmesaPost', to: 'cinderHideout', trail: true, points: [[-560, 640], [-650, 740], [-760, 800], [-820, 860]] },
     { id: 'greywindRoad', from: 'copperbell', to: 'lumberCamp', switchbacks: true, points: [[40, 60], [70, -100], [110, -300], [170, -460], [230, -560], [242, -612], [266, -650], [294, -684], [320, -720]] }, // Part 26b: through Falkenrath, past the castle gate
     { id: 'lakeTrail', from: 'ranch', to: 'mirrorLake', trail: true, points: [[-420, -160], [-380, -300], [-300, -440], [-260, -560]] },
+    { id: 'hollowTrail', from: 'mirrorLake', to: 'jadeHollow', trail: true, branch: true, points: [[-300, -440], [-328, -478], [-346, -530], [-347, -585], [-333, -635], [-310, -690], [-296, -740], [-291, -772], [-290, -792]] }, // Part 26c: off the lake trail, round the west shore, up into the hollow
     // Added in Part 18
     { id: 'mineRoad', from: 'blackstoneEstate', to: 'copperGulchMine', points: [[620, 180], [585, 260], [540, 340], [494, 402]] },
     { id: 'depotStreet', from: 'ironhornJunction', to: 'ironhornJunction', points: [[146, 421], [104, 422], [62, 423]] },

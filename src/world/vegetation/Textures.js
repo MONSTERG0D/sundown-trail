@@ -9,14 +9,19 @@ import { sizeFor, anisotropy } from '../../render/TextureDetail.js';
  */
 export const ATLAS_SIZE = 1024;
 export const REGIONS = {
-  barkPine: [0, 0, 128, 256], barkOak: [128, 0, 128, 256], barkAspen: [256, 0, 128, 256], cactus: [384, 0, 128, 512],
+  barkPine: [0, 0, 128, 256], barkOak: [128, 0, 128, 256], barkAspen: [256, 0, 128, 256], cactus: [384, 0, 128, 256],
   pine: [512, 0, 256, 256], oak: [768, 0, 256, 256], aspen: [512, 256, 256, 256], sage: [768, 256, 256, 256],
   reed: [0, 512, 256, 256], twigs: [256, 512, 256, 256], pad: [512, 512, 256, 256], rock: [768, 512, 256, 256],
-  tuft: [0, 768, 256, 256], deadBark: [256, 768, 128, 256], oakDark: [384, 768, 256, 256],
+  tuft: [0, 768, 256, 256], deadBark: [256, 768, 64, 256], oakDark: [384, 768, 256, 256],
   // Part 26a (lush painted western): pale leaves the instance colour paints (maples red, orange, gold; birches green),
   // birch bark, and white flower heads in four shapes that the instance colour paints too
   leafPale: [0, 256, 256, 256], barkBirch: [256, 256, 128, 256], flowers: [640, 768, 256, 256], stems: [896, 768, 128, 256],
+  // Part 26c (Jade Hollow): bamboo culms, eight internodes to the strip, and a drooping spray of lance leaves.
+  // The cactus and dead bark gave up half their room for them.
+  bambooCulm: [320, 768, 64, 256], bambooLeaf: [384, 256, 128, 256],
 };
+/** Internodes painted in one bambooCulm strip (Species.js stacks strips up a culm). */
+export const BAMBOO_NODES = 8;
 /** The four flower-head cells inside REGIONS.flowers: daisy, spike, cluster, cup. */
 export const FLOWER_CELLS = 4;
 
@@ -154,6 +159,41 @@ export function createVegetationAtlas(seed = 1899) {
     x.fillStyle = '#9a958c'; x.fillRect(0, 0, w, h);
     for (let i = 0; i < 2600; i++) { const l = 40 + R() * 40; x.fillStyle = hsl(35, 6, l, 0.35); x.fillRect(R() * w, R() * h, 1 + R() * 4, 1 + R() * 4); }
     for (let i = 0; i < 18; i++) { x.strokeStyle = 'rgba(50,45,40,0.35)'; x.lineWidth = 1 + R(); x.beginPath(); let px = R() * w, py = R() * h; x.moveTo(px, py); for (let k = 0; k < 5; k++) { px += (R() - 0.5) * 50; py += (R() - 0.5) * 50; x.lineTo(px, py); } x.stroke(); }
+  });
+  // Part 26c: painted after everything else so the earlier regions keep their random strokes
+  region('bambooCulm', (w, h) => { // jade-green culm: fine vertical grain, a pale waxy band under each node, a ring at the node
+    const seg = h / BAMBOO_NODES;
+    for (let n = 0; n < BAMBOO_NODES; n++) {
+      const y0 = n * seg, g = x.createLinearGradient(0, y0, 0, y0 + seg), hue = 84 + R() * 16, sat = 34 + R() * 14, lit = 34 + R() * 8;
+      g.addColorStop(0, hsl(hue, sat, lit + 9)); g.addColorStop(0.18, hsl(hue, sat, lit + 2)); g.addColorStop(0.85, hsl(hue + 4, sat + 4, lit - 3)); g.addColorStop(1, hsl(hue + 6, sat, lit - 8));
+      x.fillStyle = g; x.fillRect(0, y0, w, seg);
+      for (let i = 0; i < 26; i++) { x.fillStyle = hsl(hue + (R() - 0.5) * 10, sat, lit + (R() - 0.5) * 14, 0.35); x.fillRect(R() * w, y0 + 2, 0.8 + R() * 1.2, seg - 4); } // grain
+      x.fillStyle = 'rgba(214,226,196,0.38)'; x.fillRect(0, y0 + 1.5, w, seg * 0.12); // waxy band below the node above
+      x.fillStyle = hsl(70, 30, 22, 0.9); x.fillRect(0, y0, w, 1.6); // the node ring
+      x.fillStyle = hsl(60, 34, 58, 0.75); x.fillRect(0, y0 + 1.6, w, 1.1);
+      if (R() < 0.45) { x.fillStyle = hsl(40, 30, 32, 0.35); x.fillRect(R() * w, y0 + seg * (0.3 + R() * 0.5), 2 + R() * 5, 2 + R() * 7); } // a weathered mark
+    }
+  });
+  region('bambooLeaf', (w, h) => { // a slender twig arching down, with fans of long narrow leaves (alpha cut-out)
+    x.clearRect(0, 0, w, h);
+    const leaf = (px, py, ang, len, wid, hue, lit) => {
+      x.save(); x.translate(px, py); x.rotate(ang);
+      x.fillStyle = hsl(hue, 42 + R() * 18, lit); x.beginPath(); x.moveTo(0, 0);
+      x.bezierCurveTo(wid, len * 0.25, wid * 0.8, len * 0.7, 0, len); x.bezierCurveTo(-wid * 0.8, len * 0.7, -wid, len * 0.25, 0, 0); x.fill();
+      x.strokeStyle = hsl(hue - 6, 40, lit + 12, 0.55); x.lineWidth = 0.7; x.beginPath(); x.moveTo(0, 1); x.lineTo(0, len * 0.92); x.stroke();
+      x.restore();
+    };
+    x.strokeStyle = '#5d6a34'; x.lineWidth = 2.2; x.beginPath(); x.moveTo(w * 0.5, 0); x.quadraticCurveTo(w * 0.62, h * 0.35, w * 0.5, h * 0.92); x.stroke();
+    for (let f = 0; f < 9; f++) { // leaf fans down the twig, longer and lower toward the tip
+      const t = 0.06 + f * 0.105, py = h * t, px = w * 0.5 + Math.sin(t * Math.PI) * w * 0.11, n = 3 + Math.floor(R() * 3);
+      x.strokeStyle = '#66733a'; x.lineWidth = 1.2; const side = f % 2 ? 1 : -1;
+      x.beginPath(); x.moveTo(px, py); x.lineTo(px + side * w * 0.12, py + h * 0.03); x.stroke();
+      for (let k = 0; k < n; k++) {
+        // the canvas turns clockwise, so a negative angle leans the leaf out to the twig's side
+        const ang = -side * (0.35 + (k / n) * 0.9) + (R() - 0.5) * 0.25, len = h * (0.17 + R() * 0.08) * (0.8 + t * 0.4);
+        leaf(px + side * w * 0.1, py + h * 0.025, ang, len, w * (0.045 + R() * 0.02), 88 + R() * 22, 24 + R() * 16);
+      }
+    }
   });
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = Math.max(4, anisotropy());

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { uvRect, REGIONS, ATLAS_SIZE } from './Textures.js';
+import { uvRect, REGIONS, ATLAS_SIZE, BAMBOO_NODES } from './Textures.js';
 
 /**
  * Mid-poly plant and rock generators (GAME_BIBLE §6 budgets: tree 2.5k tris at LOD0, 900 at LOD1, impostor beyond).
@@ -283,6 +283,49 @@ function rock(seed, lod, shape) {
  * size: [min, max] instance scale. tint: [[r,g,b] min, [r,g,b] max] per-instance colour multiplier.
  * collider: 'trunk' (cylinder of trunk radius) or 'rock' (cylinder of the rock footprint) or null.
  */
+// ------------------------------------------------------------------ Part 26c: bamboo (Jade Hollow)
+/**
+ * A clump of bamboo, like the groves in the user's PhantomForest scene: culms rising from a tight root mat, leaning
+ * out and arching at the top, with hanging sprays from about a third of the way up. Each culm is a stack of strips of
+ * BAMBOO_NODES internodes each, so the node rings stay sharp.
+ */
+function bamboo(seed, lod) {
+  const R = rng(seed), B = new Builder(), H = 12.2 + R() * 1.2, sway = swayH(H, 0.1), culmRect = uvRect('bambooCulm'), leaf = uvRect('bambooLeaf');
+  const n = lod ? 7 : 12 + Math.floor(R() * 5), clumpR = 1.3, segs = lod ? 4 : 6;
+  let reach = 2;
+  for (let c = 0; c < n; c++) {
+    const a = R() * Math.PI * 2, d = Math.sqrt(R()) * clumpR, h = H * (0.6 + R() * 0.4), r0 = 0.05 + R() * 0.03;
+    const ax = Math.cos(a), az = Math.sin(a), bx = ax * d, bz = az * d;
+    const lean = 0.03 + R() * 0.07 + (d / clumpR) * 0.06, arch = 0.05 + R() * 0.1, node = 0.34 + R() * 0.12;
+    /** The culm's centre line at t (0 root … 1 tip): almost straight, then arching outward. */
+    const at = (t) => ({ x: bx + ax * (lean * t + arch * t ** 3) * h, y: h * t * (1 - 0.07 * t ** 3), z: bz + az * (lean * t + arch * t ** 3) * h, r: r0 * (1 - 0.72 * t) + 0.008 });
+    const strip = node * BAMBOO_NODES, strips = Math.max(1, Math.ceil(h / strip));
+    for (let k = 0; k < strips; k++) {
+      const t0 = (k * strip) / h, t1 = Math.min(1, ((k + 1) * strip) / h), tm = (t0 + t1) / 2;
+      const part = (t1 - t0) * h / strip; // the last strip is cut short: map only that much of the texture
+      const rect = [culmRect[0], culmRect[1], culmRect[2], culmRect[1] + (culmRect[3] - culmRect[1]) * part];
+      B.tube([at(t0), at(tm), at(t1)], segs, rect, sway, 2);
+    }
+    reach = Math.max(reach, d + (lean + arch) * h + 1.2);
+    // hanging sprays: tops near the culm, swinging out and down; normals point out from the culm
+    const sprays = lod ? 4 : 9;
+    for (let k = 0; k < sprays; k++) {
+      const t = 0.33 + 0.67 * ((k + R() * 0.8) / sprays), p = at(t), b = R() * Math.PI * 2, dir = V(Math.cos(b), 0, Math.sin(b));
+      const ch = (1.7 + R() * 0.7) * (lod ? 1.35 : 1) * (0.8 + t * 0.3), cw = ch * 0.5, tilt = 0.35 + R() * 0.45;
+      const up = V(0, 1, 0).applyAxisAngle(V(-dir.z, 0, dir.x), tilt);
+      const top = V(p.x, p.y, p.z).addScaledVector(dir, 0.12), centre = top.clone().addScaledVector(up, -ch / 2);
+      card(B, centre, cw, ch, -b - Math.PI / 2, tilt, leaf, sway, V(p.x, p.y + 0.3, p.z), (R() - 0.5) * 0.3);
+    }
+    const tip = at(1); // a fan at the tip, spread almost flat so the grove has a canopy seen from above
+    for (let k = 0; k < (lod ? 2 : 4); k++) {
+      const b = a + (k - 1.5) * 0.8 + (R() - 0.5) * 0.4, dir = V(Math.cos(b), 0, Math.sin(b)), ch = (1.9 + R() * 0.6) * (lod ? 1.3 : 1), tilt = 0.85 + R() * 0.45;
+      const up = V(0, 1, 0).applyAxisAngle(V(-dir.z, 0, dir.x), tilt), centre = V(tip.x, tip.y + 0.2, tip.z).addScaledVector(up, -ch / 2);
+      card(B, centre, ch * 0.5, ch, -b - Math.PI / 2, tilt, leaf, sway, V(tip.x, tip.y - 0.5, tip.z));
+    }
+  }
+  return { geo: B.build(), height: H, radius: reach, trunk: 0.85 };
+}
+
 export const SPECIES = [
   { id: 'pine1', make: (l) => pine(11, l), lod: [70, 200], impostor: true, size: [0.8, 1.25], tint: [[0.85, 0.9, 0.85], [1.05, 1.05, 1]], collider: 'trunk', shadow: true },
   { id: 'pine2', make: (l) => pine(23, l), lod: [70, 200], impostor: true, size: [0.7, 1.15], tint: [[0.8, 0.88, 0.8], [1, 1, 1]], collider: 'trunk', shadow: true },
@@ -302,6 +345,9 @@ export const SPECIES = [
   { id: 'maple2', make: (l) => maple(157, l), lod: [70, 200], impostor: true, size: [0.8, 1.2], tint: [[1, 1, 1], [1, 1, 1]], palette: 'maple', collider: 'trunk', shadow: true },
   { id: 'birch', make: (l) => birch(163, l), lod: [70, 200], impostor: true, size: [0.85, 1.2], tint: [[1, 1, 1], [1, 1, 1]], palette: 'birch', collider: 'trunk', shadow: true },
   { id: 'flowers', make: (l) => flowerClump(167, l), lod: [55, 110], size: [0.8, 1.35], tint: [[1, 1, 1], [1, 1, 1]], palette: 'flowers', collider: null },
+  // Part 26c: bamboo clumps, only in Jade Hollow (Scatter.js)
+  { id: 'bamboo1', make: (l) => bamboo(173, l), lod: [60, 190], impostor: true, size: [0.8, 1.1], tint: [[0.88, 0.95, 0.85], [1.05, 1.05, 0.95]], collider: 'trunk', shadow: true },
+  { id: 'bamboo2', make: (l) => bamboo(179, l), lod: [60, 190], impostor: true, size: [0.75, 1.05], tint: [[0.85, 0.92, 0.85], [1.05, 1.08, 1]], collider: 'trunk', shadow: true },
   { id: 'rock1', make: (l) => rock(113, l, 0), lod: [90, 400], size: [0.5, 2.2], tint: [[0.8, 0.8, 0.8], [1.05, 1.05, 1.05]], collider: 'rock', shadow: true },
   { id: 'rock2', make: (l) => rock(127, l, 1), lod: [90, 400], size: [0.6, 2.5], tint: [[0.8, 0.8, 0.8], [1.05, 1.05, 1.05]], collider: 'rock', shadow: true },
   { id: 'rock3', make: (l) => rock(131, l, 2), lod: [90, 400], size: [0.8, 3.0], tint: [[0.8, 0.8, 0.8], [1.05, 1.05, 1.05]], collider: 'rock', shadow: true },

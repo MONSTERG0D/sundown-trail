@@ -19,6 +19,7 @@ export const TUNING = {
   sunDisc: 38, sunHalo: 1.0, haze: 0.75, stars: 1.0, milkyWay: 1.0, cloudSpeed: 1.0,
   shadowRangeHigh: 80, shadowRangeMedium: 55, shadowDistance: 260, shadowBias: -0.00035, shadowNormalBias: 0.03,
   envEvery: 1.5, envSize: 64, fogBase: 0.00068, fogNoTerrain: 0.0035, // Part 26a: clearer air, so far peaks read
+  hollowMist: 6.5, hollowMistColor: 0xc9d6cf, // Part 26c: how much thicker the fog is down in Jade Hollow, and its colour
   shootingStarMin: 20, shootingStarMax: 70, fireflies: true,
 };
 
@@ -212,6 +213,8 @@ export default class Sky extends System {
     if (fog) {
       fog.color.copy(P.fog).lerp(_col.copy(OVERCAST).multiplyScalar((0.25 + 0.75 * this.daylight) * (1 - dark * 0.6)), Math.min(1, cover * 0.55 + fogAmt * 0.7 + dark * 0.3));
       fog.density = w ? w.fogDensity : g.get('terrain') ? T.fogBase : T.fogNoTerrain;
+      const mist = g.get('hollow')?.mist || 0; // Part 26c: Jade Hollow keeps its own mist
+      if (mist > 0.001) { fog.density *= 1 + mist * T.hollowMist; fog.color.lerp(_col.set(T.hollowMistColor), mist * 0.4 * (0.3 + 0.7 * this.daylight)); }
     }
 
     // dome uniforms

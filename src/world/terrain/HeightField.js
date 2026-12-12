@@ -1,5 +1,6 @@
 import { SimplexNoise, fbm2, ridged2, warp2 } from '../../core/utils/noise.js';
 import { WORLD, WORLD_SEED } from '../../data/world.js';
+import { HOLLOW } from '../../data/jadeHollow.js';
 
 /**
  * The "natural" landscape before rivers, roads and pads are carved in (GAME_BIBLE §5).
@@ -26,6 +27,8 @@ export const TUNING = {
   fallStep: 5, gorgeInner: 13, gorgeOuter: 115, gorgeLen: [140, 260],
   // Part 26b: the crag Falkenrath Castle stands on, beside the lip of the falls: a flat top, cliffs all round
   cragTop: 160, cragRadius: 27, cragEdge: 20, cragNoise: 5,
+  // Part 26c: Jade Hollow (src/data/jadeHollow.js) is a deep bowl: a level floor, cliffs up to the old ridges
+  hollow: true,
 };
 
 export const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -43,6 +46,7 @@ export function createHeightField(seed = WORLD_SEED, tuning = {}) {
   const T = { ...TUNING, ...tuning }, n = new SimplexNoise(seed);
   const L = WORLD.locations, lake = L.mirrorLake, ranch = L.ranch, oak = L.hangingOak, hide = L.cinderHideout, camp = L.lumberCamp;
   const fall = WORLD.waterfall, river = WORLD.river, crag = L.castle; // Part 26b
+  const hol = T.hollow && L.jadeHollow ? HOLLOW : null; // Part 26c
   const trail = WORLD.roads.find((r) => r.id === 'hideoutTrail')?.points || [];
 
   /** Distance to the river's control polyline: keeps the pass plateau out of the river corridor. */
@@ -143,6 +147,14 @@ export function createHeightField(seed = WORLD_SEED, tuning = {}) {
       if (crag) {
         const dg = Math.hypot(x - crag.x, z - crag.z), rr = T.cragRadius + T.cragNoise * fbm2(n, x / 40 + 3.3, z / 40 - 1.7, 2);
         if (dg < rr + T.cragEdge) { const w = 1 - sstep(rr, rr + T.cragEdge, dg); m = lerp(m, Math.max(m, T.cragTop + 0.6 * fbm2(n, x / 25, z / 25, 2)), w); }
+      }
+      // Part 26c: Jade Hollow, a bowl with a level floor and walls that climb to the ridges round it (open to the lake)
+      if (hol) {
+        const dh = Math.hypot(x - hol.x, z - hol.z);
+        if (dh < hol.outer + hol.wobble) {
+          const w = sstep(hol.inner, hol.outer, dh + hol.wobble * fbm2(n, x / 60 + 5.1, z / 60 - 2.3, 2));
+          m = lerp(hol.floor + 1.2 * fbm2(n, x / 35, z / 35, 2), m, w);
+        }
       }
       if (m > T.peakKnee) m = T.peakKnee + T.peakRoom * Math.tanh((m - T.peakKnee) / T.peakRoom); // peaks top out near 260 m
       h = lerp(h, m, M);

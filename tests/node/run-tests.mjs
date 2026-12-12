@@ -194,7 +194,7 @@ await test('loader: present modules register, missing ones fall back', async () 
   assert.deepEqual(registered, [['base', 5]]);
   assert.equal(g.sys('terrain').getHeightAt(5, 5), 0);
   assert.equal(g.sys('somethingNew').anyMethod(), null);
-  assert.equal(MODULES.length, 51); assert.equal(new Set(MODULES.map((m) => m.id)).size, 51); // Part 18: railroad, density, trains, traffic, vehicles; Part 20: wardrobe; Part 21: activities; Part 22: garage, gunsmith, homestead; Part 23: romance; Part 25f: gold; Part 26b: castle
+  assert.equal(MODULES.length, 52); assert.equal(new Set(MODULES.map((m) => m.id)).size, 52); // Part 18: railroad, density, trains, traffic, vehicles; Part 20: wardrobe; Part 21: activities; Part 22: garage, gunsmith, homestead; Part 23: romance; Part 25f: gold; Part 26b: castle; Part 26c: hollow
   for (const m of MODULES) assert.ok(FALLBACKS[m.id], `fallback for ${m.id}`);
 });
 await test('data: honor tiers, item catalog, pelts, ranch total', () => {
@@ -388,6 +388,70 @@ await test('lush painted western (Part 26a): maples, birches and flower drifts i
   assert.ok(counts[ids.birch] > 20, `and birches (${counts[ids.birch]})`);
   assert.ok(counts[ids.flowers] > 100, `and flower drifts (${counts[ids.flowers]})`);
   assert.ok(tints.size > 6, `maples come in many colours (${tints.size})`);
+});
+await test('Jade Hollow (Part 26c): a level floor in green walls, warm springs, bamboo groves off the temple ground, the temple kit whole', async () => {
+  const fs = await import('node:fs');
+  const root = new URL('../../', import.meta.url);
+  const { HOLLOW, hollowClear } = await import('../../src/data/jadeHollow.js');
+  const { parseKit } = await import('../../src/town/BuildingKit.js');
+  const { TEMPLE_LOOK } = await import('../../src/world/JadeHollow.js');
+  const { TEMPLE_MATERIALS } = await import('../../src/data/bakedMaterials.js');
+  const { REGIONS, ATLAS_SIZE } = await import('../../src/world/vegetation/Textures.js');
+  // the temple kit: every part the layout asks for, two levels of detail, only materials the game knows
+  const buf = fs.readFileSync(new URL('assets/buildings/temple.sdk', root));
+  const kit = parseKit(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+  for (const [part] of HOLLOW.layout) {
+    const P = kit.pieces.get(part); assert.ok(P, `${part} is in the kit`);
+    assert.equal(P.lods.length, 2, `${part} has two levels of detail`); assert.ok(P.tris[1] <= P.tris[0], `${part}: the far model is no heavier`);
+    for (const G of P.lods[0]) assert.ok(TEMPLE_LOOK[G.mat], `${part} uses a known material (${G.mat})`);
+  }
+  const py = fs.readFileSync(new URL('tools/blender/temple_materials.py', root), 'utf8');
+  for (const [name, metres] of Object.entries(TEMPLE_MATERIALS)) {
+    for (const k of ['albedo', 'normal', 'orm']) { const b = fs.readFileSync(new URL(`assets/materials/${name}_${k}.webp`, root)); assert.equal(b.toString('ascii', 8, 12), 'WEBP', `${name}_${k} is WebP`); }
+    const m = py.match(new RegExp(`'${name}': \\((\\w+), ([\\d.]+),`)); assert.ok(m, `${name} is in TEMPLE_MATS`); assert.equal(Number(m[2]), metres, `${name} tile size`);
+  }
+  // the ground: level where the temple stands, walls that climb but stay slopes, the way out south toward the lake
+  const floor = td.getHeightAt(HOLLOW.x, HOLLOW.z);
+  assert.ok(Math.abs(floor - HOLLOW.floor) < 0.5, `the floor is at ${floor.toFixed(1)} m`);
+  for (const [part, dx, dz] of HOLLOW.layout) if (!td.isWater(HOLLOW.x + dx, HOLLOW.z + dz)) assert.ok(Math.abs(td.getHeightAt(HOLLOW.x + dx, HOLLOW.z + dz) - floor) < 1.2, `${part} at ${dx}, ${dz} stands on the level floor`);
+  for (const a of [-Math.PI / 2, -Math.PI / 4, 0, Math.PI, -3 * Math.PI / 4]) {
+    const up = td.getHeightAt(HOLLOW.x + Math.cos(a) * 170, HOLLOW.z + Math.sin(a) * 170) - floor;
+    assert.ok(up > 40, `the walls rise round the hollow (${up.toFixed(0)} m at heading ${a.toFixed(2)})`);
+    for (let r = 70; r <= 220; r += 6) { const n = td.getNormalAt?.(HOLLOW.x + Math.cos(a) * r, HOLLOW.z + Math.sin(a) * r); if (n) assert.ok(n.y > 0.74, `the walls are slopes, not cliffs (normal ${n.y.toFixed(2)} at ${r} m)`); }
+  }
+  assert.ok(td.getHeightAt(HOLLOW.x, HOLLOW.z + 110) < floor, 'the hollow opens south toward Mirror Lake');
+  // the warm springs: carved, filled, level with each other
+  assert.equal(world.springs.length, HOLLOW.springs.length);
+  for (const s of world.springs) {
+    assert.ok(td.isWater(s.x, s.z), `a pool at ${s.x}, ${s.z}`);
+    assert.ok(s.level - td.getHeightAt(s.x, s.z) > 0.9, `the pool at ${s.x}, ${s.z} is deep enough to wade`);
+    assert.ok(Math.abs(s.level - floor) < 1, 'pools sit in the floor');
+  }
+  // bamboo: thick in the hollow, only there, never on the temple ground or the paths
+  const sc = createScatter(world, SPECIES), ids = Object.fromEntries(SPECIES.map((s, i) => [s.id, i]));
+  let bamboo = 0, floorTrees = 0;
+  for (let cx = 3; cx <= 7; cx++) for (let cz = 0; cz <= 3; cz++) sc.chunk(cx, cz, 'trees').lists.forEach((l, si) => {
+    for (let o = 0; o < l.length; o += VSTRIDE) {
+      const x = l[o], z = l[o + 2], d = Math.hypot(x - HOLLOW.x, z - HOLLOW.z), id = SPECIES[si].id;
+      if (id.startsWith('bamboo')) { bamboo++; assert.ok(d < HOLLOW.grove, 'bamboo grows only in the hollow'); assert.ok(!hollowClear(x, z, 2.5), `no bamboo on the temple ground (${x.toFixed(0)}, ${z.toFixed(0)})`); }
+      else if (d < HOLLOW.inner) floorTrees++;
+    }
+  });
+  assert.ok(bamboo > 400, `a grove, not a garden (${bamboo} clumps)`); assert.equal(floorTrees, 0, 'the floor is bamboo or open ground');
+  for (const [, dx, dz] of [['hall', 5, -33], ['gate', 5, -10], ['path', 5, 20], ['pagoda', 33, -23], ['bridge', -14, 28]]) assert.ok(hollowClear(HOLLOW.x + dx, HOLLOW.z + dz), `${dx}, ${dz} is kept clear`);
+  assert.ok(!hollowClear(HOLLOW.x - 40, HOLLOW.z - 45) && !hollowClear(HOLLOW.x + 50, HOLLOW.z + 10), 'the grove comes right up to the walls');
+  // the atlas made room for the culms and the leaves: no region overlaps another or leaves the canvas
+  const R = Object.entries(REGIONS);
+  for (const [n, [x, y, w, h]] of R) assert.ok(x >= 0 && y >= 0 && x + w <= ATLAS_SIZE && y + h <= ATLAS_SIZE, `${n} is on the atlas`);
+  for (let a = 0; a < R.length; a++) for (let b = a + 1; b < R.length; b++) {
+    const [na, [ax, ay, aw, ah]] = R[a], [nb, [bx, by, bw, bh]] = R[b];
+    assert.ok(ax + aw <= bx || bx + bw <= ax || ay + ah <= by || by + bh <= ay, `${na} and ${nb} don't overlap`);
+  }
+  assert.ok(SPECIES.filter((s) => s.impostor).length <= 16, 'every tree species has an impostor cell (4 × 4)');
+  // the trail leaves the lake trail and ends at the temple path; the map knows the temple
+  const trail = WORLD.roads.find((r) => r.id === 'hollowTrail'), end = trail.points[trail.points.length - 1];
+  assert.ok(hollowClear(end[0], end[1]), 'the trail ends on the paved way to the gate');
+  assert.equal(WORLD.locations.jadeHollow.type, 'temple');
 });
 
 console.log('sky & weather');

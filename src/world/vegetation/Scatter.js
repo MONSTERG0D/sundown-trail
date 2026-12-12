@@ -4,6 +4,7 @@ import { WORLD, WORLD_SEED } from '../../data/world.js';
 import { N, SPACING, ORIGIN, NONE, FAR, bilinear, nearest, triangleHeight } from '../terrain/Grid.js';
 import { sampleArray } from '../terrain/Splines.js';
 import { TUNING as CARVE } from '../terrain/Carving.js';
+import { HOLLOW, hollowClear } from '../../data/jadeHollow.js';
 
 /**
  * Seeded Poisson-disk scatter of trees, shrubs and rocks, chunk by chunk (128 m, the terrain chunk grid).
@@ -50,7 +51,8 @@ export function poisson(x0, z0, size, minDist, rand, tries = 10) {
  */
 export function createScatter(data, species, T = TUNING) {
   const noise = new SimplexNoise(WORLD_SEED ^ 0x7ee5), ids = Object.fromEntries(species.map((s, i) => [s.id, i]));
-  const pads = data.pads || [];
+  const pads = (data.pads || []).filter((p) => p.id !== 'jadeHollow'); // Part 26c: the hollow is a grove; hollowClear() keeps its temple ground clear
+  const nearHollow = (x, z) => Math.abs(x - HOLLOW.x) < HOLLOW.grove && Math.abs(z - HOLLOW.z) < HOLLOW.grove;
   const sample = (x, z) => {
     const k = Math.round((z - ORIGIN) / SPACING) * N + Math.round((x - ORIGIN) / SPACING);
     return k < 0 || k >= N * N ? -1 : k;
@@ -73,6 +75,15 @@ export function createScatter(data, species, T = TUNING) {
 
   /** Pick a species for a tree-layer point, or -1. */
   function tree(x, z, k, R) {
+    // Part 26c: bamboo groves in Jade Hollow, thick on the floor and thinning up the walls (pines take over above)
+    if (ids.bamboo1 !== undefined && nearHollow(x, z)) {
+      const dh = Math.hypot(x - HOLLOW.x, z - HOLLOW.z);
+      if (dh < HOLLOW.grove) {
+        const edge = 1 - smooth(HOLLOW.grove - 30, HOLLOW.grove, dh), grove = 0.45 + 0.4 * smooth(-0.2, 0.3, fbm2(noise, x / 40 + 9, z / 40 - 4, 2));
+        if (slope(x, z) > 0.78 && R() < grove * edge * T.density) return R() < 0.5 ? ids.bamboo1 : ids.bamboo2;
+        if (dh < HOLLOW.inner + 4) return -1; // the floor is bamboo or open ground
+      }
+    }
     const b = data.biome[k], ny = slope(x, z), h = data.heights[k], snow = data.splat1[k * 4 + 2] / 255, rockW = data.splat1[k * 4] / 255;
     const forest = fbm2(noise, x / T.forestScale + 3.3, z / T.forestScale - 7.1, 3), grove = fbm2(noise, x / T.groveScale - 11, z / T.groveScale + 5, 3);
     let p = 0, pick = -1;
@@ -153,6 +164,7 @@ export function createScatter(data, species, T = TUNING) {
       for (let i = 0; i < pts.length; i += 2) {
         const x = pts[i], z = pts[i + 1];
         if (Math.abs(x) > T.wall || Math.abs(z) > T.wall) continue;
+        if (nearHollow(x, z) && hollowClear(x, z, clearRoad * 0.7)) continue; // Part 26c: the temple ground and its paths (trees keep 3 m off)
         const k = sample(x, z); if (k < 0) continue;
         const sp = pick(x, z, k, R); if (sp < 0) continue;
         const s = species[sp], isReed = sp === ids.reed;

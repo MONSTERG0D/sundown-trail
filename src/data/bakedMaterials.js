@@ -35,6 +35,8 @@ export const BUILDING_MATERIALS = Object.freeze({
  * metres per repeat (CASTLE_MATS there; the node tests compare them).
  */
 export const CASTLE_MATERIALS = Object.freeze({ slate_roof: 2.0, clay_tile: 2.0, castle_stone: 2.4, cobble: 2.0 });
+/** Part 26c: the Jade Hollow temple's glazed roof tiles (tools/blender/temple_materials.py). */
+export const TEMPLE_MATERIALS = Object.freeze({ temple_tile: 2.0 });
 /** Town-kit materials → [baked set, paint colour]. The siding is baked in white; its albedo alpha marks the paint, which the game tints. */
 export const TOWN_BAKED = Object.freeze({
   paintWhite: ['siding', '#ece7dc'], paintBlue: ['siding', '#7f93a0'], paintGreen: ['siding', '#71806a'], paintOchre: ['siding', '#b8925a'],

@@ -122,6 +122,13 @@ const AREAS = [
     id: 'falkenrathGate', x: L.castle.x + 25, z: L.castle.z, r: 3, count: () => 2,
     def: (i) => ({ name: 'Castle guard', role: 'townsman', faction: 'civilian', weapon: ['repeater'], wander: false, wanderRadius: 1, home: [L.castle.x + 25, L.castle.z + (i ? 3.2 : -3.2)] }),
   },
+  // Added in Part 26c: Jade Hollow. The temple's keeper tends the courtyard; by day a few people come up from the lake
+  {
+    id: 'jadeHollow', x: L.jadeHollow.x + 5, z: L.jadeHollow.z - 16, r: 12, count: (h) => (h >= 7 && h < 19 ? 4 : 1),
+    def: (i) => (i === 0
+      ? { name: 'Keeper Lin', role: 'gentleman', faction: 'civilian', wanderRadius: 8, home: [L.jadeHollow.x + 5, L.jadeHollow.z - 20] }
+      : { role: pick(['townsman', 'townswoman', 'worker', 'farmer']), faction: 'civilian', wanderRadius: 14 }),
+  },
   // Added in Part 18: Ironhorn Junction, its depot and track gang, the mine, the stations, the homesteads
   {
     id: 'ironhorn', x: L.ironhornJunction.x, z: L.ironhornJunction.z, r: 55, count: (h) => (h >= 6 && h < 22 ? 9 : 3),

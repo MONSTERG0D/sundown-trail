@@ -149,6 +149,45 @@ export function carveRiver(heights, waterY, river, riverDist, riverIdx, channelO
   }
 }
 
+// ---------------------------------------------------------------- Part 26c: Jade Hollow's warm springs
+/**
+ * Small round pools carved into the ground, each filled to just below the lowest point of its rim, with a low lip so
+ * the water stays in. springs: [[x, z, radius]]. Pools that touch share one level (the hollow's floor is level).
+ */
+export function carveSprings(heights, waterY, springs, depth = 1.6) {
+  const out = [];
+  for (const [sx, sz, r] of springs) {
+    let min = Infinity;
+    for (let a = 0; a < 16; a++) { const ang = (a / 16) * Math.PI * 2; min = Math.min(min, bilinear(heights, sx + Math.cos(ang) * r * 1.35, sz + Math.sin(ang) * r * 1.35)); }
+    out.push({ x: sx, z: sz, r, level: min - 0.28 });
+  }
+  for (let i = 0; i < out.length; i++) for (let j = 0; j < out.length; j++) { // touching pools share the lower level
+    if (i !== j && Math.hypot(out[i].x - out[j].x, out[i].z - out[j].z) < out[i].r + out[j].r + 1) out[i].level = Math.min(out[i].level, out[j].level);
+  }
+  // Each cell answers to the pool whose shore is nearest (or that it is deepest inside). The bank is a straight ramp
+  // (BANK per metre) across the shore, so where the terrain mesh meets the water it draws a round shoreline, not the
+  // 2 m grid's stair-steps; inside, the bowl of the pool; outside, the ramp hands back to the ground by REACH.
+  const BANK = 0.15, REACH = 2.5;
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const p of out) { x0 = Math.min(x0, p.x - p.r - REACH); x1 = Math.max(x1, p.x + p.r + REACH); z0 = Math.min(z0, p.z - p.r - REACH); z1 = Math.max(z1, p.z + p.r + REACH); }
+  if (!out.length) return out;
+  const i0 = Math.max(0, Math.ceil(toI(x0))), i1 = Math.min(N - 1, Math.floor(toI(x1))), j0 = Math.max(0, Math.ceil(toI(z0))), j1 = Math.min(N - 1, Math.floor(toI(z1)));
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    let best = null, bs = Infinity;
+    for (const p of out) { const sd = Math.hypot(gx(i) - p.x, gz(j) - p.z) - p.r; if (sd < bs) { bs = sd; best = p; } }
+    if (bs >= REACH) continue;
+    const k = j * N + i, ramp = best.level + BANK * bs;
+    if (bs < 0) {
+      const q = Math.min(1, (bs + best.r) / best.r), bowl = best.level - depth * Math.pow(1 - q * q, 0.7);
+      heights[k] = Math.min(heights[k], bowl, ramp); waterY[k] = best.level;
+    } else {
+      const t = bs <= REACH - 1 ? 0 : bs - (REACH - 1), w = t * t * (3 - 2 * t); // hand back to the ground over the last metre
+      heights[k] = ramp * (1 - w) + heights[k] * w;
+    }
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- lake
 export function carveLake(heights, waterY, lakeEdge, noise, T = TUNING) {
   const loc = WORLD.locations.mirrorLake, r = loc.radius;
@@ -243,6 +282,16 @@ export function buildRoads(heights, river, riverDist, riverIdx, lakeEdge, roadDi
         let bd = 4, by = 0;
         for (let k = 0; k < P.length; k += 3) { const d = Math.abs(P[k] - sp.xs[i]) + Math.abs(P[k + 2] - sp.zs[i]); if (d < bd) { bd = d; by = P[k + 1]; } }
         if (bd < 2.5) { h[i] = by; locked[i] = 1; break; }
+      }
+    }
+    // Part 26c: a branch that leaves another road partway along takes that road's height where they meet, so the junction stays level
+    if (def.branch && paths.length) for (const end of [0, n - 1]) {
+      for (let s = 0; s < 8; s++) {
+        const i = end === 0 ? s : n - 1 - s; if (locked[i]) continue;
+        let bd = 9, by = 0;
+        for (const q of paths) { const P = q.points; for (let k = 0; k < P.length; k += 3) { const d = Math.hypot(P[k] - sp.xs[i], P[k + 2] - sp.zs[i]); if (d < bd) { bd = d; by = P[k + 1]; } } }
+        if (bd >= 9) break;
+        h[i] = by; locked[i] = 1;
       }
     }
     if (def.bridge) {
