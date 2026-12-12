@@ -9,7 +9,10 @@ import { sstep, lerp } from './HeightField.js';
  * Pure: no Three.js. Every function mutates the grid arrays it is given.
  */
 export const TUNING = {
-  riverSpacing: 4, meander: 24, meanderWavelength: 170, meanderPin: 110, riverMargin: 2.5, riverMarginLow: 0.3, waterfallDrop: 30, waterfallRun: 8,
+  riverSpacing: 4, meander: 24, meanderWavelength: 170, meanderPin: 110, riverMargin: 2.5, riverMarginLow: 0.3, waterfallDrop: 64, waterfallRun: 5, // Part 26b: the great falls (was 30 m over 8)
+  poolExtra: 7, poolLength: 34, poolDepth: 2.2, // Part 26b: the plunge pool at the foot of the falls: wider and deeper
+  lipHalfWidth: 7.5, lipRun: 80, // Part 26b: the river broadens to a wide lip over the last 80 m before the falls
+  cliffBank: 4.2, cliffAbove: 110, cliffBelow: 240, // Part 26b: near the falls the banks may stand as cliffs (the castle crag, the gorge walls)
   riverCaps: { k2: 14, k3: 2.6, k4: 2.0, k5: 1.6, k6: 1.2, k7: 0.7 },
   mountainHalfWidth: 3.5, gorgeHalfWidth: 5, valleyHalfWidth: 8, lowerHalfWidth: 11, mouthHalfWidth: 16,
   mountainDepth: 0.8, valleyDepth: 1.7, mouthFade: 180,
@@ -51,12 +54,15 @@ export function buildRiver(heights, noise = null, T = TUNING) {
     }
     level[i] = prev = L;
     const v = sstep(knots[2], knots[3], s);
-    let w = s < sWF ? T.mountainHalfWidth : lerp(T.gorgeHalfWidth, T.valleyHalfWidth, v);
+    let w = s < sWF ? lerp(T.mountainHalfWidth, T.lipHalfWidth, sstep(sWF - T.lipRun, sWF - 6, s)) : lerp(T.gorgeHalfWidth, T.valleyHalfWidth, v);
+    const pool = s > sWF ? 1 - sstep(T.poolLength * 0.4, T.poolLength, s - sWF - T.waterfallRun) : 0; // Part 26b
+    w += T.poolExtra * pool;
     w = lerp(w, T.lowerHalfWidth, sstep(knots[4], knots[6], s));
     w = lerp(w, T.mouthHalfWidth, sstep(len - 260, len, s));
     halfWidth[i] = w;
-    depth[i] = lerp(T.mountainDepth, T.valleyDepth, s < sWF ? 0 : v) * (1 - sstep(len - T.mouthFade, len - 20, s));
+    depth[i] = lerp(T.mountainDepth, T.valleyDepth, s < sWF ? 0 : v) * (1 - sstep(len - T.mouthFade, len - 20, s)) + T.poolDepth * pool;
     bank1[i] = lerp(T.mountainBank[0], T.valleyBank[0], v); bank2[i] = lerp(T.mountainBank[1], T.valleyBank[1], v);
+    bank1[i] = lerp(bank1[i], T.cliffBank, sstep(sWF - T.cliffAbove, sWF - T.cliffAbove * 0.5, s) * (1 - sstep(sWF + T.cliffBelow * 0.6, sWF + T.cliffBelow, s))); // Part 26b
     reach[i] = lerp(T.mountainReach, T.valleyReach, v) + w;
   }
   for (let i = 0; i < n; i++) depth[i] = Math.min(depth[i], Math.max(0, level[i])); // the bed never dips below sea level
@@ -195,7 +201,7 @@ export function carvePads(heights, river, riverDist, riverIdx, lakeEdge, padMask
     const samples = [];
     for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) samples.push(bilinear(heights, loc.x + a * rf * 0.3, loc.z + b * rf * 0.3));
     samples.sort((p, q) => p - q);
-    const y = loc.type === 'hideout' ? samples[3] : samples.reduce((s, v) => s + v, 0) / samples.length;
+    const y = loc.padY ?? (loc.type === 'hideout' ? samples[3] : samples.reduce((s, v) => s + v, 0) / samples.length); // Part 26b: padY fixes a pad's height
     const i0 = Math.max(0, Math.ceil(toI(loc.x - rb))), i1 = Math.min(N - 1, Math.floor(toI(loc.x + rb)));
     const j0 = Math.max(0, Math.ceil(toI(loc.z - rb))), j1 = Math.min(N - 1, Math.floor(toI(loc.z + rb)));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {

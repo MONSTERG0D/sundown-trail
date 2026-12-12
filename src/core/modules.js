@@ -33,6 +33,7 @@ export const MODULES = Object.freeze([
   { id: 'hunting', file: 'wildlife/Hunting.js', part: 10, order: 56 },
   { id: 'survival', file: 'survival/Survival.js', part: 10, order: 57 },
   { id: 'camp', file: 'survival/Camp.js', part: 10, order: 58 },
+  { id: 'castle', file: 'town/CastleTown.js', part: 26, order: 59 }, // Added in Part 26b: Falkenrath, the castle town above the great falls
   { id: 'sfx', file: 'audio/SFX.js', part: 11, order: 60 },
   { id: 'ambience', file: 'audio/Ambience.js', part: 11, order: 61 },
   { id: 'music', file: 'audio/Music.js', part: 12, order: 62 },

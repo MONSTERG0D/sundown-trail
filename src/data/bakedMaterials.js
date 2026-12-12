@@ -30,6 +30,11 @@ export const BUILDING_MATERIALS = Object.freeze({
   siding: 1.6, shingles: 2.0, tin_roof: 2.0, trim_paint: 0.8, brick_red: 1.2, stone_ashlar: 1.6, adobe: 2.0,
   wallpaper: 1.0, plaster: 2.0, floorboards: 1.2, trim_white: 0.8, // Part 21b: trim baked white and tinted like the siding
 });
+/**
+ * Part 26b: Falkenrath's slate and clay roofs, granite and cobbles (tools/blender/castle_materials.py, baked at 2048 px),
+ * metres per repeat (CASTLE_MATS there; the node tests compare them).
+ */
+export const CASTLE_MATERIALS = Object.freeze({ slate_roof: 2.0, clay_tile: 2.0, castle_stone: 2.4, cobble: 2.0 });
 /** Town-kit materials → [baked set, paint colour]. The siding is baked in white; its albedo alpha marks the paint, which the game tints. */
 export const TOWN_BAKED = Object.freeze({
   paintWhite: ['siding', '#ece7dc'], paintBlue: ['siding', '#7f93a0'], paintGreen: ['siding', '#71806a'], paintOchre: ['siding', '#b8925a'],

@@ -2553,3 +2553,25 @@ The look the reference images asked for: fresh green valleys, colourful trees, f
 Fixes found on the way: the map legend's Waypoint row had been swallowed by a comment (Part 25g), and a comment had hidden three weather settings while this part was being written (caught by the weather test). Every changed file was scanned for comments that hide code.
 
 Tests: a new node test (maples, birches and flower drifts in the valley, maples in many colours). 92 pass.
+
+## Part 26b: Falkenrath, the castle town above the great falls (12 Dec 2026)
+
+The castle, the waterfall, the water and the bridge from the reference images, made for Ashwater County.
+
+**The great falls.** The Ashwater now runs broad and calm through the upper valley and pours over a 15 m wide granite lip, dropping about 80 m into a narrow gorge (HeightField.js: the valley ends at a sheer step; the gorge has its own narrow, steep profile for 260 m; Carving.js: a 64 m carved drop, a plunge pool, and banks allowed to stand as cliffs near the falls). New `src/world/Waterfall.js` draws the falls: a curtain of falling water that leaves the lip, curves out like thrown water and never cuts into the cliff behind it, streaks racing down it, fraying into white water lower down; foam churning on the plunge pool; a bigger spray (a rolling cloud, a slow column climbing the cliff, droplets). The steep water cells it replaces are left out of the water surface.
+
+**The castle.** Modelled in Blender (`tools/blender/castle_kit.py` → `assets/buildings/castle.sdk`, 17 parts at two levels of detail): round towers with flared blue slate cones, gilt finials and pennants; the Falcon Tower with its gallery; curtain walls with capped merlons and arrow slits; the gatehouse (vaulted passage, flanking towers, machicolations, a raised portcullis, open oak doors, the Falkenrath arms and banners); the keep (quoins, arched windows on three floors, a hipped slate roof with dormers, four bartizans, chimneys); the great hall (buttresses, pointed windows, a rose window, a bell-cote); a well. It stands on a flat-topped granite crag beside the lip, more than 120 m above the gorge.
+
+**The town.** Twelve half-timbered houses in four designs (stone ground floors, jettied upper floors framed in dark oak with St Andrew's crosses, leaded windows with shutters and flower boxes, steep slate or clay roofs, chimneys; the inn has dormers and an arched door, one house a corner turret), each with its own plaster colour, round a cobbled square with a fountain and its bronze falcon, and along the Greywind road, which now runs through the town and past the castle gate. Townsfolk by day, two of the Count's guards at the gate, iron lamps lit at dusk by the town lighting, windows that glow at night.
+
+**The bridge.** A suspension bridge crosses the gorge in front of the falls from the castle's south terrace to the new Falcon's Lookout on the far rim: stone pylons, a plank deck that sags a little, two main cables, a hanger at every joint, back-stays to anchor blocks. You can walk or ride across (deck and rail colliders).
+
+**New materials** (`tools/blender/castle_materials.py`, baked at 2048 px): blue Welsh slate, terracotta pan tiles, pitch-faced granite courses, cobbles.
+
+**Terrain changes.** Generator version 8. The lumber camp's pass is now level with Falkenrath (the camp sits in a hollow on the pass) so the road climbs gently through the town. Pads can take a fixed height (`padY`). Boulders are no longer scattered on cliff faces.
+
+**Map.** A castle icon on the map and in the legend; Falkenrath, Falkenrath Castle and the Falcon's Lookout can be discovered (and pay their discovery gold).
+
+New system `castle` (`src/town/CastleTown.js`): the parts merged per material into three clusters (castle, town, bridge), each a THREE.LOD; on Low the lighter models everywhere. About 68k triangles near, 39 meshes, 195 colliders.
+
+Tests: a new node test (the kit is whole with two levels of detail and known materials, the materials are baked at the Blender sizes, the layout uses real parts, houses stand apart, the crag is flat and level with the town and the lookout, the falls drop more than 60 m, the castle stands 120 m above the gorge). 93 pass.

@@ -94,6 +94,7 @@ export const FALLBACKS = {
   romance: { open: no, available: no, affection: () => 0, stage: () => 'stranger', stageName: () => '', scheduleFor: none, dateOpen: no, partner: null, spouse: null, state: {} }, // Part 23
   hud: {}, map: {}, menus: {},
   gold: { balance: 0, earn: () => 0, spend: no, buy: no, owns: no, open: noop, claimDaily: no, watchAd: async () => false, dailyReady: false }, // Part 25f
+  castle: { ready: false, castle: null, gate: null, bridge: null, houses: [], lamps: [] }, // Part 26b
   missions: { active: null, register: noop, start: no, complete: noop, fail: noop, available: empty },
   encounters: { active: null, trigger: no },
   photo: {},

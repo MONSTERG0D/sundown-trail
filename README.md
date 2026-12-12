@@ -58,6 +58,10 @@ Besides the seven-chapter main story, `src/missions/missions/stories.js` holds f
 
 Ashwater County is a lush painted western: green valleys with flower drifts, maples in red, orange and gold, white birches by the river, cumulus clouds, turquoise water and snowy peaks. The map (M) is painted from the world itself the first time it opens (`src/ui/PaintedMap.js`); its Style button switches to the old parchment. The look is tunable in the debug Tune panel (Clouds, Painted map, Vegetation, Grass, Sky); the terrain paint settings are `lush`, `paint` and `warm` in `src/world/terrain/Splat.js`.
 
+## Falkenrath and the great falls (Part 26b)
+
+Up the Greywind road the Ashwater drops about 80 m over a granite lip into a gorge. Beside the falls, on its crag, stands Falkenrath Castle, with the half-timbered town of Falkenrath below its gate and a suspension bridge across the gorge to the Falcon's Lookout. The castle and houses are modelled in Blender: `tools/blender/castle_kit.py` (run `build_castle()` inside Blender to re-export `assets/buildings/castle.sdk`) and `tools/blender/castle_materials.py` (`bake_castle()` for the slate, clay tile, granite and cobble textures). `src/town/CastleTown.js` puts it all together; `src/world/Waterfall.js` draws the falls.
+
 ## Gold, the Trading Post and ads
 
 **Gold** is the game's second currency, next to dollars. The purse is kept on the device outside the save slots (`sundown.gold.v1`), so a new game or a deleted save keeps it. Everything is tuned in `src/data/monetization.js` (packs, the reward video, the daily streak, what the trail pays) and `src/data/goldStore.js` (the goods).

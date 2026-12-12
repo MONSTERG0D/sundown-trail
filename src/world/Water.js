@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import System from '../core/System.js';
 import { N, SPACING, ORIGIN, NONE } from './terrain/Grid.js';
 import { sampleArray } from './terrain/Splines.js';
+import { Falls, TUNING as FALLS_TUNING } from './Waterfall.js'; // Part 26b: the great falls
 
 /**
  * Water (Part 3B): the river and Mirror Lake surfaces, built from the carved channel's water levels (terrain data.waterY)
@@ -37,6 +38,8 @@ export default class Water extends System {
     this.group = new THREE.Group(); this.group.name = 'Water';
     this._build();
     g.scene.add(this.group);
+    try { this.falls = new Falls(terrain.data.river, (x, z) => terrain.getHeightAt(x, z)); this.group.add(this.falls.group); g.debug?.addTuning('Falls', FALLS_TUNING); } // Part 26b
+    catch (err) { console.warn('[water] falls', err); this.falls = null; }
     // waterfall mist and foam through the shared effects engine
     const vfx = g.sys('vfx'), wf = terrain.waterfall;
     if (!vfx.isFallback && wf) {
@@ -45,6 +48,7 @@ export default class Water extends System {
       // the river runs on south of the fall: put the mist where the water lands
       const r = terrain.river, i = Math.min(r.xs.length - 1, wf.index + 4);
       p.set(r.xs[i], r.level[i] + 0.4, r.zs[i]);
+      if (this.falls?.sprayPosition) p.copy(this.falls.sprayPosition).setY(this.falls.sprayPosition.y + 0.4); // Part 26b: where the curtain lands
       this.mistPos = p;
       // spawned on the first update: VFX initialises after the world systems
     }
@@ -138,6 +142,8 @@ normal = normalize(normal + (viewMatrix * vec4(pert * (1.0 - foam * 0.6), 0.0)).
         const a = j * N + i;
         if (W[a] === NONE && W[a + 1] === NONE && W[a + N] === NONE && W[a + N + 1] === NONE) continue;
         if (level(i, j) === NONE || level(i + 1, j) === NONE || level(i, j + 1) === NONE || level(i + 1, j + 1) === NONE) continue;
+        { const l0 = level(i, j), l1 = level(i + 1, j), l2 = level(i, j + 1), l3 = level(i + 1, j + 1); // Part 26b: the falls' curtain (Waterfall.js) replaces cells this steep
+          if (Math.max(l0, l1, l2, l3) - Math.min(l0, l1, l2, l3) > FALLS_TUNING.steepCell) continue; }
         const v00 = vert(i, j), v10 = vert(i + 1, j), v01 = vert(i, j + 1), v11 = vert(i + 1, j + 1);
         idx.push(v00, v01, v11, v00, v11, v10); // same diagonal as the terrain mesh
       }
@@ -165,6 +171,7 @@ normal = normalize(normal + (viewMatrix * vec4(pert * (1.0 - foam * 0.6), 0.0)).
     U.uOpacity.value = TUNING.opacity; U.uFlowSpeed.value = TUNING.flowSpeed; this.material.roughness = TUNING.roughness;
     if (this.mistPos && !this.mist && TUNING.mist) this.mist = this.game.sys('vfx').spawn('waterfall_mist', { position: this.mistPos });
     if (this.mist && !TUNING.mist) { this.mist.stop(); this.mist = null; }
+    this.falls?.update(dt, this.game.get('sky'));
   }
 
   /** Surface flow (m/s, x/z) at a point; zero on the lake and on dry land. Added in Part 3. */
@@ -222,10 +229,13 @@ function createNormalTexture(size, seed) {
 function defineWaterEffects(vfx) {
   vfx.define('waterfall_mist', {
     parts: [
-      { pool: 'alpha', rate: 9, prewarm: true, duration: Infinity, shape: 'disc', radius: 5, frame: 'smokeB', frames: 2, life: [3, 5], speed: [1.5, 3.5], spread: 0.9,
-        drag: 0.6, gravity: -0.3, wind: 0.4, size: [2, 7], spin: [0.2, 0.6], color: 0xe6edf0, alpha: 0.32, fadeIn: 0.15, lit: true, tierScale: false },
-      { pool: 'alpha', rate: 16, duration: Infinity, shape: 'disc', radius: 4, frame: 'dot', life: [0.6, 1.1], speed: [3, 6], spread: 0.7, gravity: 9.8,
-        size: 0.07, color: 0xf2f6f8, alpha: 0.8, lit: true },
+      // Part 26b: bigger for the great falls (an 80 m drop): a rolling cloud, a slow column climbing the cliff, and droplets
+      { pool: 'alpha', rate: 14, prewarm: true, duration: Infinity, shape: 'disc', radius: 9, frame: 'smokeB', frames: 2, life: [4, 7], speed: [2, 5], spread: 0.9,
+        drag: 0.6, gravity: -0.35, wind: 0.5, size: [3, 11], spin: [0.2, 0.6], color: 0xe6edf0, alpha: 0.3, fadeIn: 0.15, lit: true, tierScale: false },
+      { pool: 'alpha', rate: 4, prewarm: true, duration: Infinity, shape: 'disc', radius: 6, frame: 'smokeB', frames: 2, life: [7, 11], speed: [0.6, 1.4], spread: 0.3,
+        drag: 0.2, gravity: -0.9, wind: 0.7, size: [8, 18], spin: [0.05, 0.2], color: 0xeef2f4, alpha: 0.16, fadeIn: 0.25, lit: true, tierScale: false },
+      { pool: 'alpha', rate: 26, duration: Infinity, shape: 'disc', radius: 8, frame: 'dot', life: [0.6, 1.3], speed: [4, 9], spread: 0.7, gravity: 9.8,
+        size: 0.08, color: 0xf2f6f8, alpha: 0.8, lit: true },
     ],
   });
 }

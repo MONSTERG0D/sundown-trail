@@ -18,9 +18,14 @@ export const TUNING = {
   hideoutBasin: 55, hideoutWall: 40, trailCanyon: 11,
   saltPanX: -470, saltPanZ: 905, saltPanRadius: 150, saltPanFade: 130, saltPanHeight: 0.9,
   lakeFoothill: 0.78, ranchHill: 9, oakRise: 4,
-  passHeight: 190, passInner: 70, passOuter: 300, passRiverClear: 40, passRiverFade: 170,
-  waterfallLift: 25, waterfallRadius: 60, waterfallFade: 110, peakKnee: 238, peakRoom: 26,
-  riverValleySource: 105, riverValleyAboveFall: 74, riverValleyBelowFall: 44, riverValleyExit: 16, riverValleyInner: 30, riverValleyOuter: 230,
+  passHeight: 158, passInner: 70, passOuter: 300, passRiverClear: 40, passRiverFade: 170, // passHeight: Part 26b, was 190 (the camp now sits level with Falkenrath, just down the road)
+  waterfallLift: 6, waterfallRadius: 60, waterfallFade: 110, peakKnee: 238, peakRoom: 26,
+  riverValleySource: 108, riverValleyAboveFall: 98, riverValleyBelowFall: 36, riverValleyExit: 16, riverValleyInner: 30, riverValleyOuter: 230,
+  // Part 26b: the great falls. The upper valley ends at a sheer step (fallStep m either side of the fall line) and the
+  // river drops about 60 m into a narrow gorge (gorgeInner/gorgeOuter instead of the valley's inner/outer for gorgeLen m)
+  fallStep: 5, gorgeInner: 13, gorgeOuter: 115, gorgeLen: [140, 260],
+  // Part 26b: the crag Falkenrath Castle stands on, beside the lip of the falls: a flat top, cliffs all round
+  cragTop: 160, cragRadius: 27, cragEdge: 20, cragNoise: 5,
 };
 
 export const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -37,7 +42,7 @@ export const smoothMax = (a, b, k) => { const h = clamp01(0.5 + 0.5 * (a - b) / 
 export function createHeightField(seed = WORLD_SEED, tuning = {}) {
   const T = { ...TUNING, ...tuning }, n = new SimplexNoise(seed);
   const L = WORLD.locations, lake = L.mirrorLake, ranch = L.ranch, oak = L.hangingOak, hide = L.cinderHideout, camp = L.lumberCamp;
-  const fall = WORLD.waterfall, river = WORLD.river;
+  const fall = WORLD.waterfall, river = WORLD.river, crag = L.castle; // Part 26b
   const trail = WORLD.roads.find((r) => r.id === 'hideoutTrail')?.points || [];
 
   /** Distance to the river's control polyline: keeps the pass plateau out of the river corridor. */
@@ -126,12 +131,19 @@ export function createHeightField(seed = WORLD_SEED, tuning = {}) {
       if (dr < T.riverValleyOuter) {
         const upper = lerp(T.riverValleySource, T.riverValleyAboveFall, sstep(-1000, fall.z, z));
         const lower = lerp(T.riverValleyBelowFall, T.riverValleyExit, sstep(fall.z, -380, z));
-        const floor = lerp(upper, lower, sstep(fall.z - 10, fall.z + 8, z)) + 6 * fbm2(n, x / 120, z / 120, 2);
-        m = lerp(floor, m, sstep(T.riverValleyInner, T.riverValleyOuter, dr));
+        const floor = lerp(upper, lower, sstep(fall.z - T.fallStep, fall.z + T.fallStep, z)) + 6 * fbm2(n, x / 120, z / 120, 2);
+        const gorge = sstep(fall.z - 6, fall.z + 8, z) * (1 - sstep(fall.z + T.gorgeLen[0], fall.z + T.gorgeLen[1], z)); // Part 26b
+        const inner = lerp(T.riverValleyInner, T.gorgeInner, gorge), outer = lerp(T.riverValleyOuter, T.gorgeOuter, gorge);
+        m = lerp(floor, m, sstep(inner, outer, dr));
       }
       // A granite step for the waterfall: the land just north of it is lifted.
       const df = Math.hypot(x - fall.x, z - fall.z);
       if (df < T.waterfallRadius + T.waterfallFade) m += T.waterfallLift * sstep(fall.z + 8, fall.z - 30, z) * (1 - sstep(T.waterfallRadius, T.waterfallRadius + T.waterfallFade, df));
+      // Part 26b: the castle crag, a flat-topped granite block with cliffs (its outline wanders a little)
+      if (crag) {
+        const dg = Math.hypot(x - crag.x, z - crag.z), rr = T.cragRadius + T.cragNoise * fbm2(n, x / 40 + 3.3, z / 40 - 1.7, 2);
+        if (dg < rr + T.cragEdge) { const w = 1 - sstep(rr, rr + T.cragEdge, dg); m = lerp(m, Math.max(m, T.cragTop + 0.6 * fbm2(n, x / 25, z / 25, 2)), w); }
+      }
       if (m > T.peakKnee) m = T.peakKnee + T.peakRoom * Math.tanh((m - T.peakKnee) / T.peakRoom); // peaks top out near 260 m
       h = lerp(h, m, M);
     }

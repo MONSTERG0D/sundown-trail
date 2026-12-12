@@ -113,6 +113,15 @@ const AREAS = [
     id: 'lumber', x: L.lumberCamp.x, z: L.lumberCamp.z, r: 30, count: (h) => (h >= 6 && h < 19 ? 5 : 2),
     def: () => ({ role: 'worker', faction: 'civilian', wanderRadius: 16 }),
   },
+  // Added in Part 26b: Falkenrath, the castle town above the great falls, and the Count's two men at the gate
+  {
+    id: 'falkenrath', x: 252, z: -660, r: 24, count: (h) => (h >= 7 && h < 21 ? 8 : 2),
+    def: () => ({ role: pick(['townsman', 'townswoman', 'gentleman', 'worker', 'ranchwoman', 'farmer']), faction: 'civilian', wanderRadius: 14 }),
+  },
+  {
+    id: 'falkenrathGate', x: L.castle.x + 25, z: L.castle.z, r: 3, count: () => 2,
+    def: (i) => ({ name: 'Castle guard', role: 'townsman', faction: 'civilian', weapon: ['repeater'], wander: false, wanderRadius: 1, home: [L.castle.x + 25, L.castle.z + (i ? 3.2 : -3.2)] }),
+  },
   // Added in Part 18: Ironhorn Junction, its depot and track gang, the mine, the stations, the homesteads
   {
     id: 'ironhorn', x: L.ironhornJunction.x, z: L.ironhornJunction.z, r: 55, count: (h) => (h >= 6 && h < 22 ? 9 : 3),

@@ -164,6 +164,15 @@ export function drawIcon(ctx, type, x, y, s, color = 'rgba(52,36,22,0.95)') {
     case 'camp': ctx.beginPath(); ctx.moveTo(-s * 0.5, s * 0.4); ctx.lineTo(0, -s * 0.45); ctx.lineTo(s * 0.5, s * 0.4); ctx.closePath(); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, -s * 0.45); ctx.lineTo(0, s * 0.4); ctx.stroke(); break;
     case 'lake': ctx.beginPath(); for (let k = -1; k <= 1; k++) { ctx.moveTo(-s * 0.4, k * s * 0.22); ctx.quadraticCurveTo(-s * 0.2, k * s * 0.22 - s * 0.12, 0, k * s * 0.22); ctx.quadraticCurveTo(s * 0.2, k * s * 0.22 + s * 0.12, s * 0.4, k * s * 0.22); } ctx.stroke(); break;
     case 'edge': ctx.beginPath(); ctx.moveTo(-s * 0.4, 0); ctx.lineTo(s * 0.4, 0); ctx.moveTo(s * 0.15, -s * 0.25); ctx.lineTo(s * 0.42, 0); ctx.lineTo(s * 0.15, s * 0.25); ctx.stroke(); break;
+    case 'castle': { // Part 26b: two towers with cones either side of a crenellated gate
+      const tw = (x) => { ctx.strokeRect(x - s * 0.13, -s * 0.05, s * 0.26, s * 0.5); ctx.beginPath(); ctx.moveTo(x - s * 0.17, -s * 0.05); ctx.lineTo(x, -s * 0.5); ctx.lineTo(x + s * 0.17, -s * 0.05); ctx.closePath(); ctx.fill(); };
+      tw(-s * 0.36); tw(s * 0.36);
+      ctx.beginPath(); ctx.moveTo(-s * 0.23, s * 0.45); ctx.lineTo(-s * 0.23, s * 0.02);
+      for (let k = 0; k < 4; k++) { const x = -s * 0.23 + k * s * 0.115; ctx.lineTo(x, -s * 0.07); ctx.lineTo(x + s * 0.0575, -s * 0.07); ctx.lineTo(x + s * 0.0575, s * 0.02); ctx.lineTo(x + s * 0.115, s * 0.02); }
+      ctx.lineTo(s * 0.23, s * 0.45); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, s * 0.3, s * 0.09, Math.PI, 0); ctx.lineTo(s * 0.09, s * 0.45); ctx.lineTo(-s * 0.09, s * 0.45); ctx.closePath(); ctx.fill();
+      break;
+    }
     default: ctx.beginPath(); ctx.moveTo(0, -s * 0.45); ctx.lineTo(s * 0.32, 0); ctx.lineTo(0, s * 0.45); ctx.lineTo(-s * 0.32, 0); ctx.closePath(); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, s * 0.08, 0, Math.PI * 2); ctx.fill(); // landmark
   }
   ctx.restore();

@@ -11,7 +11,7 @@ export const WORLD = Object.freeze({
     blackstoneEstate: { name: 'Blackstone Estate', x: 620, z: 180, radius: 70, type: 'estate' },
     saltmesaPost: { name: 'Saltmesa Trading Post', x: -560, z: 640, radius: 60, type: 'outpost' },
     cinderHideout: { name: 'Cinder Boys hideout', x: -820, z: 860, radius: 50, type: 'hideout' },
-    lumberCamp: { name: 'Greywind Lumber Camp', x: 320, z: -720, radius: 70, type: 'camp' },
+    lumberCamp: { name: 'Greywind Lumber Camp', x: 320, z: -720, radius: 70, type: 'camp', padY: 157.5 }, // padY: Part 26b, level with Falkenrath
     hangingOak: { name: 'Hanging Oak', x: -150, z: 380, radius: 15, type: 'landmark' },
     oldMission: { name: 'Old Mission ruins', x: 480, z: 620, radius: 30, type: 'landmark' },
     stoneArch: { name: 'Stone Arch', x: -700, z: 420, radius: 25, type: 'landmark' },
@@ -25,6 +25,10 @@ export const WORLD = Object.freeze({
     mccallHomestead: { name: 'McCall homestead', x: -330, z: 240, radius: 35, type: 'homestead' },
     ortegaHomestead: { name: 'Ortega homestead', x: -640, z: 300, radius: 35, type: 'homestead' },
     vossHomestead: { name: 'Voss homestead', x: 340, z: -160, radius: 35, type: 'homestead' },
+    // Added in Part 26b: the castle town above the great falls
+    castleTown: { name: 'Falkenrath', x: 270, z: -660, radius: 50, type: 'town', padY: 157 },
+    castle: { name: 'Falkenrath Castle', x: 203, z: -650, radius: 30, type: 'castle' }, // after the town: its pad is the crag's flat top
+    falconLookout: { name: "Falcon's Lookout", x: 54, z: -618, radius: 14, type: 'landmark', padY: 157 }, // the far end of the castle's suspension bridge
   },
   /** River control points, north to south; it fades into the salt pan at the last point. */
   river: [[120, -1000], [150, -640], [60, -380], [-10, -120], [-20, 60], [-60, 300], [-200, 560], [-420, 880]],
@@ -36,7 +40,7 @@ export const WORLD = Object.freeze({
     { id: 'estateRoad', from: 'copperbell', to: 'blackstoneEstate', points: [[40, 60], [200, 90], [400, 140], [620, 180]] },
     { id: 'saltmesaRoad', from: 'copperbell', to: 'saltmesaPost', ford: [-76, 330], points: [[40, 60], [10, 200], [-76, 330], [-250, 470], [-420, 580], [-560, 640]] },
     { id: 'hideoutTrail', from: 'saltmesaPost', to: 'cinderHideout', trail: true, points: [[-560, 640], [-650, 740], [-760, 800], [-820, 860]] },
-    { id: 'greywindRoad', from: 'copperbell', to: 'lumberCamp', switchbacks: true, points: [[40, 60], [70, -100], [110, -300], [170, -460], [230, -560], [200, -620], [280, -660], [320, -720]] },
+    { id: 'greywindRoad', from: 'copperbell', to: 'lumberCamp', switchbacks: true, points: [[40, 60], [70, -100], [110, -300], [170, -460], [230, -560], [242, -612], [266, -650], [294, -684], [320, -720]] }, // Part 26b: through Falkenrath, past the castle gate
     { id: 'lakeTrail', from: 'ranch', to: 'mirrorLake', trail: true, points: [[-420, -160], [-380, -300], [-300, -440], [-260, -560]] },
     // Added in Part 18
     { id: 'mineRoad', from: 'blackstoneEstate', to: 'copperGulchMine', points: [[620, 180], [585, 260], [540, 340], [494, 402]] },

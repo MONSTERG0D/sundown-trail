@@ -194,7 +194,7 @@ await test('loader: present modules register, missing ones fall back', async () 
   assert.deepEqual(registered, [['base', 5]]);
   assert.equal(g.sys('terrain').getHeightAt(5, 5), 0);
   assert.equal(g.sys('somethingNew').anyMethod(), null);
-  assert.equal(MODULES.length, 50); assert.equal(new Set(MODULES.map((m) => m.id)).size, 50); // Part 18: railroad, density, trains, traffic, vehicles; Part 20: wardrobe; Part 21: activities; Part 22: garage, gunsmith, homestead; Part 23: romance; Part 25f: gold
+  assert.equal(MODULES.length, 51); assert.equal(new Set(MODULES.map((m) => m.id)).size, 51); // Part 18: railroad, density, trains, traffic, vehicles; Part 20: wardrobe; Part 21: activities; Part 22: garage, gunsmith, homestead; Part 23: romance; Part 25f: gold; Part 26b: castle
   for (const m of MODULES) assert.ok(FALLBACKS[m.id], `fallback for ${m.id}`);
 });
 await test('data: honor tiers, item catalog, pelts, ranch total', () => {
@@ -324,7 +324,7 @@ await test('poisson disk: points stay inside and never closer than the minimum d
 });
 await test('scatter: deterministic, on the ground, off roads and out of the water; forests in Greywind, cacti in Saltmesa', () => {
   const a = createScatter(world, SPECIES), b = createScatter(world, SPECIES), ids = Object.fromEntries(SPECIES.map((s, i) => [s.id, i]));
-  const counts = SPECIES.map(() => 0), check = [[8, 3], [10, 2], [3, 13], [2, 14], [7, 7], [5, 9]]; // forest, valley, desert chunks
+  const counts = SPECIES.map(() => 0), check = [[11, 3], [12, 3], [3, 13], [2, 14], [7, 7], [5, 9]]; // forest, valley, desert chunks (Part 26b: Falkenrath took the old forest chunks)
   for (const [cx, cz] of check) {
     const c1 = a.chunk(cx, cz), c2 = b.chunk(cx, cz);
     c1.lists.forEach((l, si) => {
@@ -341,6 +341,38 @@ await test('scatter: deterministic, on the ground, off roads and out of the wate
   const pines = counts[ids.pine1] + counts[ids.pine2] + counts[ids.pine3];
   assert.ok(pines > 50, `Greywind has a forest (${pines} pines)`);
   assert.ok(counts[ids.saguaro] + counts[ids.sage] > 20, 'Saltmesa has cacti and sage');
+});
+await test('Falkenrath (Part 26b): the castle kit is whole, its materials are baked at the Blender sizes, the layout uses only real parts', async () => {
+  const fs = await import('node:fs');
+  const root = new URL('../../', import.meta.url);
+  const { parseKit } = await import('../../src/town/BuildingKit.js');
+  const { CASTLE_MATERIALS: MATS, castleLayout, townLayout } = await import('../../src/town/CastleTown.js');
+  const { CASTLE_MATERIALS } = await import('../../src/data/bakedMaterials.js');
+  const buf = fs.readFileSync(new URL('assets/buildings/castle.sdk', root));
+  const kit = parseKit(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+  const want = ['tower', 'tower_slim', 'turret', 'wall', 'gatehouse', 'keep', 'hall', 'house_a', 'house_b', 'house_c', 'house_d', 'fountain', 'well', 'pylon', 'deck', 'banner', 'terrace'];
+  for (const n of want) {
+    const P = kit.pieces.get(n); assert.ok(P, `${n} is in the kit`);
+    assert.equal(P.lods.length, 2, `${n} has two levels of detail`);
+    assert.ok(P.tris[1] <= P.tris[0], `${n}: the far model is no heavier`);
+    for (const G of P.lods[0]) assert.ok(MATS[G.mat] || ['roof', 'plaster'].includes(G.mat), `${n} uses a known material (${G.mat})`);
+  }
+  const py = fs.readFileSync(new URL('tools/blender/castle_materials.py', root), 'utf8');
+  for (const [name, metres] of Object.entries(CASTLE_MATERIALS)) {
+    for (const k of ['albedo', 'normal', 'orm']) { const b = fs.readFileSync(new URL(`assets/materials/${name}_${k}.webp`, root)); assert.equal(b.toString('ascii', 8, 12), 'WEBP', `${name}_${k} is WebP`); }
+    const m = py.match(new RegExp(`'${name}': \\((\\w+), ([\\d.]+),`)); assert.ok(m, `${name} is in CASTLE_MATS`); assert.equal(Number(m[2]), metres, `${name} tile size`);
+  }
+  for (const it of [...castleLayout(), ...townLayout()]) assert.ok(kit.pieces.has(it.p), `layout piece ${it.p}`);
+  const houses = townLayout().filter((h) => h.p.startsWith('house'));
+  assert.ok(houses.length >= 10, `a town, not a hamlet (${houses.length} houses)`);
+  for (let a = 0; a < houses.length; a++) for (let b = a + 1; b < houses.length; b++) assert.ok(Math.hypot(houses[a].x - houses[b].x, houses[a].z - houses[b].z) > 7, 'houses stand apart');
+  // the castle crag is a flat top high above the gorge, level with the town and the bridge's far end
+  const L = WORLD.locations, hc = td.getHeightAt(L.castle.x, L.castle.z), ht = td.getHeightAt(L.castleTown.x, L.castleTown.z), hl = td.getHeightAt(L.falconLookout.x, L.falconLookout.z);
+  assert.ok(Math.abs(hc - ht) < 5 && Math.abs(hc - hl) < 5, `castle ${hc.toFixed(1)}, town ${ht.toFixed(1)}, lookout ${hl.toFixed(1)} are level`);
+  for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; assert.ok(Math.abs(td.getHeightAt(L.castle.x + Math.cos(a) * 20, L.castle.z + Math.sin(a) * 20) - hc) < 1, 'the crag top is flat where the castle stands'); }
+  const fall = world.river.waterfall, lv = world.river.level;
+  assert.ok(lv[Math.max(0, fall.index - 3)] - lv[Math.min(lv.length - 1, fall.index + 4)] > 60, 'the great falls drop more than 60 m');
+  assert.ok(hc - td.getHeightAt(150, -628) > 120, 'the castle stands more than 120 m above the gorge');
 });
 await test('lush painted western (Part 26a): maples, birches and flower drifts in the valley, each tree its own colour', () => {
   const ids = Object.fromEntries(SPECIES.map((s, i) => [s.id, i]));

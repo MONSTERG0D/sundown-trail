@@ -115,7 +115,7 @@ export function createScatter(data, species, T = TUNING) {
   }
   function rock(x, z, k, R) {
     const b = data.biome[k], rockW = data.splat1[k * 4] / 255, snow = data.splat1[k * 4 + 2] / 255;
-    const p = 0.025 + rockW * 0.45 + (b === BIOME.desert ? 0.06 : 0) + (b === BIOME.highland ? 0.05 : 0) - snow * 0.3;
+    const p = (0.025 + rockW * 0.45 + (b === BIOME.desert ? 0.06 : 0) + (b === BIOME.highland ? 0.05 : 0) - snow * 0.3) * smooth(0.5, 0.66, slope(x, z)); // Part 26b: no boulders stuck on cliff faces
     if (R() >= p * T.density) return -1;
     return [ids.rock1, ids.rock2, ids.rock3, ids.rock4, ids.rock5][Math.floor(R() * 5)];
   }
