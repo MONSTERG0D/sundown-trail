@@ -9,8 +9,8 @@ import { sampleArray } from './terrain/Splines.js';
  * deep teal, the banks foam, the sun glints, the sky reflects, rain ripples it, and the waterfall gets falling foam and mist.
  */
 export const TUNING = {
-  flowSpeed: 1, normalScale: 0.55, rippleScale: 0.09, foamDepth: 0.35, clarity: 2.4, opacity: 0.88, roughness: 0.06,
-  shallow: '#7a6c48', deep: '#143a40', envIntensity: 0.75, mist: true,
+  flowSpeed: 1, normalScale: 0.55, rippleScale: 0.09, foamDepth: 0.45, clarity: 2.8, opacity: 0.86, roughness: 0.06,
+  shallow: '#4f9a8c', deep: '#16506a', envIntensity: 0.75, mist: true, // Part 26a: clear turquoise shallows, deep blue pools (was tan to dark teal)
 };
 const CHUNK = 64; // cells per chunk side (128 m)
 

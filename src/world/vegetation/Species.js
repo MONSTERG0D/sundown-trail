@@ -1,17 +1,19 @@
 import * as THREE from 'three';
-import { uvRect } from './Textures.js';
+import { uvRect, REGIONS, ATLAS_SIZE } from './Textures.js';
 
 /**
  * Mid-poly plant and rock generators (GAME_BIBLE §6 budgets: tree 2.5k tris at LOD0, 900 at LOD1, impostor beyond).
  * Every geometry carries position, normal, uv (into the vegetation atlas) and aSway (0 = rigid … 1 = tips that move most).
+ * Part 26a: and aKeep (1 = bark and stems, which keep their own colour; 0 = leaves, petals and rocks, which take the
+ * instance colour fully). Maples, birches and flowers are pale in the atlas and painted by that colour.
  * Foliage cards use normals pointing out from the crown centre, so canopies shade as soft volumes instead of flat planes.
  */
 
 /** Small builder: append quads and tubes, then build one indexed BufferGeometry. */
 class Builder {
-  constructor() { this.p = []; this.n = []; this.uv = []; this.s = []; this.i = []; }
+  constructor() { this.p = []; this.n = []; this.uv = []; this.s = []; this.i = []; this.kp = []; this.keep = 0; }
   get count() { return this.p.length / 3; }
-  vert(x, y, z, nx, ny, nz, u, v, sway) { this.p.push(x, y, z); this.n.push(nx, ny, nz); this.uv.push(u, v); this.s.push(sway); return this.count - 1; }
+  vert(x, y, z, nx, ny, nz, u, v, sway) { this.p.push(x, y, z); this.n.push(nx, ny, nz); this.uv.push(u, v); this.s.push(sway); this.kp.push(this.keep); return this.count - 1; }
   /** A quad from four corners (a b c d counter-clockwise), uv rect [u0,v0,u1,v1], one shared normal per corner via normalFn. */
   quad(a, b, c, d, rect, sway, normalFn) {
     const [u0, v0, u1, v1] = rect, corners = [[a, u0, v0], [b, u1, v0], [c, u1, v1], [d, u0, v1]], base = this.count;
@@ -23,6 +25,7 @@ class Builder {
    * capTop closes the end (cactus tops).
    */
   tube(pts, segs, rect, sway, vRepeat = 1, capTop = false) {
+    const keep = this.keep; this.keep = 1; // bark keeps its own colour
     const [u0, v0, u1, v1] = rect, base = this.count, rings = pts.length;
     let len = 0; const lens = [0];
     for (let k = 1; k < rings; k++) { len += Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y, pts[k].z - pts[k - 1].z); lens.push(len); }
@@ -47,6 +50,7 @@ class Builder {
       const p = pts[rings - 1], c = this.vert(p.x, p.y + p.r * 0.6, p.z, 0, 1, 0, (u0 + u1) / 2, v1, sway(p)), ring = base + (rings - 1) * (segs + 1);
       for (let s = 0; s < segs; s++) this.i.push(ring + s, c, ring + s + 1);
     }
+    this.keep = keep;
   }
   build() {
     const g = new THREE.BufferGeometry();
@@ -54,6 +58,7 @@ class Builder {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setAttribute('aSway', new THREE.Float32BufferAttribute(this.s, 1));
+    g.setAttribute('aKeep', new THREE.Float32BufferAttribute(this.kp, 1));
     g.setIndex(this.i); g.computeBoundingSphere(); g.computeBoundingBox();
     return g;
   }
@@ -138,6 +143,60 @@ function deadTree(seed, lod) {
     if (!lod) card(B, V(end.x, end.y + 0.4, end.z), 1.6, 1.6, a + Math.PI / 2, 0, uvRect('twigs'), sway, null);
   }
   return { geo: B.build(), height: H, radius: 2.5, trunk: r0 };
+}
+
+// ------------------------------------------------------------------ Part 26a: maples, birches, flowers
+/** Rounded, puffy crown of several leaf clusters (the painted-storybook tree): cards face out of each cluster. */
+function maple(seed, lod) {
+  const R = rng(seed), B = new Builder(), H = 7.5 + R() * 3.5, r0 = 0.3 + R() * 0.1, sway = swayH(H, 0.3), bark = uvRect('barkOak'), leaf = uvRect('leafPale');
+  const trunk = []; for (let k = 0; k <= 4; k++) { const t = (k / 4) * 0.5; trunk.push({ x: (R() - 0.5) * 0.12 * k, y: t * H, z: (R() - 0.5) * 0.12 * k, r: r0 * (1 - t * 0.6) }); }
+  B.tube(trunk, lod ? 5 : 8, bark, sway);
+  const top = trunk[4], crownY = H * 0.68, spread = 2.6 + R() * 0.8, clusters = lod ? 4 : 6;
+  const centres = [V(top.x, crownY + 0.8, top.z)];
+  for (let c = 1; c < clusters; c++) { const a = (c / (clusters - 1)) * Math.PI * 2 + R() * 0.6; centres.push(V(top.x + Math.cos(a) * spread * (0.55 + R() * 0.35), crownY + (R() - 0.35) * 1.8, top.z + Math.sin(a) * spread * (0.55 + R() * 0.35))); }
+  for (const c of centres.slice(1)) B.tube([{ ...top, r: r0 * 0.5 }, { x: (top.x + c.x) / 2, y: (top.y + c.y) / 2 + 0.4, z: (top.z + c.z) / 2, r: r0 * 0.3 }, { x: c.x, y: c.y - 0.4, z: c.z, r: 0.05 }], lod ? 4 : 5, bark, sway);
+  const per = lod ? 6 : 16;
+  for (const c of centres) {
+    const rr = 1.5 + R() * 0.5;
+    for (let k = 0; k < per; k++) {
+      const u = R() * 1.6 - 0.6, a = R() * Math.PI * 2, s = Math.sqrt(1 - Math.min(1, u * u)), d = 0.6 + 0.4 * Math.sqrt(R());
+      const p = V(c.x + Math.cos(a) * s * rr * d, c.y + u * rr * 0.8 * d, c.z + Math.sin(a) * s * rr * d), size = (2.1 + R() * 0.7) * (lod ? 1.5 : 1);
+      card(B, p, size, size, R() * Math.PI, (R() - 0.5) * 1.1, leaf, sway, c);
+    }
+  }
+  return { geo: B.build(), height: H, radius: spread + 2, trunk: r0 };
+}
+/** Two or three slim white stems with light, airy crowns. */
+function birch(seed, lod) {
+  const R = rng(seed), B = new Builder(), H = 9 + R() * 4, sway = swayH(H, 0.3), bark = uvRect('barkBirch'), leaf = uvRect('leafPale'), stems = 2 + Math.floor(R() * 2);
+  let maxR = 1.5;
+  for (let s = 0; s < stems; s++) {
+    const a = R() * Math.PI * 2, lean = 0.05 + R() * 0.08, hh = H * (0.8 + R() * 0.2), r0 = 0.11 + R() * 0.05, pts = [];
+    for (let k = 0; k <= 5; k++) { const t = k / 5; pts.push({ x: Math.cos(a) * (0.3 + t * hh * lean), y: t * hh, z: Math.sin(a) * (0.3 + t * hh * lean), r: r0 * (1 - t * 0.8) }); }
+    B.tube(pts, lod ? 4 : 6, bark, sway, 2);
+    const crown = V(pts[5].x, hh * 0.72, pts[5].z), cr = 1.5 + R() * 0.5, n = lod ? 9 : 26;
+    maxR = Math.max(maxR, Math.hypot(crown.x, crown.z) + cr);
+    for (let k = 0; k < n; k++) {
+      const u = R() * 2 - 1, b = R() * Math.PI * 2, s2 = Math.sqrt(1 - u * u), d = 0.55 + 0.45 * Math.sqrt(R());
+      card(B, V(crown.x + Math.cos(b) * s2 * cr * d, crown.y + u * hh * 0.22 * d, crown.z + Math.sin(b) * s2 * cr * d), (1.5 + R() * 0.5) * (lod ? 1.5 : 1), (1.5 + R() * 0.5) * (lod ? 1.5 : 1), R() * Math.PI, (R() - 0.5) * 1.2, leaf, sway, crown);
+    }
+  }
+  return { geo: B.build(), height: H, radius: maxR + 0.5, trunk: 0.15 };
+}
+/** A clump of wildflowers: green stems that keep their colour, white heads the instance colour paints. */
+function flowerClump(seed, lod) {
+  const R = rng(seed), B = new Builder(), H = 0.45 + R() * 0.3, sway = (q) => Math.max(0, q.y / H) ** 1.2, crown = V(0, H * 0.2, 0);
+  const [fx, fy, fw, fh] = REGIONS.flowers, S = ATLAS_SIZE, inset = 1.5, n = lod ? 3 : 7;
+  B.keep = 1;
+  for (let k = 0; k < (lod ? 2 : 4); k++) card(B, V((R() - 0.5) * 0.3, H * 0.45, (R() - 0.5) * 0.3), H * 0.9, H * 0.9, (k / 4) * Math.PI + R() * 0.3, (R() - 0.5) * 0.2, uvRect('stems'), sway, crown);
+  B.keep = 0;
+  for (let k = 0; k < n; k++) {
+    const cell = Math.floor(R() * 4), cx = fx + (cell % 2) * fw / 2, cy = fy + Math.floor(cell / 2) * fh / 2;
+    const rect = [(cx + inset) / S, 1 - (cy + fh / 2 - inset) / S, (cx + fw / 2 - inset) / S, 1 - (cy + inset) / S];
+    const a = R() * Math.PI * 2, d = R() * 0.32;
+    card(B, V(Math.cos(a) * d, H * (0.75 + R() * 0.3), Math.sin(a) * d), 0.42 + R() * 0.2, 0.42 + R() * 0.2, R() * Math.PI, (R() - 0.5) * 0.5, rect, sway, crown);
+  }
+  return { geo: B.build(), height: H * 1.2, radius: 0.5, trunk: 0 };
 }
 
 // ------------------------------------------------------------------ shrubs, cacti, reeds, tufts
@@ -238,6 +297,11 @@ export const SPECIES = [
   { id: 'pear', make: (l) => pricklyPear(103, l), lod: [40, 90], size: [0.8, 1.3], tint: [[0.9, 0.95, 0.9], [1.05, 1.05, 1]], collider: null },
   { id: 'reed', make: (l) => crossed(107, l, 'reed', 1.1, 1.9, 0.9, 4), lod: [45, 100], size: [0.8, 1.25], tint: [[0.9, 0.9, 0.85], [1.1, 1.05, 0.95]], collider: null },
   { id: 'tuft', make: (l) => crossed(109, l, 'tuft', 0.45, 0.75, 1.2, 3), lod: [55, 110], size: [0.8, 1.4], tint: [[0.85, 0.85, 0.75], [1.1, 1.05, 0.9]], collider: null },
+  // Part 26a: autumn maples (red, orange, gold or green, chosen by the scatter), birches and wildflower drifts
+  { id: 'maple1', make: (l) => maple(149, l), lod: [70, 200], impostor: true, size: [0.85, 1.25], tint: [[1, 1, 1], [1, 1, 1]], palette: 'maple', collider: 'trunk', shadow: true },
+  { id: 'maple2', make: (l) => maple(157, l), lod: [70, 200], impostor: true, size: [0.8, 1.2], tint: [[1, 1, 1], [1, 1, 1]], palette: 'maple', collider: 'trunk', shadow: true },
+  { id: 'birch', make: (l) => birch(163, l), lod: [70, 200], impostor: true, size: [0.85, 1.2], tint: [[1, 1, 1], [1, 1, 1]], palette: 'birch', collider: 'trunk', shadow: true },
+  { id: 'flowers', make: (l) => flowerClump(167, l), lod: [55, 110], size: [0.8, 1.35], tint: [[1, 1, 1], [1, 1, 1]], palette: 'flowers', collider: null },
   { id: 'rock1', make: (l) => rock(113, l, 0), lod: [90, 400], size: [0.5, 2.2], tint: [[0.8, 0.8, 0.8], [1.05, 1.05, 1.05]], collider: 'rock', shadow: true },
   { id: 'rock2', make: (l) => rock(127, l, 1), lod: [90, 400], size: [0.6, 2.5], tint: [[0.8, 0.8, 0.8], [1.05, 1.05, 1.05]], collider: 'rock', shadow: true },
   { id: 'rock3', make: (l) => rock(131, l, 2), lod: [90, 400], size: [0.8, 3.0], tint: [[0.8, 0.8, 0.8], [1.05, 1.05, 1.05]], collider: 'rock', shadow: true },

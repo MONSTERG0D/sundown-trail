@@ -9,11 +9,16 @@ import { sizeFor, anisotropy } from '../../render/TextureDetail.js';
  */
 export const ATLAS_SIZE = 1024;
 export const REGIONS = {
-  barkPine: [0, 0, 128, 512], barkOak: [128, 0, 128, 512], barkAspen: [256, 0, 128, 512], cactus: [384, 0, 128, 512],
+  barkPine: [0, 0, 128, 256], barkOak: [128, 0, 128, 256], barkAspen: [256, 0, 128, 256], cactus: [384, 0, 128, 512],
   pine: [512, 0, 256, 256], oak: [768, 0, 256, 256], aspen: [512, 256, 256, 256], sage: [768, 256, 256, 256],
   reed: [0, 512, 256, 256], twigs: [256, 512, 256, 256], pad: [512, 512, 256, 256], rock: [768, 512, 256, 256],
   tuft: [0, 768, 256, 256], deadBark: [256, 768, 128, 256], oakDark: [384, 768, 256, 256],
+  // Part 26a (lush painted western): pale leaves the instance colour paints (maples red, orange, gold; birches green),
+  // birch bark, and white flower heads in four shapes that the instance colour paints too
+  leafPale: [0, 256, 256, 256], barkBirch: [256, 256, 128, 256], flowers: [640, 768, 256, 256], stems: [896, 768, 128, 256],
 };
+/** The four flower-head cells inside REGIONS.flowers: daisy, spike, cluster, cup. */
+export const FLOWER_CELLS = 4;
 
 /** UV rectangle [u0, v0, u1, v1] for a region (three's UVs: v up, canvas flipped on upload). */
 export function uvRect(name) {
@@ -66,7 +71,7 @@ export function createVegetationAtlas(seed = 1899) {
     for (let i = 0; i < 900; i++) {
       const t = R(), cy = h * (0.06 + t * 0.92), spread = w * (0.45 * (1 - t * 0.55)) * (0.3 + R() * 0.7), side = R() < 0.5 ? -1 : 1;
       const px = w * 0.5 + side * spread * R(), py = cy + (R() - 0.5) * 12;
-      x.strokeStyle = hsl(130 + R() * 25, 30 + R() * 20, 14 + R() * 16); x.lineWidth = 1.6;
+      x.strokeStyle = hsl(135 + R() * 25, 36 + R() * 20, 18 + R() * 17); x.lineWidth = 1.6;
       x.beginPath(); x.moveTo(px, py); x.lineTo(px + side * (4 + R() * 9), py + 3 + R() * 7); x.stroke();
     }
   });
@@ -85,9 +90,33 @@ export function createVegetationAtlas(seed = 1899) {
       x.restore();
     }
   });
-  leafCluster('oak', 85, 34, 30, 700, 9, false);
-  leafCluster('oakDark', 95, 30, 22, 700, 9, false);
-  leafCluster('aspen', 46, 78, 52, 650, 8, true);
+  leafCluster('oak', 96, 46, 38, 760, 9, false); // Part 26a: fresher, brighter greens
+  leafCluster('oakDark', 108, 40, 28, 760, 9, false);
+  leafCluster('aspen', 46, 82, 56, 700, 8, true);
+  leafCluster('leafPale', 48, 18, 88, 820, 9, true); // tinted per tree
+  region('barkBirch', (w, h) => { // chalk-white with black lenticels and knots
+    x.fillStyle = '#e8e4da'; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 260; i++) { x.fillStyle = hsl(40, 10, 82 + R() * 14, 0.6); x.fillRect(R() * w, R() * h, 3 + R() * 10, 1); }
+    for (let i = 0; i < 55; i++) { x.fillStyle = hsl(30, 12, 8 + R() * 14, 0.9); x.beginPath(); x.ellipse(R() * w, R() * h, 4 + R() * 16, 0.8 + R() * 2.2, 0, 0, Math.PI * 2); x.fill(); }
+    for (let i = 0; i < 6; i++) { x.fillStyle = 'rgba(25,20,15,0.85)'; const y = R() * h; x.beginPath(); x.moveTo(R() * w * 0.3, y); x.lineTo(w * (0.3 + R() * 0.4), y - 6); x.lineTo(w * (0.6 + R() * 0.4), y + 2); x.closePath(); x.fill(); }
+  });
+  region('flowers', (w, h) => { // white heads, painted by the instance colour: daisy, spike, cluster, cup
+    const cw = w / 2, ch = h / 2;
+    const cell = (i, draw) => { x.save(); x.translate((i % 2) * cw, Math.floor(i / 2) * ch); draw(cw, ch); x.restore(); };
+    const petal = (cx, cy, r, n, len, wid, l) => { for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2 + R() * 0.2; x.fillStyle = hsl(50, 15, l + (R() - 0.5) * 8); x.save(); x.translate(cx, cy); x.rotate(a); x.beginPath(); x.ellipse(len * 0.55, 0, len * 0.5, wid, 0, 0, Math.PI * 2); x.fill(); x.restore(); } };
+    cell(0, (cw2, ch2) => { for (let k = 0; k < 5; k++) { const cx = cw2 * (0.2 + R() * 0.6), cy = ch2 * (0.2 + R() * 0.55); petal(cx, cy, 0, 12, 12 + R() * 6, 3, 90); x.fillStyle = 'rgba(120,90,40,0.95)'; x.beginPath(); x.arc(cx, cy, 4, 0, Math.PI * 2); x.fill(); } });
+    cell(1, (cw2, ch2) => { for (let k = 0; k < 4; k++) { const sx = cw2 * (0.2 + k * 0.2), top = ch2 * (0.08 + R() * 0.15); for (let t = 0; t < 14; t++) { const y = top + t * ch2 * 0.055, r = 3.4 * (1 - t / 20); x.fillStyle = hsl(50, 12, 80 + (R() - 0.5) * 14); x.beginPath(); x.ellipse(sx + (R() - 0.5) * 3, y, r * 1.5, r, 0, 0, Math.PI * 2); x.fill(); } } });
+    cell(2, (cw2, ch2) => { for (let k = 0; k < 5; k++) { const cx = cw2 * (0.2 + R() * 0.6), cy = ch2 * (0.15 + R() * 0.5); for (let t = 0; t < 26; t++) { const a = R() * Math.PI * 2, d = Math.sqrt(R()) * 12; x.fillStyle = hsl(50, 10, 86 + (R() - 0.5) * 10); x.beginPath(); x.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.6, 2.2, 0, Math.PI * 2); x.fill(); } } });
+    cell(3, (cw2, ch2) => { for (let k = 0; k < 6; k++) { const cx = cw2 * (0.15 + R() * 0.7), cy = ch2 * (0.2 + R() * 0.5); x.fillStyle = hsl(50, 14, 84); x.beginPath(); x.moveTo(cx - 8, cy - 7); x.quadraticCurveTo(cx, cy + 12, cx + 8, cy - 7); x.quadraticCurveTo(cx, cy - 2, cx - 8, cy - 7); x.fill(); x.fillStyle = 'rgba(255,255,255,0.4)'; x.fillRect(cx - 2, cy - 4, 4, 5); } });
+  });
+  region('stems', (w, h) => { // green stems and leaves under the flower heads (not tinted)
+    for (let i = 0; i < 40; i++) {
+      const bx = w * (0.2 + R() * 0.6), tipX = bx + (R() - 0.5) * w * 0.5, tipY = h * (0.05 + R() * 0.35);
+      x.strokeStyle = hsl(95 + R() * 25, 45 + R() * 15, 26 + R() * 16); x.lineWidth = 1.5 + R() * 2;
+      x.beginPath(); x.moveTo(bx, h); x.quadraticCurveTo((bx + tipX) / 2, h * 0.6, tipX, tipY); x.stroke();
+      if (R() < 0.5) { x.fillStyle = hsl(100, 45, 30 + R() * 10); x.beginPath(); x.ellipse(bx + (tipX - bx) * 0.4, h * 0.7, 5, 2, R(), 0, Math.PI * 2); x.fill(); }
+    }
+  });
   leafCluster('sage', 95, 14, 52, 1100, 4, false);
   region('reed', (w, h) => {
     for (let i = 0; i < 46; i++) {

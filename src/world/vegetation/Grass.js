@@ -10,7 +10,7 @@ import { WORLD_SEED } from '../../data/world.js';
  * height (exact bilinear from a float texture) and a density map, sways blades with the wind and bends them away
  * from the player and horse. Valley grass, dry grass, pine-floor grass and wildflowers come from the same mesh.
  */
-export const TUNING = { spacing: { medium: 0.75, high: 0.65 }, blades: { medium: 7, high: 7 }, height: 0.45, width: 0.042, density: 1, windBend: 1, flowerAmount: 1 };
+export const TUNING = { spacing: { medium: 0.75, high: 0.65 }, blades: { medium: 7, high: 7 }, height: 0.45, width: 0.042, density: 1, windBend: 1, flowerAmount: 2.2 }; // Part 26a: twice the wildflowers
 
 const VERT_HEAD = /* glsl */`
 attribute vec4 aSeed;   // grid x, grid z (0..1 of the span), keep threshold, size/variation
@@ -70,13 +70,16 @@ const VERT_BODY = /* glsl */`
   float w = uGrassWidth * (1.0 - t * 0.85) * min(1.0, size * 1.6);
   vec3 transformed = vec3(base.x + side.x * position.x * w + offs.x, grassHeightAt(base) + upward * H * (1.0 - squash * 0.35), base.y + side.y * position.x * w + offs.y);
   // colour: lush to dry by the density map, darker roots, sun-bleached tips, a few wildflowers
-  vec3 lush = vec3(0.16, 0.26, 0.07), dry = vec3(0.42, 0.36, 0.15), pine = vec3(0.11, 0.17, 0.08);
+  vec3 lush = vec3(0.19, 0.36, 0.07), dry = vec3(0.46, 0.42, 0.15), pine = vec3(0.12, 0.22, 0.09); // Part 26a: fresher greens
   vec3 col = mix(lush, dry, den.g);
   col = mix(col, pine, den.a);
   col *= 0.75 + 0.5 * gHash(floor(wxz * 0.25));
   col *= mix(0.45, 1.15, t);
+  col = mix(col, col * vec3(1.15, 1.18, 0.75) + vec3(0.04, 0.05, 0.0), smoothstep(0.75, 1.0, t)); // sunlit tips
   float flower = step(1.0 - den.b * 0.12 * uFlowers, gHash(wxz * 3.1)) * step(0.82, t) * step(0.5, aBlade.y);
-  vec3 petals = gHash(wxz) < 0.33 ? vec3(0.85, 0.65, 0.08) : gHash(wxz * 1.7) < 0.5 ? vec3(0.55, 0.3, 0.6) : vec3(0.9, 0.88, 0.8);
+  // Part 26a: drifts of one colour (lupine purple, flax blue, balsamroot yellow, paintbrush red, yarrow white)
+  float hue = gHash(floor(wxz * 0.11)) * 0.7 + gHash(wxz) * 0.3;
+  vec3 petals = hue < 0.24 ? vec3(0.42, 0.22, 0.62) : hue < 0.42 ? vec3(0.22, 0.38, 0.78) : hue < 0.66 ? vec3(0.92, 0.7, 0.08) : hue < 0.8 ? vec3(0.85, 0.2, 0.12) : vec3(0.92, 0.9, 0.84);
   vGrass = mix(col, petals, flower);
 `;
 

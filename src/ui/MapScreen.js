@@ -5,6 +5,7 @@ import { drawIcon } from './MapArt.js';
 import { mark, star, horseMark, PALETTES } from './Minimap.js';
 import { drawBuildingIcon, BUILDING_KINDS } from './BuildingIcons.js';
 import { SIGNS } from '../town/Signs.js';
+import { paintMap, TUNING as PAINT } from './PaintedMap.js';
 
 /**
  * The 'map' system (Part 14, M): Ashwater County as a hand-drawn map, unfolded across the screen. Drawn from the
@@ -14,12 +15,17 @@ import { SIGNS } from '../town/Signs.js';
  * miles, a cartouche and a legend. Part 21: zoomed in on a town you've seen, every building gets a stamp for what it is
  * (and its name closer still); the legend switches to the building stamps, and a click on one sets the waypoint at its door.
  * Drag (or the left stick, arrows, WASD) to pan; wheel, pinch, +/− or the triggers to zoom; click, tap, A or Enter
- * to set a waypoint (on it again to clear it). The game is paused while it's open.
+ * to set a waypoint (on it again to clear it). The game is paused while it's open. Part 26a: the painted map (PaintedMap.js),
+ * Ashwater County photographed from above and painted, with the parchment's ink laid lightly over it; the Style button
+ * switches back to the plain parchment (remembered).
  * API: isDiscovered(id), discover(id), discovered, addMarker(id, { x, z, label, kind, color }), removeMarker(id),
  *      markers, open(), view.
  */
 export const TUNING = { discoverEvery: 0.5, discoverRadius: 1.0, minScale: 0.22, maxScale: 6, startScale: 0.7, panSpeed: 700, zoomStep: 1.25, clickSlop: 6,
-  buildingsFrom: 1.5, buildingLabelsFrom: 3.4 }; // Part 21: map scales (px per metre) where building stamps, then their names, appear
+  buildingsFrom: 1.5, buildingLabelsFrom: 3.4, // Part 21: map scales (px per metre) where building stamps, then their names, appear
+  inkOnPainted: 0.3 }; // Part 26a: how strongly the parchment's ink (contours, roads, trails) shows over the painted map
+const STYLE_KEY = 'sundown-map-style';
+const loadStyle = () => { try { return localStorage.getItem(STYLE_KEY) === 'parchment' ? 'parchment' : 'painted'; } catch { return 'painted'; } };
 const SIGN_TEXT = Object.fromEntries(SIGNS.map((s) => [s.id, s.text]));
 const titleCase = (t) => t.toLowerCase().replace(/(^|[\s(&·-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
 /** What the map calls a building: its sign, or what it is. */
@@ -36,13 +42,14 @@ export default class MapScreen extends System {
     super(game);
     this.discovered = new Set(); this.markers = new Map(); this._t = 0;
     this.view = { x: 0, z: 0, s: TUNING.startScale };
+    this.style = loadStyle(); this.painted = null; // Part 26a
   }
   async init() {
     const g = this.game;
     g.ui.registerScreen('map', { pause: true, toggle: 'map', nav: false, build: () => this._build(), onClose: () => this._close(), update: (dt) => this._pad(dt) });
-    g.events.on(EVENTS.GAME_START, ({ newGame } = {}) => { if (newGame) { this.discovered.clear(); this.markers.clear(); } });
+    g.events.on(EVENTS.GAME_START, ({ newGame } = {}) => { this.painted = null; if (newGame) { this.discovered.clear(); this.markers.clear(); } });
     g.events.on('map:baked', () => this._draw());
-    g.debug?.addTuning('Map', TUNING);
+    g.debug?.addTuning('Map', TUNING); g.debug?.addTuning('Painted map', PAINT);
   }
 
   // ---------------------------------------------------------------- API
@@ -81,6 +88,7 @@ export default class MapScreen extends System {
       ui.button('+', () => this.zoom(TUNING.zoomStep), { className: 'sd-map-btn' }), ui.button('−', () => this.zoom(1 / TUNING.zoomStep), { className: 'sd-map-btn' }),
       ui.button('Eli', () => { const q = g.player.position; this.view.x = q.x; this.view.z = q.z; this._draw(); }, { className: 'sd-map-btn' }),
       ui.button('Legend', () => { this.legend.hidden = !this.legend.hidden; }, { className: 'sd-map-btn' }),
+      this.styleBtn = ui.button(this.style === 'painted' ? 'Parchment' : 'Painted', () => this.setStyle(this.style === 'painted' ? 'parchment' : 'painted'), { className: 'sd-map-btn' }),
       ui.button('Clear waypoint', () => { g.ui.clearWaypoint(); this._draw(); }, { className: 'sd-map-btn' }),
       ui.button('Close', () => ui.closeScreen(), { className: 'sd-map-btn', primary: true }),
     );
@@ -94,7 +102,28 @@ export default class MapScreen extends System {
     requestAnimationFrame(() => this._draw());
     this._resizeObs = new ResizeObserver(() => this._draw()); this._resizeObs.observe(w);
     this._waitArt();
+    if (this.style === 'painted' && !this.painted) this._paintSoon();
     return w;
+  }
+  /** Part 26a: 'painted' or 'parchment'. */
+  setStyle(style) {
+    this.style = style === 'parchment' ? 'parchment' : 'painted';
+    try { localStorage.setItem(STYLE_KEY, this.style); } catch { /* private mode */ }
+    if (this.styleBtn) this.styleBtn.textContent = this.style === 'painted' ? 'Parchment' : 'Painted';
+    if (this.style === 'painted' && !this.painted) this._paintSoon();
+    this._draw();
+  }
+  /** Paints the map a frame after the screen opens, so the screen shows first. */
+  _paintSoon() {
+    if (this._painting) return; this._painting = true;
+    if (this.status) { this.status.hidden = false; this.status.textContent = 'Painting the map…'; }
+    setTimeout(() => requestAnimationFrame(() => {
+      this._painting = false;
+      try { this.painted = paintMap(this.game, this.game.quality?.name === 'high' ? PAINT.sizeHigh : PAINT.sizeLow); this.game.events.emit('map:painted', { ms: this.painted.ms }); }
+      catch (e) { console.warn('[map] painting failed, keeping the parchment', e); this.style = 'parchment'; }
+      if (this.status && this.game.get('hud')?.art) this.status.hidden = true;
+      this._draw();
+    }), 30);
   }
   _waitArt() {
     const hud = this.game.get('hud');
@@ -119,7 +148,8 @@ export default class MapScreen extends System {
     row((x) => { x.strokeStyle = 'rgba(52,36,22,.85)'; x.lineWidth = 7; x.beginPath(); x.moveTo(4, 22); x.lineTo(40, 22); x.stroke(); x.strokeStyle = 'rgb(226,206,160)'; x.lineWidth = 4; x.stroke(); }, 'Road');
     row((x) => { x.setLineDash([5, 4]); x.strokeStyle = 'rgba(52,36,22,.8)'; x.lineWidth = 2; x.beginPath(); x.moveTo(4, 22); x.lineTo(40, 22); x.stroke(); }, 'Trail');
     const P = PALETTES[this.game.settings.get('colorblind') ? 'colorblind' : 'normal'];
-    row((x) => star(x, 22, 22, 12, '#c08a1e'), 'Mission'); row((x) => star(x, 22, 22, 12, '#4f7fa6'), 'Story thread'); // Part 25g row((x) => { x.save(); x.translate(22, 22); x.rotate(Math.PI / 4); x.fillStyle = P.waypoint; x.fillRect(-8, -8, 16, 16); x.restore(); }, 'Waypoint');
+    row((x) => star(x, 22, 22, 12, '#c08a1e'), 'Mission'); row((x) => star(x, 22, 22, 12, '#4f7fa6'), 'Story thread'); // Part 25g
+    row((x) => { x.save(); x.translate(22, 22); x.rotate(Math.PI / 4); x.fillStyle = P.waypoint; x.fillRect(-8, -8, 16, 16); x.restore(); }, 'Waypoint');
     row((x) => horseMark(x, 22, 22, 9, P.horse), 'Your horse');
     row((x) => { x.strokeStyle = P.route; x.lineWidth = 3; x.setLineDash([7, 5]); x.beginPath(); x.moveTo(4, 22); x.lineTo(40, 22); x.stroke(); }, 'Route');
   }
@@ -216,7 +246,11 @@ export default class MapScreen extends System {
     // the parchment
     c.save(); c.translate(W / 2, H / 2); c.scale(v.s, v.s); c.translate(-v.x, -v.z);
     c.imageSmoothingQuality = 'high';
-    if (art) c.drawImage(art.canvas, -1024, -1024, 2048, 2048);
+    const painted = this.style === 'painted' && this.painted;
+    if (painted) {
+      c.drawImage(this.painted.canvas, -1024, -1024, 2048, 2048);
+      if (art && TUNING.inkOnPainted > 0) { c.globalCompositeOperation = 'multiply'; c.globalAlpha = TUNING.inkOnPainted; c.drawImage(art.canvas, -1024, -1024, 2048, 2048); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; }
+    } else if (art) c.drawImage(art.canvas, -1024, -1024, 2048, 2048);
     else { c.fillStyle = '#e2d2ae'; c.fillRect(-1024, -1024, 2048, 2048); }
     c.lineWidth = 2 / v.s; c.strokeStyle = 'rgba(52,36,22,0.8)'; c.strokeRect(-1024, -1024, 2048, 2048);
     // wanted circle and route
@@ -230,13 +264,17 @@ export default class MapScreen extends System {
     c.textAlign = 'center'; c.textBaseline = 'middle';
     for (const R of REGION_LABELS) {
       const [sx, sy] = this.toScreen(R.x, R.z), size = Math.max(12, Math.min(46, R.size * Math.sqrt(v.s) * 0.9));
-      c.save(); c.translate(sx, sy); c.rotate(R.rot); c.font = `${size}px Rye, Georgia, serif`; c.fillStyle = 'rgba(70,44,22,0.42)';
+      c.save(); c.translate(sx, sy); c.rotate(R.rot); c.font = `${size}px Rye, Georgia, serif`;
+      if (painted) { c.shadowColor = 'rgba(30,20,10,0.75)'; c.shadowBlur = 6; c.fillStyle = 'rgba(255,246,222,0.82)'; } else c.fillStyle = 'rgba(70,44,22,0.42)'; // Part 26a: light lettering on the painting
       spaced(c, R.name, 0, 0, size * 0.28); c.restore();
     }
     // the river and lake
     const rv = WORLD.river[3], lake = WORLD.locations.mirrorLake;
-    labelItalic(c, 'Ashwater River', ...this.toScreen(rv[0] - 30, rv[1]), -1.25, Math.max(11, 15 * Math.sqrt(v.s)), 'rgba(40,60,70,0.85)');
-    if (this.discovered.has('mirrorLake')) labelItalic(c, 'Mirror Lake', ...this.toScreen(lake.x, lake.z + 6), 0, Math.max(11, 15 * Math.sqrt(v.s)), 'rgba(40,60,70,0.9)');
+    const waterInk = painted ? 'rgba(236,250,255,0.95)' : 'rgba(40,60,70,0.88)'; // Part 26a: light lettering on painted water
+    if (painted) { c.shadowColor = 'rgba(10,30,40,0.8)'; c.shadowBlur = 4; }
+    labelItalic(c, 'Ashwater River', ...this.toScreen(rv[0] - 30, rv[1]), -1.25, Math.max(11, 15 * Math.sqrt(v.s)), waterInk);
+    if (this.discovered.has('mirrorLake')) labelItalic(c, 'Mirror Lake', ...this.toScreen(lake.x, lake.z + 6), 0, Math.max(11, 15 * Math.sqrt(v.s)), waterInk);
+    c.shadowBlur = 0; c.shadowColor = 'rgba(0,0,0,0)';
     const iconS = Math.max(16, Math.min(34, 26 * Math.sqrt(v.s)));
     for (const [id, L] of Object.entries(WORLD.locations)) {
       if (L.type === 'lake' || (!this.discovered.has(id) && L.type !== 'edge')) continue;

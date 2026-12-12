@@ -342,6 +342,21 @@ await test('scatter: deterministic, on the ground, off roads and out of the wate
   assert.ok(pines > 50, `Greywind has a forest (${pines} pines)`);
   assert.ok(counts[ids.saguaro] + counts[ids.sage] > 20, 'Saltmesa has cacti and sage');
 });
+await test('lush painted western (Part 26a): maples, birches and flower drifts in the valley, each tree its own colour', () => {
+  const ids = Object.fromEntries(SPECIES.map((s, i) => [s.id, i]));
+  for (const id of ['maple1', 'maple2', 'birch', 'flowers']) assert.ok(ids[id] !== undefined, `${id} is a species`);
+  assert.equal(SPECIES[ids.flowers].collider, null, 'you ride through flowers');
+  const sc = createScatter(world, SPECIES), counts = SPECIES.map(() => 0), tints = new Set();
+  for (let cx = 4; cx <= 11; cx++) for (let cz = 4; cz <= 11; cz++) sc.chunk(cx, cz).lists.forEach((l, si) => {
+    counts[si] += l.length / VSTRIDE;
+    if (SPECIES[si].id.startsWith('maple')) for (let o = 0; o < l.length; o += VSTRIDE) tints.add(`${l[o + 5].toFixed(2)},${l[o + 6].toFixed(2)}`);
+  });
+  const maples = counts[ids.maple1] + counts[ids.maple2];
+  assert.ok(maples > 30, `the valley has maples (${maples})`);
+  assert.ok(counts[ids.birch] > 20, `and birches (${counts[ids.birch]})`);
+  assert.ok(counts[ids.flowers] > 100, `and flower drifts (${counts[ids.flowers]})`);
+  assert.ok(tints.size > 6, `maples come in many colours (${tints.size})`);
+});
 
 console.log('sky & weather');
 await test('sky: sun rises east at 06:00, stands high in the south at noon, sets west at 18:30, stays continuous', () => {

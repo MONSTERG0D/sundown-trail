@@ -17,7 +17,7 @@ import { registerWeatherSounds } from './weather/WeatherSounds.js';
 export const TUNING = {
   auto: true, holdMin: 150, holdMax: 420, transitionMin: 30, transitionMax: 90,
   wetRate: 1 / 40, dryTime: 260, snowRate: 1 / 90, meltTime: 500,
-  fogBase: 0.0009, fogMax: 0.0085, rainFog: 0.0011, valleyFog: 1.0, valleyFogChance: 0.55,
+  fogBase: 0.00068, fogMax: 0.0085, rainFog: 0.0011, valleyFog: 1.0, valleyFogChance: 0.55, // fogBase: Part 26a, clearer air on fair days
   lightningMin: 6, lightningMax: 20, lightningNear: 250, lightningFar: 1400, thunderSpeed: 343,
   gustStrength: 0.45, windTurn: 0.04, splashesPerSecond: 160, splashRadius: 14,
   fogBanks: true, rainbows: true, heatHaze: true,

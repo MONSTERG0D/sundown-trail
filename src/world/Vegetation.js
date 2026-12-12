@@ -91,7 +91,9 @@ export default class Vegetation extends System {
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U);
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float aSway; uniform float uTime; uniform vec3 uWind; uniform float uWindScale;')
+        .replace('#include <common>', '#include <common>\nattribute float aSway; attribute float aKeep; uniform float uTime; uniform vec3 uWind; uniform float uWindScale;')
+        // Part 26a: bark and flower stems keep their own colour; leaves, petals and rocks take the instance colour
+        .replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\n  vColor.xyz = mix(instanceColor.xyz, mix(vec3(1.0), instanceColor.xyz, 0.2), aKeep);\n#endif')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
 #ifdef USE_INSTANCING
   vec3 ip = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
@@ -118,7 +120,7 @@ export default class Vegetation extends System {
 #endif
   transformed += sway;`);
     };
-    m.customProgramCacheKey = () => 'sundown-vegetation-1';
+    m.customProgramCacheKey = () => 'sundown-vegetation-2';
     return m;
   }
 

@@ -54,6 +54,10 @@ The `android/` folder is an Android Studio project (plain Java) that wraps the g
 
 Besides the seven-chapter main story, `src/missions/missions/stories.js` holds five story threads (thirteen missions) that open as the story moves on and cross each other: The Survey Line (the railroad and why Crane wanted the ranch), Mercy's Reckoning (who paid for the rope at the Hanging Oak), The Ransome Debt (Jack's sister Lottie), The Sheriff's Markers (freeing or owning Sheriff Pruitt) and The Courier (the newspaper prints what you find). Choices carry across: what you do with Dutch Keller, Wendell Pike, Cornelius Gale and Sheriff Pruitt changes later missions, the courthouse siege, Okafor's arrest speech and the epilogue. To add a thread, copy a mission there, give it `kind: 'story'`, a `kicker`, and a `requires` that reads the flags of the missions it follows.
 
+## The painted look (Part 26a)
+
+Ashwater County is a lush painted western: green valleys with flower drifts, maples in red, orange and gold, white birches by the river, cumulus clouds, turquoise water and snowy peaks. The map (M) is painted from the world itself the first time it opens (`src/ui/PaintedMap.js`); its Style button switches to the old parchment. The look is tunable in the debug Tune panel (Clouds, Painted map, Vegetation, Grass, Sky); the terrain paint settings are `lush`, `paint` and `warm` in `src/world/terrain/Splat.js`.
+
 ## Gold, the Trading Post and ads
 
 **Gold** is the game's second currency, next to dollars. The purse is kept on the device outside the save slots (`sundown.gold.v1`), so a new game or a deleted save keeps it. Everything is tuned in `src/data/monetization.js` (packs, the reward video, the daily streak, what the trail pays) and `src/data/goldStore.js` (the goods).

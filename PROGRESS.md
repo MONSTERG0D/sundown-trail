@@ -2536,3 +2536,20 @@ New tricks used: missions that wait for the real Saltmesa Mixed to stand at a pl
 - Mission gold now depends on the kind: 20 for story missions (main and threads), 12 side, 6 jobs and bounties, encounters by their own 4.
 
 Tests: one new node test (13 missions, unlock order, every branch, rewards and summaries for every outcome, the newspaper); all 13 run start to finish in the browser harness with no errors. 91 pass.
+
+## Part 26a: the lush painted western (12 Dec 2026)
+
+The look the reference images asked for: fresh green valleys, colourful trees, flower meadows, big white clouds, clear water, snowy peaks and a map you want to look at.
+
+- **Valleys and grass.** The open valley starts greener (`Maps.js` `greenBase`, `greenNoise`), and the terrain shader paints grass and sand smoother and fresher (`Splat.js` `lush`, `paint`, `warm`): less photographic noise, more saturated green, warmer sand. Grass blades are greener with sunlit tips, and flower drifts carry purple, blue, yellow, red and white petals.
+- **Trees.** Two maples (puffy multi-cluster crowns) and a white-stemmed birch join the oaks along the river and in the valley, maples in the foothills too. Every maple, birch and flower clump takes its own colour from a palette by drift (red, orange, gold or green maples), so the canopy reads like a painting. Trunks and stems keep their own colour (`aKeep`). Oak, aspen and pine leaves are brighter.
+- **Flower meadows.** A new flower-clump plant (daisy, spike, cluster and cup heads) grows in drifts across the valley. You ride through them.
+- **Clouds.** `src/world/sky/Cumulus.js`: 48 cumulus clouds of 9 to 18 billboard puffs each, lit by the sun from above, drifting with the wind and wrapping around you, sorted back to front a few times a second. They thin out and turn slate-grey as the weather closes in. One draw call.
+- **Sky and air.** Bluer, more saturated day skies and clearer air on fair days (`fogBase` 0.00068), so the mountains stand out.
+- **Water.** Clear turquoise shallows and deep blue pools (was tan to dark teal), a little more foam at the banks.
+- **Snow.** The snow line comes down 14 m and snow clings to steeper faces, so the Greywind peaks read as white mountains.
+- **The painted map.** `src/ui/PaintedMap.js`: the first time the map opens, Ashwater County is photographed from straight above (land, water, roads, rails, towns), tone-mapped like the game with a grade that pulls olive grass toward fresh green, then painted over: exaggerated hill shading from the height grid, the river and lakes in clear water colours, and every tree as a soft crown in its own colour with a shadow. The old parchment's ink lies lightly over it. About a second on a PC; 2048 px on High, 1024 otherwise. A Style button on the map switches back to the plain parchment (remembered).
+
+Fixes found on the way: the map legend's Waypoint row had been swallowed by a comment (Part 25g), and a comment had hidden three weather settings while this part was being written (caught by the weather test). Every changed file was scanned for comments that hide code.
+
+Tests: a new node test (maples, birches and flower drifts in the valley, maples in many colours). 92 pass.

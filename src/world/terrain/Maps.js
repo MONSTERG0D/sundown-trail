@@ -9,8 +9,10 @@ import { TUNING as CARVE } from './Carving.js';
  * Pure: no Three.js. Codes are shared with Terrain.js and the splat shader.
  */
 export const TUNING = {
-  snowLine: WORLD.snowLine, snowBlend: 10, snowNoise: 12, rockSteep: 0.78, rockFull: 0.62,
+  snowLine: WORLD.snowLine - 14, snowBlend: 13, snowNoise: 14, snowSlope: [0.42, 0.66], rockSteep: 0.78, rockFull: 0.62, // Part 26a: snowier peaks, snow clinging to steeper faces
   riverbank: 12, mudBand: 2.5, greenScale: 160, patchScale: 38,
+  // Part 26a (lush painted western): how green the open valley is before noise, rivers and the highlands add to it
+  greenBase: 0.62, greenNoise: 0.38,
 };
 
 export const BIOMES = ['valley', 'riverbank', 'highland', 'snow', 'desert'];
@@ -48,9 +50,9 @@ export function computeMaps(g, T = TUNING) {
 
       // --- splat weights
       const rock = sstep(T.rockSteep, T.rockFull, ny);
-      const snow = sstep(T.snowLine - T.snowBlend, T.snowLine + T.snowBlend, h + T.snowNoise * n2) * sstep(0.55, 0.75, ny);
+      const snow = sstep(T.snowLine - T.snowBlend, T.snowLine + T.snowBlend, h + T.snowNoise * n2) * sstep(T.snowSlope[0], T.snowSlope[1], ny);
       const near = Math.min(rEdge, lEdge);
-      let green = 0.35 + 0.35 * n1 + 0.45 * (1 - sstep(4, 40, near)) + 0.35 * M;
+      let green = T.greenBase + T.greenNoise * n1 + 0.45 * (1 - sstep(4, 40, near)) + 0.35 * M;
       green = green < 0 ? 0 : green > 1 ? 1 : green;
       const P = (1 - sstep(pan.r, pan.r + pan.fade, Math.hypot(x - pan.x, z - pan.z))) * D;
       const lowland = 1 - D;

@@ -13,6 +13,9 @@ export const TUNING = {
   textureSize: 256, detailFade: 70, detailStrength: 0.35, macroScale: 140, macroAmount: 0.5, highlandGreen: 0.75,
   bakedSize: { low: 512, medium: 512, high: 1024 }, bakedNormal: 0.9, bakedDetail: 0.1, bakedHighlandGreen: 0.3,
   antiTile: 0.4, bakedAntiTile: 0.22, anisotropy: { low: 2, medium: 4, high: 8 },
+  // Part 26a: the painted look. lush: fresher, more saturated grass; paint: how far grass and sand smooth toward their
+  // average colour (less photographic noise); warm: a little more colour in sand and red rock
+  lush: 1, paint: 0.45, warm: 0.35,
   // metres per texture repeat, per layer: grass, dryGrass, dirt, road, granite, sand, snow, salt, (macro), sandstone, red rock
   scales: [5, 5.5, 4, 4.5, 11, 6, 6, 9, 140, 11, 11],
 };
@@ -228,6 +231,7 @@ export function createTerrainMaterial(textures, opts = {}) {
     uAntiTile: { value: baked ? TUNING.bakedAntiTile : TUNING.antiTile },
     // weather (Part 2): Terrain copies weather.wetness / snowCover / snowLevel here each frame
     uWetness: { value: 0 }, uSnowCover: { value: 0 }, uSnowLevel: { value: 150 },
+    uLush: { value: TUNING.lush }, uPaint: { value: TUNING.paint }, uWarm: { value: TUNING.warm },
   };
   mat.userData.terrainUniforms = uniforms;
   mat.customProgramCacheKey = () => 'sundown-terrain-5';
@@ -244,7 +248,7 @@ vTerrainPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vTerrainNormal = norma
       .replace('#include <common>', `#include <common>
 uniform highp sampler2DArray terrainLayers; uniform highp sampler2DArray terrainNrm; uniform sampler2D terrainDetail;
 uniform float uScales[11]; uniform vec3 uPine; uniform float uHighland; uniform vec2 uDetail; uniform vec2 uMacro; uniform float uNormalStrength; uniform vec3 uLodTint; uniform float uAntiTile;
-uniform float uWetness; uniform float uSnowCover; uniform float uSnowLevel;
+uniform float uWetness; uniform float uSnowCover; uniform float uSnowLevel; uniform float uLush; uniform float uPaint; uniform float uWarm;
 varying vec4 vSplat0; varying vec4 vSplat1; varying float vRockTint; varying vec3 vTerrainPos; varying vec3 vTerrainNormal;
 vec2 tRot(vec2 v) { return vec2(v.x * 0.8 - v.y * 0.6, v.x * 0.6 + v.y * 0.8); }
 vec2 tUnrot(vec2 v) { return vec2(v.x * 0.8 + v.y * 0.6, -v.x * 0.6 + v.y * 0.8); }
@@ -275,6 +279,14 @@ vec3 alb = vec3(0.0), tPert = vec3(0.0), grassAlb = vec3(0.0); float tRough = 0.
 float highland = 1.0 - smoothstep(0.1, 0.45, vRockTint);
 if (vSplat0.r > 0.004) tTop(vSplat0.r, 0.0, uScales[0], tuv, tdx, tdy, grassAlb, tPert, tRough);
 if (vSplat0.g > 0.004) tTop(vSplat0.g, 1.0, uScales[1], tuv, tdx, tdy, grassAlb, tPert, tRough);
+// Part 26a: painted grass. Smooth toward the layer's average (a coarse mip), then freshen and saturate
+float gW = vSplat0.r + vSplat0.g;
+if (gW > 0.004 && (uPaint > 0.0 || uLush > 0.0)) {
+  vec3 avg = (vSplat0.r * textureLod(terrainLayers, vec3(tuv * uScales[0], 0.0), 7.0).rgb + vSplat0.g * textureLod(terrainLayers, vec3(tuv * uScales[1], 1.0), 7.0).rgb);
+  grassAlb = mix(grassAlb, avg, uPaint);
+  float gl = dot(grassAlb, vec3(0.299, 0.587, 0.114));
+  grassAlb = mix(vec3(gl), grassAlb, 1.0 + 0.55 * uLush) * mix(vec3(1.0), vec3(0.88, 1.1, 0.72), uLush);
+}
 alb += grassAlb * mix(vec3(1.0), uPine, highland * uHighland);
 if (vSplat0.b > 0.004) tTop(vSplat0.b, 2.0, uScales[2], tuv, tdx, tdy, alb, tPert, tRough);
 if (vSplat0.a > 0.004) tTop(vSplat0.a, 3.0, uScales[3], tuv, tdx, tdy, alb, tPert, tRough);
@@ -285,7 +297,7 @@ if (vSplat1.r > 0.004) {
   if (wS > 0.01) tRock(vSplat1.r * wS, 9.0, uScales[9], bw, alb, tPert, tRough);
   if (wR > 0.01) tRock(vSplat1.r * wR, 10.0, uScales[10], bw, alb, tPert, tRough);
 }
-if (vSplat1.g > 0.004) tTop(vSplat1.g, 5.0, uScales[5], tuv, tdx, tdy, alb, tPert, tRough);
+if (vSplat1.g > 0.004) { vec3 sAlb = vec3(0.0); tTop(vSplat1.g, 5.0, uScales[5], tuv, tdx, tdy, sAlb, tPert, tRough); float sl = dot(sAlb, vec3(0.299, 0.587, 0.114)); alb += mix(vec3(sl), sAlb, 1.0 + 0.4 * uWarm) * mix(vec3(1.0), vec3(1.08, 0.98, 0.86), uWarm); } // Part 26a: warmer sand
 if (vSplat1.b > 0.004) tTop(vSplat1.b, 6.0, uScales[6], tuv, tdx, tdy, alb, tPert, tRough);
 if (vSplat1.a > 0.004) tTop(vSplat1.a, 7.0, uScales[7], tuv, tdx, tdy, alb, tPert, tRough);
 float macro = textureGrad(terrainLayers, vec3(tuv * uMacro.x, 8.0), tdx * uMacro.x, tdy * uMacro.x).r;

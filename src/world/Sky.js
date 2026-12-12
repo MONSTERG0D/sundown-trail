@@ -6,6 +6,7 @@ import { mulberry32 } from '../core/utils/rng.js';
 import { smoothstep, lerp } from '../core/utils/math.js';
 import { SKY_VERTEX, SKY_FRAGMENT, createCloudTexture } from './sky/SkyShader.js';
 import { VFX_LAYER } from '../render/vfx/Shared.js';
+import { Cumulus, TUNING as CUMULUS_TUNING } from './sky/Cumulus.js';
 
 /**
  * Sky (Part 2): time of day, sky dome, sun and moon, the key light with stable player-following shadows,
@@ -17,7 +18,7 @@ export const TUNING = {
   sunIntensity: 2.9, moonIntensity: 0.55, hemiIntensity: 0.55, envIntensity: 0.75, skyBrightness: 1.0,
   sunDisc: 38, sunHalo: 1.0, haze: 0.75, stars: 1.0, milkyWay: 1.0, cloudSpeed: 1.0,
   shadowRangeHigh: 80, shadowRangeMedium: 55, shadowDistance: 260, shadowBias: -0.00035, shadowNormalBias: 0.03,
-  envEvery: 1.5, envSize: 64, fogBase: 0.0009, fogNoTerrain: 0.0035,
+  envEvery: 1.5, envSize: 64, fogBase: 0.00068, fogNoTerrain: 0.0035, // Part 26a: clearer air, so far peaks read
   shootingStarMin: 20, shootingStarMax: 70, fireflies: true,
 };
 
@@ -31,10 +32,10 @@ const KEYS = [
   { h: 4.7, zenith: '#091329', horizon: '#33354d', sun: '#ff9a5a', hemi: '#46557a', ground: '#211f22', hemiI: 0.42, fog: '#30344a', exposure: 1.9, warmth: -0.14, saturation: 0.82, contrast: 1.04 },
   { h: 5.6, zenith: '#283e6c', horizon: '#e39a80', sun: '#ff9460', hemi: '#8a8fb2', ground: '#5e4a3e', hemiI: 0.6, fog: '#c39686', exposure: 1.4, warmth: 0.12, saturation: 0.95, contrast: 1.03 },
   { h: 6.6, zenith: '#4772b0', horizon: '#f1c18e', sun: '#ffbd7a', hemi: '#a9b8d2', ground: '#866848', hemiI: 0.8, fog: '#dfc29e', exposure: 1.12, warmth: 0.2, saturation: 1.02, contrast: 1.04 },
-  { h: 8.5, zenith: '#3d77c0', horizon: '#bfd3e6', sun: '#ffe5c2', hemi: '#b8cce6', ground: '#8a7050', hemiI: 0.92, fog: '#c9d4dc', exposure: 1.0, warmth: 0.06, saturation: 1.02, contrast: 1.03 },
-  { h: 12.0, zenith: '#3870c2', horizon: '#c7d8ea', sun: '#fff3e0', hemi: '#c0d4f0', ground: '#9a7c58', hemiI: 1.0, fog: '#d1dbe2', exposure: 0.96, warmth: 0.08, saturation: 1.0, contrast: 1.04 },
-  { h: 16.0, zenith: '#3c6fb8', horizon: '#d6d7d0', sun: '#ffe0b4', hemi: '#c0cfe6', ground: '#9a7854', hemiI: 0.95, fog: '#dad5c7', exposure: 0.98, warmth: 0.13, saturation: 1.03, contrast: 1.04 },
-  { h: 17.9, zenith: '#4868a6', horizon: '#f3b56c', sun: '#ffa64e', hemi: '#b2a8b2', ground: '#9a6a40', hemiI: 0.78, fog: '#e6b47c', exposure: 1.08, warmth: 0.32, saturation: 1.08, contrast: 1.05 },
+  { h: 8.5, zenith: '#2f6fc8', horizon: '#b6d4ee', sun: '#ffe5c2', hemi: '#b8cce6', ground: '#8a7050', hemiI: 0.92, fog: '#bcd2e4', exposure: 1.0, warmth: 0.06, saturation: 1.12, contrast: 1.05 },
+  { h: 12.0, zenith: '#2c69c8', horizon: '#bcd8f0', sun: '#fff3e0', hemi: '#c0d4f0', ground: '#9a7c58', hemiI: 1.0, fog: '#c2d7e8', exposure: 0.96, warmth: 0.08, saturation: 1.12, contrast: 1.06 },
+  { h: 16.0, zenith: '#2f68bd', horizon: '#cad8e2', sun: '#ffe0b4', hemi: '#c0cfe6', ground: '#9a7854', hemiI: 0.95, fog: '#ccd6dc', exposure: 0.98, warmth: 0.13, saturation: 1.13, contrast: 1.06 },
+  { h: 17.9, zenith: '#3f62ad', horizon: '#f6b264', sun: '#ffa64e', hemi: '#b2a8b2', ground: '#9a6a40', hemiI: 0.78, fog: '#e8b67e', exposure: 1.08, warmth: 0.32, saturation: 1.16, contrast: 1.06 },
   { h: 18.7, zenith: '#2a386e', horizon: '#dd7550', sun: '#ff6e36', hemi: '#7a6a92', ground: '#563e36', hemiI: 0.58, fog: '#a46862', exposure: 1.35, warmth: 0.2, saturation: 1.02, contrast: 1.04 },
   { h: 19.6, zenith: '#111938', horizon: '#47395c', sun: '#ff6e36', hemi: '#4a5476', ground: '#28242a', hemiI: 0.45, fog: '#37354e', exposure: 1.8, warmth: -0.06, saturation: 0.86, contrast: 1.04 },
   { h: 21.0, zenith: '#04091a', horizon: '#18253a', sun: '#ff9a5a', hemi: '#3a5680', ground: '#151a20', hemiI: 0.42, fog: '#162131', exposure: 2.1, warmth: -0.28, saturation: 0.78, contrast: 1.05 },
@@ -95,6 +96,8 @@ export default class Sky extends System {
     this.dome.name = 'SkyDome'; this.dome.frustumCulled = false; this.dome.renderOrder = -1000; this.dome.scale.setScalar(1000);
     this.dome.onBeforeRender = (r, s, cam) => { this.dome.position.copy(cam.position); this.dome.updateMatrixWorld(); };
     g.scene.add(this.dome);
+    // Part 26a: painted cumulus heaps over the county
+    try { this.cumulus = new Cumulus(g.scene, mulberry32(WORLD_SEED ^ 0xc10d)); g.debug?.addTuning('Clouds', CUMULUS_TUNING); } catch (err) { console.warn('[sky] cumulus', err); }
 
     // environment: the dome rendered into a small cube, prefiltered for PBR reflections and ambient
     this.envScene = new THREE.Scene();
@@ -226,6 +229,7 @@ export default class Sky extends System {
       this._cloud.x += wx * s; this._cloud.y += wz * s; this._cloud.z += wx * s * 0.5; this._cloud.w += wz * s * 0.5;
     }
     if (flash > 0.02) this._envDirty = true;
+    if (this.cumulus && g.camera) this.cumulus.update(dt, g.camera, { sun: this._sun, sunColor: P.sun, zenith: P.zenith, horizon: P.horizon, fog: fog ? fog.color : P.fog, cover, dark, daylight: this.daylight, wind: w ? w.wind : null });
 
     // the grade PostFX uses (weather greys it)
     const L = this.look;
@@ -281,7 +285,7 @@ export default class Sky extends System {
     const s = this.game.scene;
     s.remove(this.sunLight, this.sunLight.target, this.hemiLight, this.dome);
     if (s.environment === this.envRT?.texture) s.environment = null;
-    this.dome.geometry.dispose(); this.domeMat.dispose(); this.envMat.dispose(); this.cloudTex.dispose();
+    this.dome.geometry.dispose(); this.domeMat.dispose(); this.envMat.dispose(); this.cloudTex.dispose(); this.cumulus?.dispose();
     this.cubeRT.dispose(); this.envRT?.dispose(); this.pmrem.dispose(); this.sunLight.dispose?.(); this.hemiLight.dispose?.();
   }
 }

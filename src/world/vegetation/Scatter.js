@@ -80,11 +80,15 @@ export function createScatter(data, species, T = TUNING) {
       p = (0.4 + 0.6 * smooth(-0.3, 0.2, forest)) * (ny > 0.74 ? 1 : 0) * (1 - snow * 0.75) * (1 - rockW * 0.8);
       pick = R() < 0.04 ? ids.dead : [ids.pine1, ids.pine2, ids.pine3][Math.floor(R() * 3)];
       if (h < 95 && grove > 0.25 && R() < 0.5) pick = ids.aspen; // aspen stands in the lower foothills
+      else if (ids.maple1 !== undefined && h < 120 && grove > 0.05 && R() < 0.22) pick = R() < 0.5 ? ids.maple1 : ids.maple2; // Part 26a: autumn colour in the foothills
     } else if (b === BIOME.valley || b === BIOME.riverbank) {
       const riverside = b === BIOME.riverbank;
       p = (smooth(0.3, 0.65, grove) * 0.75 + 0.025 + (riverside ? 0.18 : 0)) * (ny > 0.84 ? 1 : 0) * (1 - rockW);
       const aspenZone = (z < -250 || riverside) && grove > 0.4;
       pick = aspenZone && R() < 0.6 ? ids.aspen : [ids.oak1, ids.oak2, ids.oak3][Math.floor(R() * 3)];
+      // Part 26a: maples and birches among the oaks (birches love the riverbanks)
+      const r2 = R();
+      if (ids.maple1 !== undefined && pick !== ids.aspen) { if (r2 < (riverside ? 0.14 : 0.26)) pick = R() < 0.5 ? ids.maple1 : ids.maple2; else if (r2 < (riverside ? 0.46 : 0.36)) pick = ids.birch; }
       if (R() < 0.03) pick = ids.dead;
     } else if (b === BIOME.desert) {
       const salt = data.splat1[k * 4 + 3] / 255;
@@ -100,6 +104,11 @@ export function createScatter(data, species, T = TUNING) {
     if (ny < 0.7) return -1;
     if (b === BIOME.desert) { const salt = data.splat1[k * 4 + 3] / 255; if (salt > 0.3) return -1; const r = R(); return r < 0.32 * T.density ? ids.sage : r < 0.42 * T.density ? ids.pear : -1; }
     if (b === BIOME.snow) return -1;
+    // Part 26a: wildflowers in drifts across the meadows
+    if (ids.flowers !== undefined && grass > 0.3) {
+      const fl = fbm2(noise, x / 55 + 17, z / 55 - 3, 2);
+      if (fl > 0.12 && R() < 0.6 * smooth(0.12, 0.42, fl) * T.density) return ids.flowers;
+    }
     const p = (grass + dry) * 0.35 * (1 - rockW);
     if (R() >= p * T.density) return -1;
     return dry > grass * 1.3 && R() < 0.3 ? ids.sage : ids.tuft;
@@ -111,6 +120,19 @@ export function createScatter(data, species, T = TUNING) {
     return [ids.rock1, ids.rock2, ids.rock3, ids.rock4, ids.rock5][Math.floor(R() * 5)];
   }
   function smooth(a, b, v) { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); }
+
+  /** Part 26a: colour for the pale-leafed species, by drift (large noise) so groves and meadows share a colour. */
+  const PALETTES = {
+    maple: [[1.0, 0.24, 0.12], [1.0, 0.5, 0.12], [1.0, 0.8, 0.18], [0.55, 0.88, 0.3]],
+    birch: [[0.72, 0.95, 0.42], [0.72, 0.95, 0.42], [0.85, 0.98, 0.5], [1.0, 0.86, 0.34]],
+    flowers: [[0.62, 0.36, 0.95], [0.42, 0.62, 1.0], [1.0, 0.85, 0.2], [1.0, 0.34, 0.22], [1.0, 1.0, 1.0], [1.0, 0.56, 0.76]],
+  };
+  function paletteTint(name, x, z, R, out) {
+    const pal = PALETTES[name], scale = name === 'flowers' ? 45 : 110;
+    const n = fbm2(noise, x / scale - 31, z / scale + 9, 2) * 0.5 + 0.5, pick = Math.min(pal.length - 1, Math.floor((n * 0.75 + R() * 0.25) * pal.length));
+    const c = pal[pick], v = 0.92 + R() * 0.16;
+    out[0] = c[0] * v; out[1] = c[1] * v; out[2] = c[2] * v;
+  }
 
   /** Rock tint by region: granite grey in the highlands, red in Saltmesa, brown in the valley. */
   function rockTint(b, out) {
@@ -139,7 +161,7 @@ export function createScatter(data, species, T = TUNING) {
         if (padDist(x, z) < clearPad) continue;
         const scale = s.size[0] + (s.size[1] - s.size[0]) * Math.pow(R(), 1.6) * sizeK;
         const y = triangleHeight(data.heights, x, z) - (s.collider === 'rock' ? 0.12 * scale : 0.08);
-        if (s.collider === 'rock') rockTint(data.biome[k], tint); else { tint[0] = tint[1] = tint[2] = 1; }
+        if (s.collider === 'rock') rockTint(data.biome[k], tint); else if (s.palette) paletteTint(s.palette, x, z, R, tint); else { tint[0] = tint[1] = tint[2] = 1; }
         const t = R(), [lo, hi] = s.tint;
         out[sp].push(x, y, z, R() * Math.PI * 2, scale,
           tint[0] * (lo[0] + (hi[0] - lo[0]) * t), tint[1] * (lo[1] + (hi[1] - lo[1]) * t), tint[2] * (lo[2] + (hi[2] - lo[2]) * t));
