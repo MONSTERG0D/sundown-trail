@@ -195,7 +195,7 @@ export default class HUD extends System {
       if (g.state === 'playing' && !ui.isScreenOpen() && g.player?.state !== 'dead') ui.openScreen(screen);
     }
   }
-  serialize() { return { journal: this.journal.serialize() }; }
-  deserialize(d) { this.journal.deserialize(d?.journal); }
+  serialize() { return { journal: this.journal?.serialize?.() }; } // the journal is built at init; a save during boot has nothing to add
+  deserialize(d) { this.journal?.deserialize?.(d?.journal); }
   dispose() { this.root?.remove(); this.game.ui.root.classList.remove('sd-v2'); }
 }

@@ -91,8 +91,8 @@ const AREAS = [
   },
   {
     id: 'copperbellLaw', x: L.copperbell.x, z: L.copperbell.z, r: 60, persistent: true, count: () => 2,
-    def: (i) => i === 0
-      ? { id: 'pruitt', name: 'Sheriff Amos Pruitt', role: 'lawman', faction: 'law', persistent: true, weapon: ['revolver', 'repeater'], accuracy: 0.8, aggression: 0.7, health: 150, home: TOWN.office,
+    def: (i, g) => i === 0
+      ? { ...(g?.get?.('missions')?.flags?.pruittFate === 'okafor' ? { id: 'ostrom', name: 'Sheriff Nils Ostrom', seed: 'nils-ostrom' } : { id: 'pruitt', name: 'Sheriff Amos Pruitt', seed: 'pruitt' }), role: 'lawman', faction: 'law', persistent: true, weapon: ['revolver', 'repeater'], accuracy: 0.8, aggression: 0.7, health: 150, home: TOWN.office, // Part 25g: Pruitt wears his own face; Ostrom takes the star if Okafor took Pruitt
         schedule: [{ from: 21, to: 6, at: TOWN.office, anim: 'sit', yaw: TOWN.officeYaw }, { from: 9, to: 12, at: TOWN.office, anim: 'sit', yaw: TOWN.officeYaw }, { from: 6, to: 9, anim: 'patrol', at: TOWN.office, route: TOWN.patrol || [TOWN.office, CB(20, 18), CB(-20, 18), CB(-20, -18)] }, { from: 12, to: 21, anim: 'patrol', at: TOWN.office, route: TOWN.patrol || [TOWN.office, CB(20, 18), CB(-20, 18), CB(-20, -18)] }] }
       : { id: 'deputy', name: 'Deputy Hale', role: 'lawman', faction: 'law', persistent: true, weapon: ['revolver'], aggression: 0.6, home: TOWN.office,
         patrol: TOWN.patrol ? [...TOWN.patrol].reverse() : [CB(0, 30), CB(30, 0), CB(0, -30), CB(-30, 0)] },
@@ -180,7 +180,7 @@ export class Spawner {
       const want = Math.round(base * crowd), living = [...set].filter((n) => !n.dead).length;
       for (let i = living; i < want; i++) {
         if (!A.persistent && this.load >= this.budget) break;
-        const def = A.def(i);
+        const def = A.def(i, g);
         if (def.id && this.system.byId.has(def.id)) { set.add(this.system.byId.get(def.id)); continue; }
         const p = this._spot(A, set.size === 0 && (A.camp || A.persistent));
         if (!p) break;

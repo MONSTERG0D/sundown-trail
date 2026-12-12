@@ -33,7 +33,7 @@ export const SIDE_MISSIONS = [
   // ================================================================ recruitment
   {
     id: 'recruitHollis', title: 'An Old Gun', kind: 'side', requires: (f, g) => f.done_paperLead && !g.get('companions')?.has?.('hollis'),
-    giver: { at: front('saloon', 4), label: 'Talk to the old gunslinger', npc: { name: 'Hollis Grant', role: 'gentleman', hat: 'cattleman' } },
+    giver: { at: front('saloon', 4), label: 'Talk to the old gunslinger', npc: { name: 'Hollis Grant', role: 'gentleman', hat: 'cattleman', seed: 'hollis-grant' } },
     summary: 'Hollis Grant wants to see if the Rourke boy can shoot.',
     onComplete: (ctx) => ctx.game.get('companions')?.recruit?.('hollis'),
     story: 'An old gunslinger named Hollis Grant set six bottles on a rail and dared me. I broke them all. He\'s coming to the ranch.',
@@ -49,7 +49,7 @@ export const SIDE_MISSIONS = [
   },
   {
     id: 'recruitJune', title: 'The Wire', kind: 'side', requires: (f, g) => f.done_weather && !g.get('companions')?.has?.('june'),
-    giver: { at: front('post', 4), label: 'Talk to the telegraph operator', npc: { name: 'June Whitfield', role: 'townswoman' } },
+    giver: { at: front('post', 4), label: 'Talk to the telegraph operator', npc: { name: 'June Whitfield', role: 'townswoman', seed: 'june-whitfield' } },
     summary: 'Someone keeps cutting the telegraph line east of Copperbell.',
     onComplete: (ctx) => ctx.game.get('companions')?.recruit?.('june'),
     story: 'Blackstone men were cutting the telegraph wire whenever Okafor\'s messages were due. I spliced it back. June Whitfield quit the post office the same afternoon.',
@@ -66,7 +66,7 @@ export const SIDE_MISSIONS = [
   },
   {
     id: 'recruitAbel', title: 'Horse Sense', kind: 'side', requires: (f, g) => f.done_paperLead && !g.get('companions')?.has?.('abel'),
-    giver: { at: near('saltmesaPost', -10, 8), label: 'Talk to the horse wrangler', npc: { name: 'Abel Hutchins', role: 'rancher' } },
+    giver: { at: near('saltmesaPost', -10, 8), label: 'Talk to the horse wrangler', npc: { name: 'Abel Hutchins', role: 'rancher', seed: 'abel-hutchins' } },
     summary: 'Rustlers drove off Abel Hutchins\'s horses toward the Stone Arch.',
     onComplete: (ctx) => ctx.game.get('companions')?.recruit?.('abel'),
     story: (f) => `Abel Hutchins's horses were rustled to the Stone Arch. I brought them back${f.abelRustler === 'alive' ? ', and the rustler too, trussed like a hog' : ''}. Abel's bringing his stock to the ranch.`,
@@ -157,7 +157,7 @@ export const SIDE_MISSIONS = [
   // ================================================================ stranger chains
   {
     id: 'pete1', title: 'Old Pete\'s Map', kind: 'stranger', requires: () => true,
-    giver: { at: near('oldMission', 6, 10), label: 'Talk to the old prospector', npc: { name: 'Old Pete', role: 'farmer' } },
+    giver: { at: near('oldMission', 6, 10), label: 'Talk to the old prospector', npc: { name: 'Old Pete', role: 'farmer', seed: 'old-pete' } },
     summary: 'Old Pete lost his mule — and the map in its saddlebag — near the Stone Arch.', rewards: { money: 10, honor: 2 },
     steps: [
       talkStep('meet', [['pete', 'Mule threw her pack at the Stone Arch and run off. My map\'s in that pack, mister. Twenty years of looking, all on one page.'], ['eli', 'I\'ll see if it\'s still there.']], { setup: (ctx) => { const p = near('oldMission', 6, 10)(); ctx.stage.spawn('pete', { name: 'Old Pete', role: 'farmer', at: [p.x + 0.8, p.z + 0.8] }); } }),
@@ -167,7 +167,7 @@ export const SIDE_MISSIONS = [
   },
   {
     id: 'pete2', title: 'Claim Jumpers', kind: 'stranger', requires: (f) => f.done_pete1,
-    giver: { at: near('oldMission', 6, 10), label: 'Talk to Old Pete', npc: { name: 'Old Pete', role: 'farmer' } },
+    giver: { at: near('oldMission', 6, 10), label: 'Talk to Old Pete', npc: { name: 'Old Pete', role: 'farmer', seed: 'old-pete' } },
     summary: 'Somebody\'s jumped Old Pete\'s claim.', rewards: { money: 20, items: { gold_nugget: 2 }, honor: 5 },
     prepare: (ctx) => { ctx.data.claim ||= ctx.stage.place(`flat:${L.oldMission.x + 70},${L.oldMission.z - 40}`); },
     steps: [
@@ -179,7 +179,7 @@ export const SIDE_MISSIONS = [
   },
   {
     id: 'widow1', title: 'The Hanging Oak', kind: 'stranger', requires: (f) => f.done_homecoming,
-    giver: { at: near('hangingOak', 5, 4), label: 'Talk to the woman at the oak', npc: { name: 'Mercy Hale', role: 'townswoman' } },
+    giver: { at: near('hangingOak', 5, 4), label: 'Talk to the woman at the oak', npc: { name: 'Mercy Hale', role: 'townswoman', seed: 'mercy-hale' } },
     summary: 'Mercy Hale\'s husband was hanged from the oak. She wants to know who.', rewards: { money: 0, honor: 2 },
     steps: [
       talkStep('meet', [['mercy', 'They hanged my Samuel from this tree and told the sheriff he stole cattle. Sam never stole a thing.'], ['mercy', 'Somebody dropped something in the grass that night. I can\'t bear to look.']], { setup: (ctx) => { const p = near('hangingOak', 5, 4)(); ctx.stage.spawn('mercy', { name: 'Mercy Hale', role: 'townswoman', at: [p.x + 0.8, p.z + 0.8] }); } }),
@@ -189,7 +189,7 @@ export const SIDE_MISSIONS = [
   },
   {
     id: 'widow2', title: 'Gus Pell', kind: 'stranger', requires: (f) => f.done_widow1,
-    giver: { at: near('hangingOak', 5, 4), label: 'Talk to Mercy Hale', npc: { name: 'Mercy Hale', role: 'townswoman' } },
+    giver: { at: near('hangingOak', 5, 4), label: 'Talk to Mercy Hale', npc: { name: 'Mercy Hale', role: 'townswoman', seed: 'mercy-hale' } },
     summary: 'Find Gus Pell at his camp on the lake trail.', rewards: (f) => ({ money: 15, honor: f.pell === 'alive' ? 6 : 2 }),
     prepare: (ctx) => { const p = ctx.stage.place('road:lakeTrail:0.55'); ctx.data.camp ||= ctx.stage.place(`flat:${p.x + 30},${p.z}`); },
     steps: [
@@ -201,7 +201,7 @@ export const SIDE_MISSIONS = [
   },
   {
     id: 'bell1', title: 'The Preacher\'s Bell', kind: 'stranger', requires: (f) => f.done_paperLead,
-    giver: { at: front('church', 3), label: 'Talk to the preacher', npc: { name: 'Reverend Josiah Marsh', role: 'preacher' } },
+    giver: { at: front('church', 3), label: 'Talk to the preacher', npc: { name: 'Reverend Josiah Marsh', role: 'preacher', seed: 'josiah-marsh' } },
     summary: 'Drunks stole the church bell for the brass. They\'re camped by Mirror Lake.', rewards: { money: 0 },
     prepare: (ctx) => { ctx.data.camp ||= ctx.stage.place(`flat:${L.mirrorLake.x + 80},${L.mirrorLake.z + 40}`); },
     steps: [
@@ -213,7 +213,7 @@ export const SIDE_MISSIONS = [
   },
   {
     id: 'bell2', title: 'Sunday Bell', kind: 'stranger', requires: (f) => f.done_bell1,
-    giver: { at: front('church', 3), label: 'Bring the bell to the church', npc: { name: 'Reverend Josiah Marsh', role: 'preacher' } },
+    giver: { at: front('church', 3), label: 'Bring the bell to the church', npc: { name: 'Reverend Josiah Marsh', role: 'preacher', seed: 'josiah-marsh' } },
     summary: 'Hang the bell back in Copperbell\'s church.', rewards: { money: 15, honor: 3 },
     steps: [
       talkStep('meet', [['marsh', 'You found her! Help me raise her — she\'s heavier than my sermons.']], { setup: (ctx) => { const p = front('church', 3)(ctx.game); ctx.stage.spawn('marsh', { name: 'Reverend Josiah Marsh', role: 'preacher', at: [p.x + 0.8, p.z + 0.8] }); } }),

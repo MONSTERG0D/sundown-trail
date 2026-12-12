@@ -1046,11 +1046,12 @@ const { FINAL_MISSIONS } = await import('../../src/missions/missions/finale.js')
 const { SIDE_MISSIONS } = await import('../../src/missions/missions/side.js');
 const { STORY_DIALOGUES } = await import('../../src/missions/missions/dialogues.js');
 const { ENCOUNTERS, ENCOUNTER_TREES } = await import('../../src/missions/encounters/index.js');
+const { STORY_MISSIONS, STORY_TREES, storyNews } = await import('../../src/missions/missions/stories.js');
 const { TYPES } = await import('../../src/missions/MissionRunner.js');
 
 await test('missions: every step has a known type, unique id and a real next; every tree exists and is valid', () => {
-  const all = [...MAIN_MISSIONS, ...FINAL_MISSIONS, ...SIDE_MISSIONS, ...ENCOUNTERS];
-  const trees = new Set([...DIALOGUES, ...STORY_DIALOGUES, ...ENCOUNTER_TREES].map((t) => t.id));
+  const all = [...MAIN_MISSIONS, ...FINAL_MISSIONS, ...SIDE_MISSIONS, ...ENCOUNTERS, ...STORY_MISSIONS];
+  const trees = new Set([...DIALOGUES, ...STORY_DIALOGUES, ...STORY_TREES, ...ENCOUNTER_TREES].map((t) => t.id));
   const ids = new Set();
   for (const m of all) {
     assert.ok(!ids.has(m.id), `unique mission id ${m.id}`); ids.add(m.id);
@@ -1064,7 +1065,7 @@ await test('missions: every step has a known type, unique id and a real next; ev
       if (st.tree && typeof st.tree === 'object') assert.deepEqual(validateTree(st.tree), [], `${m.id}/${st.id}: inline tree`);
     }
   }
-  for (const t of [...STORY_DIALOGUES, ...ENCOUNTER_TREES]) assert.deepEqual(validateTree(t), [], `tree ${t.id}`);
+  for (const t of [...STORY_DIALOGUES, ...STORY_TREES, ...ENCOUNTER_TREES]) assert.deepEqual(validateTree(t), [], `tree ${t.id}`);
   assert.equal(ENCOUNTERS.length, 12, 'twelve road encounters');
 });
 
@@ -1085,6 +1086,35 @@ await test('story: the seven missions unlock in order and the epilogue follows e
   for (const m of story) { const v = r(m); if (v.money) assert.ok(v.money >= 25 && v.money <= 600, `${m.id} pays within the Bible's $25–150 (payroll $600)`); }
 });
 
+await test('story threads (Part 25g): thirteen missions in five threads, unlocked by the story and by each other', () => {
+  assert.equal(STORY_MISSIONS.length, 13);
+  const by = Object.fromEntries(STORY_MISSIONS.map((m) => [m.id, m])), g = { get: () => null, sys: () => ({}) };
+  for (const m of STORY_MISSIONS) { assert.equal(m.kind, 'story', m.id); assert.ok(m.kicker && m.giver?.at && m.summary, m.id); assert.equal(!!m.requires({}, g), false, `${m.id} waits for something`); }
+  const opens = (id, f) => !!by[id].requires(f, g);
+  assert.ok(opens('survey1', { done_paperLead: true }));
+  assert.ok(!opens('survey3', { done_survey2: true }), 'Right of Way also needs the Talbots (Blackstone Weather)');
+  assert.ok(opens('survey3', { done_survey2: true, done_weather: true }));
+  assert.ok(opens('survey4', { done_survey3: true, done_saltmesa: true }));
+  assert.ok(!opens('mercy3', { done_widow2: true }), 'Samuel\'s Letters needs the survey too');
+  assert.ok(opens('mercy3', { done_widow2: true, done_survey1: true }));
+  assert.ok(opens('ransome1', { done_saltmesa: true }) && opens('pruitt1', { done_payroll: true, done_bell2: true }));
+  assert.ok(!opens('courier2', { done_courier1: true }), 'Extra! needs something to print');
+  for (const k of ['fieldBook', 'kitWitness', 'galeLetter']) assert.ok(opens('courier2', { done_courier1: true, [k]: true }), k);
+  // branches follow earlier choices: Pike alive or dead, Dutch dead or alive, Pruitt's fate, Lottie spared
+  const branch = (id, flags) => by[id].steps.find((s) => s.id === 'branch').tick({ flags, stage: { get: () => null } });
+  assert.equal(branch('ransome1', { m5_pike: 'spare' }), 'arch'); assert.equal(branch('ransome1', { m5_pike: 'kill' }), 'road');
+  assert.equal(branch('survey2', { dutchFate: 'dead' }), 'read'); assert.equal(branch('survey2', { dutchFate: 'alive' }), 'fate');
+  assert.equal(branch('pruitt2', { pruittFate: 'free' }), 'ride'); assert.equal(branch('pruitt2', { pruittFate: 'leash' }), 'leashEnd'); assert.equal(branch('pruitt2', { pruittFate: 'okafor' }), 'okaforEnd');
+  assert.equal(branch('ransome3', { lottie: 'spared' }), 'gone'); assert.equal(branch('ransome3', { lottie: 'duel' }), 'duel');
+  // rewards and summaries work for every outcome
+  for (const m of STORY_MISSIONS) for (const f of [{}, { dutchFate: 'jail', galeFate: 'expose', pruittFate: 'free', lottie: 'spared', talbotDeal: 'lease', courierExtra: 'letter', m5_pike: 'spare', pr1: 'won' }, { galeFate: 'squeeze', pruittFate: 'leash', dutchFate: 'dead', galeFate2: 1 }]) {
+    const r = typeof m.rewards === 'function' ? m.rewards(f, g) : m.rewards; assert.ok(r && typeof r === 'object', m.id);
+    for (const k of ['summaryDone', 'story']) { const v = typeof m[k] === 'function' ? m[k](f) : m[k]; assert.ok(typeof v === 'string' && v.length > 20 && !v.includes('undefined'), `${m.id}.${k}`); }
+  }
+  // the newspaper reports the threads
+  assert.ok(storyNews({ courierExtra: 'witness' })[0][0].includes('HANGING OAK'));
+  assert.equal(storyNews({}).length, 0);
+});
 console.log('photo mode (Part 16)');
 await test('photo mode: every filter has a PostFX grade, K is bound, the module is in the manifest', async () => {
   const { FILTERS, TUNING: PT } = await import('../../src/ui/PhotoMode.js');

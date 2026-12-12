@@ -2508,3 +2508,31 @@ Trees, props and grass change on the next load; people, animals and travelers fo
 **Fix:** a saved player horse whose seed, coat or breed differ from the one built at load (any horse bought at a livery or in the Trading Post) is now rebuilt on load instead of coming back as a bay mustang.
 
 Tests: one new node test (purse, earning, daily streak, ad limits, packs credited once per token, pending payments, catalogue checks, exclusive coats never random); 90 pass.
+
+## Part 25g: five story threads, thirteen new missions, all tied together (12 Dec 2026)
+
+New file `src/missions/missions/stories.js` (missions and dialogue trees), registered by the missions system. Story-thread missions are kind `story`: a steel-blue star on the map, a "New story" notice when one opens, and a kicker on the title card ("The Survey Line · II").
+
+| Thread | Missions | Opens after |
+|---|---|---|
+| The Survey Line | Chain and Compass · The Field Book · Right of Way · The Railroad Man | Paper and Lead; then Blackstone Weather; then Saltmesa |
+| Mercy's Reckoning | Samuel's Letters · A Lamp in the Window | Gus Pell and Chain and Compass |
+| The Ransome Debt | Five Hundred on Your Head · The Saltmesa Mixed · Noon at the Old Mission | Saltmesa |
+| The Sheriff's Markers | Faro Markers · The Badge | The Payroll Road and Sunday Bell |
+| The Courier | Stop the Presses · Extra! | Paper and Lead; Extra! needs evidence from another thread |
+
+**How they connect.** Ida Lindqvist (the railroad's surveyor) shows that the only easy grade west crosses the river at the Rourke ford, Crane's motive. Her chainman was Samuel Hale, Mercy's husband (the Hanging Oak). Dutch Keller, the Brass Rail brawler, steals her field book; jail him, let him go or kill him, and if he went free he's waiting at Crane's camp when Sheriff Pruitt rides with Eli in "The Badge". The Talbots (Blackstone Weather) sell or lease the railroad its strip. Kit Larkin saw a man in a grey city coat pay for the rope, which Eli can throw at the railroad's land agent Cornelius Gale. Lottie Ransome goes after Pike first if Pike lived (Stone Arch rescue) and sends bounty men if he didn't; Hollis, if he's at the ranch, spots her rifleman at the old mission; with honor 25+ she can be talked down. Jo Hartley's Extra prints whichever evidence Eli brings (field book, Kit's account, Gale's letter).
+
+**The finale remembers.** In Sundown's honest path Pruitt fights beside Okafor if Eli freed him, Ostrom wears the star if Okafor took Pruitt, Mercy and Kit come to testify, and Okafor's arrest speech names them (and Gale, if exposed). In the outlaw path a bought Pruitt slows the posse (the crime report is robbery, not murder). The epilogue adds up to two lines on the railroad and the Talbots, Mercy's stone for Samuel, Lottie, Pruitt or the Courier. The Courier's front page carries thread headlines, and the town spawner swaps Pruitt for Sheriff Nils Ostrom once he's gone.
+
+New tricks used: missions that wait for the real Saltmesa Mixed to stand at a platform (75 s at most), attack waves for defend steps, an escorted buggy whose passenger slips a letter to a rider mid-route, and a chase that turns into a fight when the runner is cornered.
+
+**Fixes found on the way.**
+- `Stage.gang` ignored a `tag` in the spawn definition, so the courthouse siege's waves never joined the `crane` group: the defend step ended on the clock even with Crane's men standing. Waves now share their group and the siege needs clearing.
+- The town's Sheriff Pruitt now wears the Blender Pruitt model (the spawner used a daily random seed). Mission givers for Hollis, June, Abel, Old Pete, Mercy and the Reverend use the same faces as in their missions, and people who recur across missions keep one face.
+- The Courier's "Rancher lends a hand" story never ran (it counted `done.length` on a Set).
+- A plain-text `summaryDone` no longer crashes mission completion.
+- A save during boot no longer logs a HUD error.
+- Mission gold now depends on the kind: 20 for story missions (main and threads), 12 side, 6 jobs and bounties, encounters by their own 4.
+
+Tests: one new node test (13 missions, unlock order, every branch, rewards and summaries for every outcome, the newspaper); all 13 run start to finish in the browser harness with no errors. 91 pass.

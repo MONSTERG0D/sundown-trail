@@ -9,6 +9,7 @@ import { MAIN_MISSIONS } from './missions/main.js';
 import { FINAL_MISSIONS } from './missions/finale.js';
 import { SIDE_MISSIONS } from './missions/side.js';
 import { JURY_MISSIONS } from './missions/jury.js';
+import { STORY_MISSIONS, STORY_TREES } from './missions/stories.js';
 import { Bounties } from './bounties/Bounties.js';
 import { STORY_DIALOGUES } from './missions/dialogues.js';
 import { ENCOUNTER_TREES } from './encounters/index.js';
@@ -16,7 +17,7 @@ import { ENCOUNTER_TREES } from './encounters/index.js';
 /**
  * The 'missions' system (Part 15, GAME_BIBLE §4 and §11: register(def) · start(id) · active · complete() ·
  * fail(reason) · available()).
- * A mission is data: { id, title, kind: 'main'|'side'|'job'|'bounty'|'stranger', giver, requires(flags, game),
+ * A mission is data: { id, title, kind: 'main'|'story'|'side'|'job'|'bounty'|'stranger', giver, requires(flags, game),
  * steps: [...], rewards, music, onComplete(ctx), onFail(ctx) } — see MissionRunner for the step types. Missions
  * that are available show a star on the map and a prompt at their giver; only one runs at a time.
  * The running mission owns its people and props (Stage.js); checkpoints remember a step and where Eli stood, and
@@ -26,6 +27,8 @@ import { ENCOUNTER_TREES } from './encounters/index.js';
  * Also: on death outside a mission you wake at the last camp, the ranch, or the last town you passed through.
  */
 export const TUNING = { cardSeconds: 3.2, failSeconds: 2.6, giverRadius: 3, offerRadius: 60, autostartFirst: true };
+/** Map star colours by kind (Part 25g: story threads are steel blue). */
+export const KIND_COLORS = { main: '#c08a1e', story: '#4f7fa6', stranger: '#7a8a9a', side: '#9a7a4a', job: '#9a7a4a', bounty: '#9a7a4a' };
 
 export default class MissionSystem extends System {
   constructor(game) {
@@ -40,8 +43,8 @@ export default class MissionSystem extends System {
     try { this.sets = buildSets(g); } catch (err) { console.error('[missions] sets', err); }
     g.get('npcs')?.addHostility?.('ally', 'blackstone'); g.get('npcs')?.addHostility?.('ally', 'cinder'); g.get('npcs')?.addHostility?.('ally', 'outlaw');
     g.get('npcs')?.addHostility?.('law', 'outlaw');
-    for (const t of [...STORY_DIALOGUES, ...ENCOUNTER_TREES]) g.get('dialogue')?.register?.(t);
-    for (const d of [...MAIN_MISSIONS, ...FINAL_MISSIONS, ...SIDE_MISSIONS, ...JURY_MISSIONS]) this.register(d);
+    for (const t of [...STORY_DIALOGUES, ...STORY_TREES, ...ENCOUNTER_TREES]) g.get('dialogue')?.register?.(t);
+    for (const d of [...MAIN_MISSIONS, ...FINAL_MISSIONS, ...SIDE_MISSIONS, ...JURY_MISSIONS, ...STORY_MISSIONS]) this.register(d); // Part 25g: story threads
     this.bounties = new Bounties(this);
     g.events.on(EVENTS.GAME_START, ({ newGame } = {}) => {
       if (newGame) { this._reset(); if (TUNING.autostartFirst && this.defs.has('homecoming')) setTimeout(() => this.start('homecoming'), 400); }
@@ -87,7 +90,7 @@ export default class MissionSystem extends System {
     for (const [k, v] of Object.entries(r.flags || {})) this.flags[k] = v;
     try { def.onComplete?.(this.runner.ctx); } catch (err) { console.error('[missions] onComplete', err); }
     this.done.add(def.id); this.flags[`done_${def.id}`] = true;
-    if (def.kind !== 'encounter') g.get('hud')?.journal?.updateEntry(def.id, { status: 'done', text: def.summaryDone ? def.summaryDone(this.flags) : def.summary || '' });
+    if (def.kind !== 'encounter') g.get('hud')?.journal?.updateEntry(def.id, { status: 'done', text: typeof def.summaryDone === 'function' ? def.summaryDone(this.flags) : def.summaryDone || def.summary || '' });
     if (def.story) g.get('hud')?.journal?.addStory(typeof def.story === 'function' ? def.story(this.flags) : def.story);
     this._end();
     g.events.emit(EVENTS.MISSION_COMPLETED, { id: def.id });
@@ -181,10 +184,10 @@ export default class MissionSystem extends System {
     const g = this.game, p = this._giverPos(d); if (!p) return;
     const y = g.sys('terrain').getHeightAt(p.x, p.z);
     const h = g.interact.register({ position: { x: p.x, y, z: p.z }, radius: d.giver.radius || TUNING.giverRadius, priority: 1, label: d.giver.label || `Start: ${d.title}`, onInteract: () => this.start(d.id), condition: () => g.player.state === 'onFoot' });
-    const m = d.kind === 'main' || d.giver.marker !== false ? g.get('map')?.addMarker?.(`giver:${d.id}`, { x: p.x, z: p.z, label: d.title, kind: d.kind, color: d.kind === 'main' ? '#c08a1e' : d.kind === 'stranger' ? '#7a8a9a' : '#9a7a4a' }) : null;
+    const m = d.kind === 'main' || d.giver.marker !== false ? g.get('map')?.addMarker?.(`giver:${d.id}`, { x: p.x, z: p.z, label: d.title, kind: d.kind, color: KIND_COLORS[d.kind] || KIND_COLORS.side }) : null;
     const npc = d.giver.npc ? g.get('npcs')?.spawn?.({ persistent: true, wander: false, faction: 'civilian', canSurrender: true, ...d.giver.npc, id: `giver:${d.id}`, position: { x: p.x + 0.8, z: p.z + 0.8 }, home: [p.x + 0.8, p.z + 0.8] }) : null; // someone standing there to talk to
     this.givers.set(d.id, { handle: h, marker: !!m, pos: p, npc });
-    if (d.kind === 'main' && !this._announced?.has(d.id)) { (this._announced ||= new Set()).add(d.id); g.events.emit(EVENTS.MISSION_AVAILABLE, { id: d.id }); g.ui.notify(`New: ${d.title}${d.giver.hint ? ` — ${d.giver.hint}` : ''}`, { duration: 4 }); }
+    if ((d.kind === 'main' || d.kind === 'story') && !this._announced?.has(d.id)) { (this._announced ||= new Set()).add(d.id); g.events.emit(EVENTS.MISSION_AVAILABLE, { id: d.id }); g.ui.notify(`${d.kind === 'story' ? `New story (${d.kicker || 'thread'})` : 'New'}: ${d.title}${d.giver.hint ? ` — ${d.giver.hint}` : ''}`, { duration: 4.5 }); }
   }
   _removeGiver(id) { const gv = this.givers.get(id); if (!gv) return; this.game.interact.unregister(gv.handle); if (gv.npc) this.game.get('npcs')?.despawn?.(gv.npc); this.game.get('map')?.removeMarker?.(`giver:${id}`); this.givers.delete(id); }
   _clearGivers() { for (const id of [...this.givers.keys()]) this._removeGiver(id); }

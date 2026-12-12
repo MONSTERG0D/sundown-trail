@@ -4,6 +4,7 @@ import { ITEMS } from '../data/items.js';
 import { EVENTS } from '../core/Events.js';
 import { docketLine } from '../data/jury.js';
 import { propPiece } from '../world/PropKit.js';
+import { storyNews } from '../missions/missions/stories.js';
 
 /** Part 23c: what Ida Pell says when she brings the sundae (the man in the red coat is a nod, not a cameo). */
 const SUNDAE_LINES = [
@@ -248,9 +249,10 @@ export default class Activities extends System {
     const g = this.game, law = g.sys('law'), out = [], w = g.sys('weather');
     const bounties = Object.entries(law?.bounties || {}).filter(([, v]) => v > 0);
     if (bounties.length) out.push(['OUTLAW AT LARGE', `A reward of $${bounties.reduce((a, [, v]) => a + v, 0).toFixed(2)} stands for a man answering Mr. Rourke's description. The sheriff urges calm.`]);
-    const m = g.get('missions'), done = m?.completed?.size ?? m?.done?.length ?? 0;
+    const m = g.get('missions'), done = m?.done?.size ?? 0; // Part 25g: missions.done is a Set (this was always 0)
     if (done) out.push(['RANCHER LENDS A HAND', `Folks say the Rourke boy has seen ${done} hard job${done > 1 ? 's' : ''} through this season. Opinions differ on his methods.`]);
     const jury = JURY_NEWS[m?.flags?.jury_outcome]; if (jury) out.push(jury); // Part 23b
+    out.push(...storyNews(m?.flags || {})); // Part 25g: the story threads make the paper
     const rain = g.get('longrain'), open = rain ? rain.sites.filter((x) => !rain.open[x.id]).map((x) => x.name) : []; // Part 23d
     if (rain?.phase === 'warning') out.unshift(['RIVER RISING', 'The wire from Greywind reports the river over its banks in the hills and more rain behind it. Kettle & Sons has laid in sandbags. Ranchers are advised to see to their doors.']);
     else if (rain?.phase === 'rain') out.unshift(['THE LONG RAIN', `Water over ${open.join(', ') || 'the low roads'}. The Saltmesa stage is held at the ford. Stay off the roads after dark.`]);

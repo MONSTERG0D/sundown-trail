@@ -119,7 +119,7 @@ export default class MapScreen extends System {
     row((x) => { x.strokeStyle = 'rgba(52,36,22,.85)'; x.lineWidth = 7; x.beginPath(); x.moveTo(4, 22); x.lineTo(40, 22); x.stroke(); x.strokeStyle = 'rgb(226,206,160)'; x.lineWidth = 4; x.stroke(); }, 'Road');
     row((x) => { x.setLineDash([5, 4]); x.strokeStyle = 'rgba(52,36,22,.8)'; x.lineWidth = 2; x.beginPath(); x.moveTo(4, 22); x.lineTo(40, 22); x.stroke(); }, 'Trail');
     const P = PALETTES[this.game.settings.get('colorblind') ? 'colorblind' : 'normal'];
-    row((x) => star(x, 22, 22, 12, '#c08a1e'), 'Mission'); row((x) => { x.save(); x.translate(22, 22); x.rotate(Math.PI / 4); x.fillStyle = P.waypoint; x.fillRect(-8, -8, 16, 16); x.restore(); }, 'Waypoint');
+    row((x) => star(x, 22, 22, 12, '#c08a1e'), 'Mission'); row((x) => star(x, 22, 22, 12, '#4f7fa6'), 'Story thread'); // Part 25g row((x) => { x.save(); x.translate(22, 22); x.rotate(Math.PI / 4); x.fillStyle = P.waypoint; x.fillRect(-8, -8, 16, 16); x.restore(); }, 'Waypoint');
     row((x) => horseMark(x, 22, 22, 9, P.horse), 'Your horse');
     row((x) => { x.strokeStyle = P.route; x.lineWidth = 3; x.setLineDash([7, 5]); x.beginPath(); x.moveTo(4, 22); x.lineTo(40, 22); x.stroke(); }, 'Route');
   }

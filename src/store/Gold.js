@@ -41,7 +41,7 @@ export default class GoldSystem extends System {
     });
     Native.on((kind, d) => this._native(kind, d));
     if (Native.android) setTimeout(() => { Native.queryPacks(MONETIZATION.goldPacks.map((p) => p.id)); Native.restore(); }, 1500);
-    g.events.on(EVENTS.MISSION_COMPLETED, ({ id } = {}) => this.earn(MONETIZATION.earn.mission, `mission:${id}`));
+    g.events.on(EVENTS.MISSION_COMPLETED, ({ id } = {}) => this.earn(this.missionGold(id), `mission:${id}`));
     g.events.on(EVENTS.ENCOUNTER_RESOLVED, () => this.earn(MONETIZATION.earn.encounter, 'encounter'));
     g.events.on(EVENTS.ANIMAL_KILLED, ({ quality } = {}) => { if (quality >= 3) this._perfectPelt(); });
     g.events.on('map:discovered', ({ id } = {}) => this._discovered(id));
@@ -65,6 +65,12 @@ export default class GoldSystem extends System {
     if (h.count >= MONETIZATION.earn.perfectPeltPerDay) return;
     h.count++;
     this.earn(MONETIZATION.earn.perfectPelt, 'hunt');
+  }
+
+  /** What finishing a mission pays: story missions most, side work less, road encounters through their own event. */
+  missionGold(id) {
+    const E = MONETIZATION.earn, kind = this.game.get('missions')?.defs?.get?.(id)?.kind || 'main';
+    return kind === 'main' || kind === 'story' ? E.mission : kind === 'side' || kind === 'stranger' ? E.side : kind === 'encounter' ? 0 : E.job;
   }
 
   // ---------------------------------------------------------------- the purse
@@ -281,7 +287,7 @@ export default class GoldSystem extends System {
     box.append(ad);
     // earned on the trail
     const E = MONETIZATION.earn, trail = el('div', 'sd-gold-card');
-    trail.append(el('b', null, 'Earned on the trail'), el('p', 'sd-hint', `${E.mission} for each story mission, ${E.encounter} for helping (or handling) strangers on the road, ${E.firstVisit} for every place you find for the first time, and ${E.perfectPelt} for a perfect three-star pelt (up to ${E.perfectPeltPerDay} a day).`));
+    trail.append(el('b', null, 'Earned on the trail'), el('p', 'sd-hint', `${E.mission} for each story mission, ${E.side} for side missions, ${E.job} for jobs and bounties, ${E.encounter} for helping (or handling) strangers on the road, ${E.firstVisit} for every place you find for the first time, and ${E.perfectPelt} for a perfect three-star pelt (up to ${E.perfectPeltPerDay} a day).`));
     box.append(trail);
     // packs
     for (const pack of MONETIZATION.goldPacks) {

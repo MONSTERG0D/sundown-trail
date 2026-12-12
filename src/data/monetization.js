@@ -19,7 +19,7 @@ export const MONETIZATION = Object.freeze({
   daily: Object.freeze([10, 12, 14, 16, 18, 20, 40]),
   /** Gold earned in play, on top of the dollars. A place pays the first time this device ever finds it; a three-star
    *  (perfect) pelt pays up to perfectPeltPerDay times a day, so hunting can't be farmed for gold. */
-  earn: Object.freeze({ mission: 20, encounter: 4, perfectPelt: 3, perfectPeltPerDay: 10, firstVisit: 10 }),
+  earn: Object.freeze({ mission: 20, side: 12, job: 6, encounter: 4, perfectPelt: 3, perfectPeltPerDay: 10, firstVisit: 10 }), // mission: main story and story threads
   /** Website ads (AdSense). Empty client = no ads on the web. `test` marks every request as a test (no earnings). */
   web: Object.freeze({ adsenseClient: '', bannerSlot: '', test: true }),
   /** The banner only ever shows on the title screen, never in play. */

@@ -103,7 +103,10 @@ export const FINAL_MISSIONS = [
         setup: (ctx) => {
           const S = ctx.stage, c = S.place('courthouse');
           S.spawn('okafor', { name: 'Marshal Ruth Okafor', role: 'marshal', faction: 'ally', at: [c.x + 2, c.z], weapon: ['repeater'], health: 260 });
-          S.spawn('dep1', { name: 'Deputy Ostrom', role: 'lawman', faction: 'ally', tag: 'allies', at: [c.x - 3, c.z + 2], weapon: ['shotgun'], health: 160 });
+          S.spawn('dep1', { name: ctx.flags.pruittFate === 'okafor' ? 'Sheriff Nils Ostrom' : 'Deputy Ostrom', seed: 'nils-ostrom', role: 'lawman', faction: 'ally', tag: 'allies', at: [c.x - 3, c.z + 2], weapon: ['shotgun'], health: 160 });
+          // Part 25g: the story threads come to the courthouse
+          if (ctx.flags.pruittFate === 'free') S.spawn('pruitt', { name: 'Sheriff Amos Pruitt', role: 'lawman', faction: 'ally', tag: 'allies', at: [c.x + 1, c.z + 5], weapon: ['shotgun', 'revolver'], health: 200 });
+          if (ctx.flags.mercyTestimony) { S.spawn('mercy', { name: 'Mercy Hale', role: 'townswoman', at: [c.x - 4, c.z - 3], start: 'cower' }); S.spawn('kit', { name: 'Kit Larkin', role: 'worker', at: [c.x - 5, c.z - 2], start: 'cower' }); }
           S.spawn('dep2', { name: 'Deputy Hale', role: 'lawman', faction: 'ally', tag: 'allies', at: [c.x + 5, c.z + 3], weapon: ['repeater'], health: 160 });
           if (ctx.flags.pikeTestimony) S.spawn('pike', { name: 'Wendell Pike', role: 'gentleman', at: [c.x - 1, c.z - 3], hat: 'bowler', start: 'cower' });
         } },
@@ -118,6 +121,7 @@ export const FINAL_MISSIONS = [
             for (const n of gang) n.def.hostile = true;
             S.attack('crane');
             S.say('okafor', st.n === 1 ? 'Here they come!' : st.n === 2 ? 'More from the east end!' : 'Last of them — hold!');
+            if (st.n === 1 && ctx.flags.pruittFate === 'free') S.after(2.5, () => S.say('pruitt', 'County sheriff stands with the marshal! Come on, then!'));
           }
         } },
       { id: 'vane', type: 'cutscene', checkpoint: true,
@@ -132,6 +136,7 @@ export const FINAL_MISSIONS = [
         return [
           { dur: 1, stage: () => { ctx.stage.spawn('crane', { name: 'Judge Thaddeus Crane', role: 'gentleman', faction: 'civilian', at: [c.x - 6, c.z + 4], hat: 'bowler', start: 'surrender' }); } },
           { dur: 5, from: [c.x + 6, c.y + 2.4, c.z + 9], look: [c.x - 4, c.y + 1.5, c.z + 3], lines: [['okafor', 'Thaddeus Crane, you\'re under arrest for fraud, forgery and conspiracy to murder.', 0.4], ['crane', 'You\'ll never make it stick in this county.', 3.6]] },
+          ...arrestExtras(ctx, c),
           { dur: 4.5, from: { rel: 'eli', off: [1, 1.7, 2.5] }, look: { rel: 'eli', off: [0, 1.6, 0] }, lines: [['okafor', 'It isn\'t your county anymore, Judge. Mr. Rourke — go home. It\'s yours.', 0.4]] },
         ];
       }, next: 'complete' },
@@ -152,7 +157,7 @@ export const FINAL_MISSIONS = [
           { dur: 3.5, from: { rel: 'eli', off: [-1.3, 1.8, -2.4] }, look: { rel: 'vane', off: [0, 1.5, 0] }, lines: [['eli', 'My dirt.', 0.6]] },
         ] },
       { id: 'duel2', type: 'duel', text: 'Duel Silas Vane', npc: 'vane', skill: 0.93, title: 'Silas Vane', waypoint: false },
-      talkStep('flee', [['eli', 'Crane\'s got no deed now, no gun, and no reason to stay. Neither do I. Time to ride.']], { onEnd: (ctx) => { const law = ctx.game.get('law'); law?.reportCrime?.('murder', ctx.game.player.position.clone()); } }),
+      talkStep('flee', (ctx) => [['eli', 'Crane\'s got no deed now, no gun, and no reason to stay. Neither do I. Time to ride.'], ...(ctx.flags.pruittFate === 'leash' ? [['eli', 'And Amos Pruitt will be a long time raising a posse. I paid for that.']] : [])], { onEnd: (ctx) => { const law = ctx.game.get('law'); law?.reportCrime?.(ctx.flags.pruittFate === 'leash' ? 'robbery' : 'murder', ctx.game.player.position.clone()); } }), // Part 25g: a bought sheriff looks away
       when('away', 'Ride for the ranch', (ctx) => ctx.game.player.position.distanceTo(ctx.stage.place('ranch')) < 60, { at: at('ranch'), next: 'complete' }),
     ],
   },
@@ -178,12 +183,33 @@ function epilogueShots(ctx) {
   lines.push(built >= 8 ? 'Every board of the old place is standing again, and then some. Pa wouldn\'t know it.' : built >= 4 ? 'The ranch is half built and all mine. That\'s enough for this year.' : 'The house still lets in the rain. Mae says I\'ll fix it when I\'m done fixing everybody else.');
   const names = comp.filter((c) => c.home && c.id !== 'mae').map((c) => c.name.split(' ')[0]);
   lines.push(names.length ? `${names.join(', ').replace(/, ([^,]*)$/, ' and $1')} sit by the fire most nights. Mae feeds us all and complains about it.` : 'Mae and I eat supper by the fire. It\'s quiet. I don\'t mind quiet now.');
+  const threads = threadLines(f); // Part 25g: what became of the people in the story threads
   return [
     { dur: 6, from: [R.x + 30, y + 14, R.z + 34], to: [R.x + 18, y + 9, R.z + 24], look: [R.x - 4, y + 2, R.z - 6], lines: [['eli', lines[0], 0.6]] },
     { dur: 6, from: [R.x + 6, y + 2.2, R.z + 6], to: [R.x + 4, y + 1.8, R.z + 4], look: [R.x, y + 0.8, R.z], lines: [['eli', lines[1], 0.4]] },
     { dur: 6, from: [R.x - 20, y + 6, R.z + 18], to: [R.x - 26, y + 7, R.z + 10], look: [R.x - 8, y + 2, R.z - 6], lines: [['eli', lines[2], 0.4]] },
     { dur: 6.5, from: [R.x + 3, y + 1.6, R.z + 3.5], look: [R.x, y + 1, R.z], lines: [['eli', lines[3], 0.4]] },
+    ...threads.map((t, i) => ({ dur: 6.2, from: [R.x + (i % 2 ? -14 : 16), y + 4 + i, R.z + 18 - i * 6], to: [R.x + (i % 2 ? -18 : 20), y + 5 + i, R.z + 14 - i * 6], look: [R.x, y + 1.5, R.z], lines: [['eli', t, 0.4]] })),
     { dur: 4, from: [R.x + 40, y + 30, R.z + 60], to: [R.x + 60, y + 50, R.z + 90], look: [R.x, y, R.z], fade: 'out' },
   ];
+}
+/** Part 25g: extra words at Crane's arrest from the story threads. */
+function arrestExtras(ctx, c) {
+  const f = ctx.flags, out = [];
+  if (f.mercyTestimony) out.push(['okafor', 'And Mrs. Hale and young Mr. Larkin will tell a jury who paid for the rope at the Hanging Oak.', 0.4]);
+  if (f.galeFate === 'expose') out.push(['okafor', 'Mr. Gale of the railroad has been most forthcoming about your land purchases, Judge.', f.mercyTestimony ? 4.6 : 0.4]);
+  if (!out.length) return [];
+  return [{ dur: 4.4 + out.length * 4, from: [c.x + 4, c.y + 2, c.z + 7], look: [c.x - 4, c.y + 1.5, c.z + 3], lines: out }];
+}
+/** Part 25g: one line each (two at most) for what the story threads left behind. */
+function threadLines(f) {
+  const out = [];
+  if (f.done_survey4) out.push(f.galeFate === 'squeeze' ? 'The railroad laid track across our ford in the spring and paid Crane\'s price for it. I kept Gale\'s two hundred dollars. Pa wouldn\'t have.' : 'The railroad laid track across our ford in the spring and paid fair for it this time. Ida Lindqvist drove the first stake herself.');
+  else if (f.done_survey3) out.push(`Walt Talbot ${f.talbotDeal === 'lease' ? 'gets a railroad check every spring now' : 'built Nora her stove with railroad money'}. He still says Blackstone was beaten with a fountain pen.`);
+  if (f.mercyTestimony) out.push('Mercy Hale put a stone under the Hanging Oak with Samuel\'s name on it. Kit Larkin cut the letters.');
+  else if (f.lottie === 'spared') out.push('Lottie Ransome writes to Rosa from Sonora. Never to me. That suits us both.');
+  else if (f.pruittFate === 'free') out.push('Amos Pruitt still wears the star. He buys his own whiskey now.');
+  else if (f.courierExtra) out.push('Jo Hartley framed the front page of the Courier\'s Extra and hung it over her press.');
+  return out.slice(0, 2);
 }
 void onEvent; void once;

@@ -18,7 +18,9 @@ import { Wagon } from './Wagon.js';
 export const TUNING = { fire: { light: 0xff7a2a, intensity: 26, distance: 26, flicker: 0.35 }, pickupMesh: true };
 const _v = new THREE.Vector3();
 /** Part 23: mission people who are named characters wear their own model (RealPeople picks named models by seed). */
-const NAMED = { okafor: 'okafor', crane: 'crane', vane: 'vane', pruitt: 'pruitt', kiku: 'kiku', mae: 'mae-dorsey', hollis: 'hollis-grant', june: 'june-whitfield', abel: 'abel-hutchins' };
+const NAMED = { okafor: 'okafor', crane: 'crane', vane: 'vane', pruitt: 'pruitt', kiku: 'kiku', mae: 'mae-dorsey', hollis: 'hollis-grant', june: 'june-whitfield', abel: 'abel-hutchins',
+  // Part 25g: people who recur across missions keep one face (role models, fixed seed)
+  walt: 'walt-talbot', nora: 'nora-talbot', mercy: 'mercy-hale', marsh: 'josiah-marsh', pete: 'old-pete', rosa: 'rosa-benavides', pike: 'wendell-pike', dutch: 'dutch-keller', ida: 'ida-lindqvist', kit: 'kit-larkin', jo: 'jo-hartley', lottie: 'lottie-ransome', gale: 'cornelius-gale' };
 
 export class Stage {
   constructor(sys, def) {
@@ -47,10 +49,10 @@ export class Stage {
   }
   /** A group of hostiles around a point. */
   gang(tag, at, count, def = {}, spread = 6) {
-    const c = this._pos(at), out = [];
+    const c = this._pos(at), out = [], group = def.tag || tag; // Part 25g: def.tag names the group (waves share one); `tag` keeps the keys unique
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + 0.4, r = spread * (0.5 + 0.5 * ((i * 7) % 5) / 4);
-      out.push(this.spawn(`${tag}${i}`, { role: 'outlaw', hostile: true, weapon: ['revolver'], ...def, tag, at: [c.x + Math.cos(a) * r, c.z + Math.sin(a) * r] }));
+      out.push(this.spawn(`${tag}${i}`, { role: 'outlaw', hostile: true, weapon: ['revolver'], ...def, tag: group, at: [c.x + Math.cos(a) * r, c.z + Math.sin(a) * r] }));
     }
     return out.filter(Boolean);
   }

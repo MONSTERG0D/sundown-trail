@@ -50,11 +50,15 @@ The `android/` folder is an Android Studio project (plain Java) that wraps the g
 - **android/ANDROID_RELEASE.md** is the full step-by-step guide: signing, the Play developer account, the 14-day closed test with 12 testers, and updates.
 - `store/` has the listing text, icon, feature graphic and screenshots; `privacy.html` is the privacy policy (theaamirsheikh.com/sundown-trail/privacy.html).
 
+## Story threads (Part 25g)
+
+Besides the seven-chapter main story, `src/missions/missions/stories.js` holds five story threads (thirteen missions) that open as the story moves on and cross each other: The Survey Line (the railroad and why Crane wanted the ranch), Mercy's Reckoning (who paid for the rope at the Hanging Oak), The Ransome Debt (Jack's sister Lottie), The Sheriff's Markers (freeing or owning Sheriff Pruitt) and The Courier (the newspaper prints what you find). Choices carry across: what you do with Dutch Keller, Wendell Pike, Cornelius Gale and Sheriff Pruitt changes later missions, the courthouse siege, Okafor's arrest speech and the epilogue. To add a thread, copy a mission there, give it `kind: 'story'`, a `kicker`, and a `requires` that reads the flags of the missions it follows.
+
 ## Gold, the Trading Post and ads
 
 **Gold** is the game's second currency, next to dollars. The purse is kept on the device outside the save slots (`sundown.gold.v1`), so a new game or a deleted save keeps it. Everything is tuned in `src/data/monetization.js` (packs, the reward video, the daily streak, what the trail pays) and `src/data/goldStore.js` (the goods).
 
-- **Earning:** 20 per story mission, 4 per road encounter, 10 for each place found for the first time (once per device), 3 for a three-star pelt (up to 10 a day), a daily reward (10, 12, 14, 16, 18, 20, then 40 on day 7 of a streak), and a reward video: 15 gold, up to 12 a day, 4 minutes apart.
+- **Earning:** 20 per story mission (main story and story threads), 12 per side mission, 6 per job or bounty, 4 per road encounter, 10 for each place found for the first time (once per device), 3 for a three-star pelt (up to 10 a day), a daily reward (10, 12, 14, 16, 18, 20, then 40 on day 7 of a streak), and a reward video: 15 gold, up to 12 a day, 4 minutes apart.
 - **Buying (Android app):** four gold packs through Google Play Billing (`gold_120`, `gold_650`, `gold_1400`, `gold_3600`). A pack is credited once per purchase token and then consumed, so a pack paid for while the app was closed arrives the next time it starts.
 - **Spending (Trading Post, from the title or pause menu):** shortcuts (a pardon, ammunition, tonics, horse care, $75 of credit, gun parts), four outfits, four horses found nowhere else (buckskin quarter horse Dusty, appaloosa Spirit, black Friesian Nightshade, white Arabian Sultan) and four engraved guns.
 - **Ads:** a banner on the title screen only, and the reward video the player chooses to watch. Nothing interrupts play. In the app they come from AdMob behind Google's consent form (`android/.../Monetization.java`, reached from the game as `window.SundownNative`, see `src/store/Native.js`); on the website from AdSense once `web.adsenseClient` is set. The ad ids are Google's test ids until you replace them: **android/ANDROID_RELEASE.md, section 10** walks through Play Console products, AdMob, consent and app-ads.txt.
