@@ -24,7 +24,7 @@ export const TUNING = {
   radius: 92, gain: 9, deadZone: 0.25,
 };
 
-const WOMEN = new Set(['townswoman', 'ranchwoman']);
+const WOMEN = new Set(['townswoman', 'ranchwoman', 'outlawwoman']);
 const NAMES = ['Earl', 'Hank', 'Clem', 'Otis', 'Silas', 'Amos', 'Jeb', 'Wade', 'Luther', 'Cyrus', 'Abner', 'Virgil'];
 const OPTIONS = [
   { id: 'greet', label: 'Greet', a: -Math.PI / 2 }, { id: 'antagonize', label: 'Antagonize', a: Math.PI },
@@ -346,6 +346,6 @@ export default class Social extends System {
 }
 
 const ROLE_NAMES = { townsman: 'Townsman', townswoman: 'Townswoman', worker: 'Worker', gentleman: 'Gentleman', farmer: 'Farmer', preacher: 'Preacher', bartender: 'Bartender',
-  rancher: 'Rancher', ranchwoman: 'Rancher', cowboy: 'Cowhand', gambler: 'Gambler', outlaw: 'Outlaw', thug: 'Blackstone man', lawman: 'Lawman', marshal: 'Marshal' };
+  rancher: 'Rancher', ranchwoman: 'Rancher', cowboy: 'Cowhand', gambler: 'Gambler', outlaw: 'Outlaw', outlawwoman: 'Outlaw', thug: 'Blackstone man', lawman: 'Lawman', marshal: 'Marshal' };
 
 export { Social };

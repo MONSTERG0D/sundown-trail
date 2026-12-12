@@ -70,6 +70,10 @@ North of Mirror Lake a trail climbs into Jade Hollow: a level valley floor of wa
 
 Above the Greywind Lumber Camp, on a snowy ledge called the Singing Stone, Sigrun Vik plays her farmor's tagelharpa (a bowed lyre) from morning until the small hours; you can hear her from about 140 m away. Talk to her to ask for a tune or to hear the old story of the mare, the night visitor. Her tunes and lines are in `src/data/bard.js`; `src/world/Bard.js` gives her the lyre, the bow and the fur mantle, poses her hands, and plays the music from where she sits.
 
+## The 1899 baddies (Part 26e)
+
+Lottie Ransome and the outlaw women of her gang and the Cinder camp are Blender-made people like the rest of the cast (`tools/blender/people.py`: CAST entries `lottie`, `outlawwoman_a`, `outlawwoman_b`; run `build('lottie')` inside Blender to rebuild one). They add round tinted spectacles, hip chains, quilted leather coats and a shag cut to the pipeline. NPCs with the role `outlawwoman` wear them.
+
 ## Gold, the Trading Post and ads
 
 **Gold** is the game's second currency, next to dollars. The purse is kept on the device outside the save slots (`sundown.gold.v1`), so a new game or a deleted save keeps it. Everything is tuned in `src/data/monetization.js` (packs, the reward video, the daily streak, what the trail pays) and `src/data/goldStore.js` (the goods).

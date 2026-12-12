@@ -100,7 +100,7 @@ export const AREAS = [ // exported for the tests (Part 26d)
   },
   {
     id: 'cinder', x: L.cinderHideout.x, z: L.cinderHideout.z, r: 30, camp: true, count: () => 6,
-    def: (i) => ({ role: i === 0 ? 'outlaw' : pick(['outlaw', 'outlaw', 'gambler', 'cowboy']), faction: 'cinder', hostile: true, weapon: [i % 3 === 2 ? 'repeater' : i % 4 === 3 ? 'shotgun' : 'revolver'], aggression: 0.75 + Math.random() * 0.3, wanderRadius: 10, sight: 1.05 }),
+    def: (i) => ({ role: i === 0 ? 'outlaw' : pick(['outlaw', 'outlawwoman', 'outlawwoman', 'gambler', 'cowboy']), faction: 'cinder', hostile: true, weapon: [i % 3 === 2 ? 'repeater' : i % 4 === 3 ? 'shotgun' : 'revolver'], aggression: 0.75 + Math.random() * 0.3, wanderRadius: 10, sight: 1.05 }), // Part 26e: women in the Cinder camp
   },
   {
     id: 'estateGate', x: L.blackstoneEstate.x - 40, z: L.blackstoneEstate.z - 10, r: 18, count: () => 3,

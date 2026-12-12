@@ -140,6 +140,25 @@
    "textures1k": true
   },
   {
+   "id": "lottie",
+   "file": "lottie.sdm",
+   "name": "Lottie Ransome",
+   "gender": "female",
+   "style": "real",
+   "roles": [],
+   "people": [
+    "lottie-ransome"
+   ],
+   "height": 1.676,
+   "tris": [
+    68676,
+    26839,
+    8809
+   ],
+   "bytes": 2886831,
+   "textures1k": true
+  },
+  {
    "id": "mae",
    "file": "mae.sdm",
    "name": "Mae Dorsey",
@@ -196,6 +215,44 @@
     10774
    ],
    "bytes": 3635626,
+   "textures1k": true
+  },
+  {
+   "id": "outlawwoman_a",
+   "file": "outlawwoman_a.sdm",
+   "name": "Outlaw",
+   "gender": "female",
+   "style": "real",
+   "roles": [
+    "outlawwoman"
+   ],
+   "people": [],
+   "height": 1.621,
+   "tris": [
+    73300,
+    29266,
+    9875
+   ],
+   "bytes": 3256442,
+   "textures1k": true
+  },
+  {
+   "id": "outlawwoman_b",
+   "file": "outlawwoman_b.sdm",
+   "name": "Bounty hunter",
+   "gender": "female",
+   "style": "real",
+   "roles": [
+    "outlawwoman"
+   ],
+   "people": [],
+   "height": 1.776,
+   "tris": [
+    78936,
+    31934,
+    10955
+   ],
+   "bytes": 3560009,
    "textures1k": true
   },
   {

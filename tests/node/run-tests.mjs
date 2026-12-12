@@ -1440,7 +1440,7 @@ await test('real people (Part 19): every model parses, fits the skeleton, has it
   assert.equal(index.format, 'sundown-people');
   const hair = fs.readFileSync(new URL(index.hairAtlas, dir)); assert.equal(hair.toString('ascii', 8, 12), 'WEBP', 'hair atlas');
   const ids = index.models.map((m) => m.id);
-  for (const want of ['eli', 'kiku', 'mae', 'hollis', 'june', 'abel', 'okafor', 'crane', 'silas', 'pruitt']) assert.ok(ids.includes(want), `${want} exported`);
+  for (const want of ['eli', 'kiku', 'mae', 'hollis', 'june', 'abel', 'okafor', 'crane', 'silas', 'pruitt', 'lottie', 'outlawwoman_a', 'outlawwoman_b']) assert.ok(ids.includes(want), `${want} exported`); // Part 26e: Lottie and the outlaw women
   const stubs = new Map();
   for (const e of index.models) {
     const buf = fs.readFileSync(new URL(e.file, dir)), ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
@@ -1476,10 +1476,10 @@ await test('real people (Part 19): every model parses, fits the skeleton, has it
   }
   // who wears what
   PEOPLE.models.clear(); for (const [k, v] of stubs) PEOPLE.models.set(k, v);
-  for (const [seed, id] of Object.entries({ eli: 'eli', 'mae-dorsey': 'mae', 'hollis-grant': 'hollis', 'june-whitfield': 'june', 'abel-hutchins': 'abel', okafor: 'okafor', crane: 'crane', vane: 'silas', pruitt: 'pruitt', kiku: 'kiku' })) {
+  for (const [seed, id] of Object.entries({ eli: 'eli', 'mae-dorsey': 'mae', 'hollis-grant': 'hollis', 'june-whitfield': 'june', 'abel-hutchins': 'abel', okafor: 'okafor', crane: 'crane', vane: 'silas', pruitt: 'pruitt', kiku: 'kiku', 'lottie-ransome': 'lottie' })) {
     assert.equal(pickModel({ seed }, resolveLook({ seed, role: 'townsman' }))?.id, id, `seed ${seed}`);
   }
-  for (const role of ['cowboy', 'rancher', 'lawman', 'outlaw', 'thug', 'gentleman', 'gambler', 'townsman', 'worker', 'bartender', 'preacher', 'farmer', 'townswoman', 'ranchwoman', 'marshal']) {
+  for (const role of ['cowboy', 'rancher', 'lawman', 'outlaw', 'thug', 'gentleman', 'gambler', 'townsman', 'worker', 'bartender', 'preacher', 'farmer', 'townswoman', 'ranchwoman', 'marshal', 'outlawwoman']) {
     const look = resolveLook({ seed: `t-${role}`, role }), m = pickModel({ seed: `t-${role}` }, look);
     assert.ok(m, `${role} has a model`); assert.equal(m.gender, look.sex === 'f' ? 'female' : 'male', `${role}: gender`); assert.ok(!m.people.length, `${role}: never a named character`);
   }

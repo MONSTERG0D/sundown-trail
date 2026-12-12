@@ -53,7 +53,7 @@ const LINES = {
   thanks: ['Thank you, sir.', 'Good afternoon, Mr. Rourke.', 'Much obliged.', 'Manners. That is rare out here.'],
   saloon: 'Easy, friend. Keep that holstered in here or take it outside.',
 };
-const LADIES = new Set(['townswoman', 'ranchwoman', 'marshal']);
+const LADIES = new Set(['townswoman', 'ranchwoman', 'marshal', 'outlawwoman']);
 export const mannersName = (m) => (m >= 85 ? 'a gentleman' : m >= TUNING.price.good ? 'well-mannered' : m >= TUNING.price.rough ? 'decent' : m >= 15 ? 'rough' : 'a brute');
 
 export default class Etiquette extends System {

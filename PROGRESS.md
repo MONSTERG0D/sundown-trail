@@ -2614,3 +2614,30 @@ An original folk musician in the mood of the snowy-mountain lyre player from the
 
 New system `bard` (`src/world/Bard.js`), with data in `src/data/bard.js`. Tests: a new node test (the ledge is level, snowy and well above the camp, and she faces the camp; every tune is whole bars of notes the lyre can play over its open-string drone; the instrument renders with a sustain loop; every line of her conversation leads somewhere and each tune can be asked for; the Spawner brings her into the night but not till dawn). 95 pass.
 
+## Part 26e: the 1899 baddies (13 Dec 2026)
+
+Original outlaw women in the spirit of the "baddie" style references (not their likenesses), made in Blender with the people pipeline.
+
+**Lottie Ransome** now has her own model. She has a copper shag (the bob cut choppy, its ends flicked out), round rose-tinted spectacles in gold wire, and a short quilted oxblood leather jacket over a black silk shirt. Below that: black leather trousers in tall boots, a gun belt and a steel chain swinging from her belt to her back pocket. She plays her whole thread in it (Saltmesa, the train raid, noon at the old mission).
+
+**Two outlaw women** for a new role, `outlawwoman`:
+- An outlaw in a long leather duster and leather vest, with long black hair and amber spectacles.
+- A bounty hunter in a knee-length quilted coat, with a platinum braid and smoked spectacles.
+
+Both have hip chains and tall boots. Every NPC who uses one gets her own face, colours and size, and a hat by chance.
+- Lottie's gang at the Stone Arch and her raiders on the Saltmesa Mixed are now men and women.
+- So are the bounty hunters she sends down the Saltmesa road, and the Cinder outlaw camp.
+- Wanted women on bounty posters now dress like outlaws instead of townswomen.
+- Stage.gang takes `roles` to mix a gang.
+
+**New in the people pipeline** (`tools/blender/people.py`):
+- `spectacles()`: wire rims, a bridge and temples that follow the head to behind the ears, with tinted lenses (rose, amber or smoke) that bake glossy.
+- `hip_chain()`: alternating steel links along a curve round the hip.
+- A `quilted` fabric: diamond quilting with stitched seams and puffed pads.
+- `shag()`: layers flicked out, choppy ends, the fringe kept.
+- `scalp_cap()`: a thin shell in the hair colour under thin long hair, so no skin shows at the crown.
+
+The three are also saved for Blender as `blender/Baddies_1899.blend`.
+
+Tests: the people test now expects Lottie and both outlaw women, resolves Lottie by her seed, and gives the `outlawwoman` role a female model. 95 pass.
+

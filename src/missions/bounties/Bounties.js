@@ -40,7 +40,7 @@ export class Bounties {
           setup: (ctx) => {
             const S = ctx.stage, c = ctx.data.camp, n = TUNING.gangMin + (w.seed % (TUNING.gangMax - TUNING.gangMin + 1));
             S.fire(c, 1.2);
-            S.spawn('target', { name: w.name, role: w.female ? 'townswoman' : 'outlaw', faction: 'outlaw', hostile: true, tag: 'gang', at: [c.x + 3, c.z - 2], weapon: ['revolver'], health: 140, canSurrender: true, aggression: 0.6, seed: `wanted:${w.id}` });
+            S.spawn('target', { name: w.name, role: w.female ? 'outlawwoman' : 'outlaw', faction: 'outlaw', hostile: true, tag: 'gang', at: [c.x + 3, c.z - 2], weapon: ['revolver'], health: 140, canSurrender: true, aggression: 0.6, seed: `wanted:${w.id}` }); // Part 26e: wanted women dress the part
             const gg = S.gang('gang', [c.x - 3, c.z + 3], n, { role: 'outlaw', faction: 'outlaw', weapon: ['revolver'] }, 5); for (const x of gg) x.def.hostile = true;
           } },
         { id: 'take', type: 'kill', text: `Take ${w.name} — dead, or hogtied for the full reward`, group: 'gang', waypoint: false, onStart: (ctx) => ctx.stage.attack('gang'),

@@ -52,7 +52,8 @@ export class Stage {
     const c = this._pos(at), out = [], group = def.tag || tag; // Part 25g: def.tag names the group (waves share one); `tag` keeps the keys unique
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + 0.4, r = spread * (0.5 + 0.5 * ((i * 7) % 5) / 4);
-      out.push(this.spawn(`${tag}${i}`, { role: 'outlaw', hostile: true, weapon: ['revolver'], ...def, tag: group, at: [c.x + Math.cos(a) * r, c.z + Math.sin(a) * r] }));
+      const role = def.roles ? def.roles[i % def.roles.length] : def.role; // Part 26e: def.roles mixes a gang (men and women)
+      out.push(this.spawn(`${tag}${i}`, { role: 'outlaw', hostile: true, weapon: ['revolver'], ...def, ...(role ? { role } : {}), tag: group, at: [c.x + Math.cos(a) * r, c.z + Math.sin(a) * r] }));
     }
     return out.filter(Boolean);
   }

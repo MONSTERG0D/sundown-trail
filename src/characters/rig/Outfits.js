@@ -46,6 +46,8 @@ export const ROLES = Object.freeze({
   preacher: { sex: 'm', hats: ['flat', 'none'], coats: ['frock'], shirt: ['fine'], vest: 1, pants: ['pants'], palette: 'dark', collar: true, beard: ['none', 'full'] },
   farmer: { sex: 'm', hats: ['slouch', 'none'], coats: ['none', 'none', 'jacket'], shirt: ['work', 'plaid'], vest: 0.2, pants: ['denim'], suspenders: 0.8, beard: ['full', 'full', 'stubble'], grime: 0.4 },
   townswoman: { sex: 'f', hats: ['bonnet', 'none', 'none'], coats: ['none'], dress: true, apron: 0.3, shawl: 0.4 },
+  // Part 26e: the 1899 baddies (Lottie Ransome's gang, the outlaw camps, bounty hunters): leather, dusters, guns
+  outlawwoman: { sex: 'f', hats: ['none', 'flat', 'slouch', 'gambler'], coats: ['duster', 'jacket', 'none'], shirt: ['work', 'fine'], vest: 0.35, pants: ['pants', 'denim'], gunbelt: 0.95, bandana: 0.35, gloves: 0.5, grime: 0.25 },
   ranchwoman: { sex: 'f', hats: ['cattleman', 'none', 'slouch'], coats: ['none', 'jacket'], dress: 0.5, shirt: ['work', 'plaid'], pants: ['denim', 'pants'], gloves: 0.4, gunbelt: 0.3 },
   marshal: { sex: 'f', hats: ['flat', 'cattleman'], coats: ['duster', 'jacket'], dress: false, shirt: ['fine', 'work'], vest: 0.9, pants: ['pants'], gunbelt: 1, badge: true },
 });

@@ -667,6 +667,113 @@ def katana(name, L, J):
         parts.append(ob)
     return parts
 
+# ------------------------------------------------------------------ Part 26e: the 1899 baddies' accessories
+def _torus(bm, centre, axis, R, r, nu=14, nv=5):
+    """A ring of radius R (tube r) around `axis` through `centre` (bmesh)."""
+    a = axis.normalized(); u = a.orthogonal().normalized(); v = a.cross(u)
+    rings = []
+    for i in range(nu):
+        t = 2 * math.pi * i / nu; d = u * math.cos(t) + v * math.sin(t); c = centre + d * R
+        rings.append([bm.verts.new(c + d * (r * math.cos(2 * math.pi * j / nv)) + a * (r * math.sin(2 * math.pi * j / nv))) for j in range(nv)])
+    for i in range(nu):
+        for j in range(nv):
+            bm.faces.new((rings[i][j], rings[(i + 1) % nu][j], rings[(i + 1) % nu][(j + 1) % nv], rings[i][(j + 1) % nv]))
+
+def spectacles(name, body, eyes, tint='rose'):
+    """Round tinted spectacles: wire rims round two smoked lenses, a bridge, temples back past the ears. The lenses
+    bake opaque and glossy (they read as tinted glass), the wire as gold. Weighted to the head, in the metal slot."""
+    co = np.concatenate([_coords(e) for e in eyes]) if eyes else None
+    if co is None or not len(co): return []
+    sides = [co[co[:, 0] > 0], co[co[:, 0] < 0]]
+    if any(len(x) == 0 for x in sides): return []
+    cen = [Vector(x.mean(0)) for x in sides]
+    front = float(min(x[:, 1].min() for x in sides))       # the corneas (forward is -Y)
+    r = 0.021; y = front - 0.011; z = (cen[0].z + cen[1].z) / 2 + 0.002
+    bco = _coords(body)
+    def half_width(yy, zz):  # how wide the head is at this depth and height
+        m = (np.abs(bco[:, 1] - yy) < 0.008) & (np.abs(bco[:, 2] - zz) < 0.012)
+        return float(np.abs(bco[m, 0]).max()) if m.any() else 0.075
+    out = []
+    # lenses: shallow domes, tinted
+    bm = bmesh.new()
+    for c in cen:
+        ring = [bm.verts.new((c.x + r * math.cos(2 * math.pi * k / 24), y, z + r * math.sin(2 * math.pi * k / 24))) for k in range(24)]
+        mid = bm.verts.new((c.x, y - 0.0025, z)); back = bm.verts.new((c.x, y + 0.0005, z))
+        for k in range(24): bm.faces.new((ring[k], ring[(k + 1) % 24], mid)); bm.faces.new((ring[(k + 1) % 24], ring[k], back))
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    me = bpy.data.meshes.new(f'{name}_lenses'); bm.to_mesh(me); bm.free()
+    ob = new_object(f'{name}_lenses', me); ob['sdp_mat'] = 'lens_' + tint; out.append(ob)
+    # wire: two rims, a bridge, the hinges and temples
+    bm = bmesh.new()
+    for c in cen: _torus(bm, Vector((c.x, y, z)), Vector((0, 1, 0)), r + 0.0008, 0.0011)
+    inner = sorted(cen, key=lambda c: abs(c.x))
+    xi = [c.x - math.copysign(r, c.x) for c in cen]
+    bridge = [Vector((xi[0] + (xi[1] - xi[0]) * t, y - 0.002 * math.sin(math.pi * t), z + 0.006 + 0.004 * math.sin(math.pi * t))) for t in np.linspace(0, 1, 6)]
+    _tube(bm, bridge, lambda i: 0.0011, 5, 1.0, up=Vector((0, -1, 0)))
+    for c in cen:
+        sx = math.copysign(1.0, c.x); x0 = c.x + sx * (r + 0.0015)
+        path = [Vector((x0, y, z)), Vector((x0 + sx * 0.008, y + 0.004, z))]
+        for t in np.linspace(0.12, 1.0, 7):
+            yy = y + 0.004 + 0.088 * t; hw = half_width(yy, z + 0.002) + 0.0035
+            path.append(Vector((sx * max(abs(path[-1].x), hw), yy, z + 0.002 - 0.006 * t * t)))
+        path.append(path[-1] + Vector((0, 0.012, -0.016)))         # hooked behind the ear
+        _tube(bm, path, lambda i: 0.0011, 5, 1.0, up=Vector((sx, 0, 0)))
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    me = bpy.data.meshes.new(f'{name}_wire'); bm.to_mesh(me); bm.free()
+    ow = new_object(f'{name}_wire', me); ow['sdp_mat'] = 'gold'; out.append(ow)
+    for o in out:
+        set_slot(o, SLOT['metal']); set_game_weights(o, [{'head': 1.0}] * len(o.data.vertices)); _metric_uv(o)
+        for p_ in o.data.polygons: p_.use_smooth = True
+    return out
+
+def hip_chain(name, tights, L, J):
+    """A steel chain swinging from the belt at the right hip round to the back pocket (the right is -X in Blender)."""
+    co = _coords(tights)
+    def surf(x, z, back):  # the trousers' surface at (x, z), front or back, a little proud of it
+        m = (np.abs(co[:, 0] - x) < 0.02) & (np.abs(co[:, 2] - z) < 0.02)
+        if not m.any(): return J['hips'].y + (0.11 if back else -0.11)
+        return float(co[m, 1].max() + 0.014) if back else float(co[m, 1].min() - 0.014)
+    def side(z):
+        m = (np.abs(co[:, 2] - z) < 0.02) & (co[:, 0] < 0)
+        return float(co[m, 0].min() - 0.016) if m.any() else J['thighR'].x - 0.09
+    w = L['waist'] - 0.012
+    ctrl = [Vector((-0.085, surf(-0.085, w, False), w)), Vector((-0.13, surf(-0.13, w - 0.07, False) + 0.01, w - 0.09)),
+            Vector((side(w - 0.17), J['hips'].y, w - 0.17)), Vector((-0.13, surf(-0.13, w - 0.08, True) - 0.01, w - 0.1)), Vector((-0.08, surf(-0.08, w - 0.03, True), w - 0.03))]
+    pts = []  # a smooth path through the control points, then links every 11 mm
+    for i in range(len(ctrl) - 1):
+        a, b = ctrl[i], ctrl[i + 1]; pa = ctrl[max(0, i - 1)]; pb = ctrl[min(len(ctrl) - 1, i + 2)]
+        for t in np.linspace(0, 1, 12, endpoint=False):
+            t2, t3 = t * t, t * t * t
+            pts.append(0.5 * ((2 * a) + (-pa + b) * t + (2 * pa - 5 * a + 4 * b - pb) * t2 + (-pa + 3 * a - 3 * b + pb) * t3))
+    pts.append(ctrl[-1])
+    bm = bmesh.new(); acc = 0.0; k = 0
+    for i in range(1, len(pts)):
+        seg = (pts[i] - pts[i - 1]).length; acc += seg
+        if acc < 0.011: continue
+        acc = 0.0; d = (pts[i] - pts[i - 1]).normalized(); side_ = d.cross(Vector((0, 0, 1))).normalized() if abs(d.z) < 0.95 else Vector((1, 0, 0))
+        axis = side_ if k % 2 == 0 else d.cross(side_).normalized()   # links alternate by a quarter turn
+        _torus(bm, pts[i], axis, 0.0055, 0.0012, 10, 4); k += 1
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    ob = new_object(name, me); ob['sdp_mat'] = 'steel'
+    set_slot(ob, SLOT['metal']); set_game_weights(ob, [{'hips': 1.0}] * len(me.vertices)); _metric_uv(ob)
+    return ob
+
+def shag(h, strength=1.0, seed=11):
+    """Cuts a bob into a shag: the lower layers flick out and the ends go choppy (by angle round the head)."""
+    co = _coords(h)
+    if not len(co): return
+    top = float(co[:, 2].max()); cx = float(co[:, 0].mean()); cy = float(co[:, 1].mean())
+    rng = np.random.default_rng(seed); ph = rng.uniform(0, 6.283, 3)
+    ang = np.arctan2(co[:, 1] - cy, co[:, 0] - cx)
+    t = np.clip((top - 0.085 - co[:, 2]) / 0.13, 0, 1)            # 0 above the ears, 1 at the ends
+    rad = np.stack([co[:, 0] - cx, co[:, 1] - cy], 1); n = np.linalg.norm(rad, axis=1, keepdims=True) + 1e-6; rad /= n
+    chop = 0.5 + 0.5 * np.sin(ang * 7 + ph[0]) * np.sin(ang * 3 + ph[1])
+    front = co[:, 1] < cy - 0.05                                      # the fringe keeps its line
+    push = (0.018 * t ** 1.6 + 0.012 * t ** 2 * chop) * strength * np.where(front, 0.25, 1.0)
+    co[:, 0] += rad[:, 0] * push; co[:, 1] += rad[:, 1] * push
+    co[:, 2] += (0.016 * t ** 2 * (chop - 0.35) + 0.006 * t ** 3) * strength * np.where(front, 0.2, 1.0)  # choppy lengths, ends flicked up
+    h.data.vertices.foreach_set('co', co.astype(np.float32).ravel()); h.data.update()
+
 def _surface_tree(body):
     co = _coords(body); polys = [tuple(p.vertices) for p in body.data.polygons]
     return BVHTree.FromPolygons([Vector(c) for c in co], polys)
@@ -765,6 +872,19 @@ def anime_hair(cid, body, J, LM, color_ribbon=True):
     if cap.data.uv_layers: _metric_uv(cap)
     cap.vertex_groups.clear(); set_game_weights(cap, [{'head': 1.0}] * len(cap.data.vertices))
     return out
+
+def scalp_cap(cid, body, LM):
+    """A thin shell over the scalp in the hair's colour (the hair slot), under the hair cards, so a long, thin style
+    never shows skin at the crown or the parting."""
+    E = Vector(LM['eyes']); Wsc = _vgroup_weights(body, ['scalp', 'head']); co = _coords(body)
+    ok = (Wsc[:, 0] > 0.3) | ((Wsc[:, 1] > 0.5) & (co[:, 2] > E.z + 0.06) & (co[:, 1] > E.y + 0.02))
+    cap = copy_faces(body, f'SDP_{cid}.scalpcap', lambda p: ok[list(p.vertices)].all())
+    for lay in list(cap.data.uv_layers): cap.data.uv_layers.remove(lay)
+    cap.data.uv_layers.new(name='UVMap')
+    offset_along_normals(cap, 0.0035); soften(cap, np.ones(len(cap.data.vertices), bool), 0.002, 6)
+    set_slot(cap, SLOT['hair']); cap.vertex_groups.clear(); set_game_weights(cap, [{'head': 1.0}] * len(cap.data.vertices)); _metric_uv(cap)
+    for p_ in cap.data.polygons: p_.use_smooth = True
+    return cap
 
 def anime_hair_material():
     """Grey hair for the toon look: strand streaks and a light ring around the crown (tinted in game)."""
@@ -932,6 +1052,10 @@ def dress_up(cid, arm, body, parts, outfit, wardrobe=None):
         yf = float(co[m, 1].min()) if m.any() else J['hips'].y - 0.12
         add(small_box(f'SDP_{cid}.buckle', (0, yf - 0.014, L['waist'] - 0.009), (0.05, 0.008, 0.036), 'metal', 'hips'))
     if 'badge' in outfit: add(badge(f'SDP_{cid}.badge', tights, L))
+    if 'glasses' in outfit:  # Part 26e
+        eyes = [p for p in parts if p.name.split('.')[-1] in ('high-poly', 'low-poly')]
+        for g in spectacles(f'SDP_{cid}.glasses', body, eyes, outfit['glasses'].get('tint', 'rose')): add(g)
+    if 'chain' in outfit: add(hip_chain(f'SDP_{cid}.chain', tights, L, J))
     if 'sword' in outfit:
         for g in katana(f'SDP_{cid}.sword', L, J): add(g)
     # hats are a shared model (build_hats); the hair gets a second, hat-pressed copy the game swaps in under a hat
@@ -1447,7 +1571,7 @@ def fabric(kind):
     tc = N('ShaderNodeTexCoord')
     base, scale, rough, weave_k = {'cotton': (0.86, 260, 0.88, 0.35), 'denim': (0.8, 230, 0.9, 0.55), 'wool': (0.84, 190, 0.95, 0.45),
                                    'leather': (0.8, 140, 0.55, 0.4), 'felt': (0.85, 150, 0.9, 0.25), 'canvas': (0.83, 210, 0.92, 0.45),
-                                   'silk': (0.88, 300, 0.45, 0.2)}[kind]
+                                   'silk': (0.88, 300, 0.45, 0.2), 'quilted': (0.8, 150, 0.58, 0.35)}[kind]  # Part 26e: padded leather
     def noise(sc, sx=1.0, sy=1.0, sz=1.0, detail=2.0, dist=0.0):
         n = N('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = sc; n.inputs['Detail'].default_value = detail
         n.inputs['Distortion'].default_value = dist
@@ -1481,8 +1605,16 @@ def fabric(kind):
         weave = mixf(noise(scale), wv.outputs['Fac'], op('ADD', 0.45, 0.0))
     else:
         weave = noise(scale, detail=3.0)
+    quilt = None
+    if kind == 'quilted':  # Part 26e: diamond quilting, stitched seams between puffed pads
+        sep = N('ShaderNodeSeparateXYZ'); L(tc.outputs['Object'], sep.inputs['Vector'])
+        xy = op('ADD', sep.outputs['X'], sep.outputs['Y'])
+        su = op('ABSOLUTE', op('SINE', op('MULTIPLY', op('ADD', xy, sep.outputs['Z']), 36.0)))
+        sv = op('ABSOLUTE', op('SINE', op('MULTIPLY', op('SUBTRACT', xy, sep.outputs['Z']), 36.0)))
+        quilt = op('POWER', op('MULTIPLY', su, sv), 0.35)
     # albedo: grey, darker in the fold valleys and the weave, lighter where worn
     tone = op('MULTIPLY_ADD', weave, 0.5, op('MULTIPLY_ADD', wrinkle, 0.5, op('MULTIPLY', op('SUBTRACT', 1.0, amp), 0.25)))
+    if quilt is not None: tone = op('MULTIPLY', tone, op('MULTIPLY_ADD', quilt, 0.42, 0.58))
     r = N('ShaderNodeValToRGB'); el = r.color_ramp.elements
     el[0].position = 0.28; el[0].color = (base * 0.66,) * 3 + (1,); el[1].position = 0.72; el[1].color = (base,) * 3 + (1,)
     L(tone, r.inputs['Fac'])
@@ -1498,7 +1630,10 @@ def fabric(kind):
     L(wrinkle, b1.inputs['Height'])
     b2 = N('ShaderNodeBump'); b2.inputs['Strength'].default_value = weave_k; b2.inputs['Distance'].default_value = 0.0008
     L(weave, b2.inputs['Height']); L(b1.outputs['Normal'], b2.inputs['Normal'])
-    L(b2.outputs['Normal'], bsdf.inputs['Normal'])
+    if quilt is not None:
+        b3 = N('ShaderNodeBump'); b3.inputs['Strength'].default_value = 1.0; b3.inputs['Distance'].default_value = 0.009
+        L(quilt, b3.inputs['Height']); L(b2.outputs['Normal'], b3.inputs['Normal']); L(b3.outputs['Normal'], bsdf.inputs['Normal'])
+    else: L(b2.outputs['Normal'], bsdf.inputs['Normal'])
     return m
 
 def skin_detail(mat):
@@ -1538,8 +1673,12 @@ def dress_materials(clothes, outfit):
         if key in ('buckle', 'badge'): c.data.materials.append(solid('SDP_brass' if key == 'buckle' else 'SDP_tin', (0.78, 0.6, 0.28) if key == 'buckle' else (0.72, 0.72, 0.7), 0.35, 1.0)); continue
         if c.get('sdp_mat'):
             c.data.materials.append({'lacquer': solid('SDP_lacquer', (0.025, 0.022, 0.028), 0.22), 'wrap': solid('SDP_hiltwrap', (0.07, 0.06, 0.09), 0.85),
-                                     'brass': solid('SDP_brass', (0.78, 0.6, 0.28), 0.35, 1.0)}[c['sdp_mat']]); continue
-        if key in ('animecap', 'animelocks'): c.data.materials.append(anime_hair_material()); continue
+                                     'brass': solid('SDP_brass', (0.78, 0.6, 0.28), 0.35, 1.0),
+                                     # Part 26e: spectacles and chains
+                                     'gold': solid('SDP_gold', (0.83, 0.62, 0.3), 0.28, 1.0), 'steel': solid('SDP_steel', (0.62, 0.63, 0.66), 0.32, 1.0),
+                                     'lens_rose': solid('SDP_lens_rose', (0.42, 0.09, 0.12), 0.06, 0.15), 'lens_amber': solid('SDP_lens_amber', (0.45, 0.22, 0.04), 0.06, 0.15),
+                                     'lens_smoke': solid('SDP_lens_smoke', (0.05, 0.05, 0.06), 0.05, 0.2)}[c['sdp_mat']]); continue
+        if key in ('animecap', 'animelocks', 'scalpcap'): c.data.materials.append(anime_hair_material()); continue
         if key == 'ribbon': c.data.materials.append(fabric('silk')); continue
         if key == 'hat':
             c.data.materials.append(fabric('felt')); continue
@@ -2066,8 +2205,11 @@ def build(cid, size=2048, lod_ratios=(0.38, 0.12), hair_lod=(0.55, 0.25)):
     wardrobe = {**WARDROBES.get(spec.get('wardrobe'), {}), 'hats': not spec.get('animeHair')}
     clothes, info = dress_up(cid, arm, body, parts, spec['outfit'], wardrobe)
     hat_hair = info.pop('hatHair')
+    if spec.get('hairShag'):  # Part 26e: the bob becomes a shag (the hat-pressed copy too)
+        for h_ in [p for p in parts if p.name.endswith('.' + spec['hair'].split('/')[0])] + [h for h in hat_hair if spec['hair'].split('/')[0] in h.name]: shag(h_, spec.get('hairShag', 1.0))
     JB = joints_blender(arm, body)
     if spec.get('animeHair'): clothes += anime_hair(cid, body, JB, LM)
+    if spec.get('scalpCap'): clothes.append(scalp_cap(cid, body, LM))  # Part 26e: no skin showing through thin hair cards
     dress_materials(clothes, spec['outfit'])
     if spec.get('style') == 'toon':
         for m in body.data.materials: toon_skin(m, _hex(spec.get('toonSkin', '#f1d2bf')))
@@ -2271,9 +2413,33 @@ CAST = {
              'tints': {'dress': '#e9e4da', 'skirt': '#2b2f55', 'belt': '#a3242f', 'stockings': '#1a1a1a', 'boots': '#1e1814', 'bandana': '#c8283a'}},
 }
 
+# --- Part 26e: the 1899 baddies. Original women of Lottie Ransome's gang and the outlaw camps: tinted spectacles,
+# shag cuts, chains, leather and quilted coats, tall boots
+CAST.update({
+    'lottie': {'name': 'Lottie Ransome', 'people': ['lottie-ransome'], 'phenotype': _F(0.5, 0.52, 0.44, 0.56, 0.7, 0.5),
+               'skin': 'young_caucasian_female/young_caucasian_female.mhmat', 'hair': 'bob02/bob02.mhclo', 'hairShag': 1.7,
+               'eyebrows': 'eyebrow006/eyebrow006.mhclo', 'eyelashes': 'eyelashes03/eyelashes03.mhclo', 'eyeColor': 'green', 'hairColor': '#8c3a1c',
+               'targets': {'l-cheek-bones-incr': 0.35, 'r-cheek-bones-incr': 0.35, 'nose-point-up': 0.2, 'chin-prominent-incr': 0.15, 'mouth-scale-horiz-decr': 0.15},
+               'outfit': {'shirt': {'sleeve': 'long', 'fabric': 'silk'}, 'trousers': {'tucked': True, 'fabric': 'leather'}, 'boots': {}, 'belt': {},
+                          'coat': {'tails': 'hip', 'fabric': 'quilted'}, 'bandana': {}, 'glasses': {'tint': 'rose'}, 'chain': {}},
+               'tints': {'shirt': '#1c1a1e', 'coat': '#4a1c18', 'trousers': '#1a1716', 'boots': '#120e0c', 'belt': '#2a1a10', 'bandana': '#6e1220'}},
+    'outlawwoman_a': {'name': 'Outlaw', 'roles': ['outlawwoman'], 'faceMorphs': True, 'phenotype': _F(0.49, 0.55, 0.44, 0.57, 0.66, 0.45, asian=0.55, caucasian=0.35, african=0.1),
+                      'skin': 'young_asian_female/young_asian_female.mhmat', 'hair': 'long01/long01.mhclo', 'scalpCap': True, 'eyebrows': 'eyebrow011/eyebrow011.mhclo',
+                      'eyelashes': 'eyelashes03/eyelashes03.mhclo', 'eyeColor': 'brown', 'hairColor': '#141012',
+                      'outfit': {'shirt': {'sleeve': 'long'}, 'vest': {'fabric': 'leather'}, 'trousers': {'tucked': True, 'fabric': 'leather'}, 'boots': {}, 'belt': {},
+                                 'coat': {'tails': 'shin', 'fabric': 'leather'}, 'glasses': {'tint': 'amber'}, 'chain': {}},
+                      'tints': {'shirt': '#8a2a24', 'vest': '#1c1816', 'coat': '#2a1e18', 'trousers': '#1e1a18', 'boots': '#140f0c', 'belt': '#2a1a10'}},
+    'outlawwoman_b': {'name': 'Bounty hunter', 'roles': ['outlawwoman'], 'faceMorphs': True, 'phenotype': _F(0.6, 0.58, 0.48, 0.6, 0.6, 0.45, african=0.85, caucasian=0.12, asian=0.03),
+                      'skin': 'young_african_female/young_african_female.mhmat', 'hair': 'braid01/braid01.mhclo', 'eyebrows': 'eyebrow003/eyebrow003.mhclo',
+                      'eyelashes': 'eyelashes02/eyelashes02.mhclo', 'eyeColor': 'brown', 'hairColor': '#d9c79a',
+                      'outfit': {'shirt': {'sleeve': 'rolled'}, 'trousers': {'tucked': True, 'fabric': 'denim'}, 'boots': {}, 'belt': {}, 'bandana': {},
+                                 'coat': {'tails': 'knee', 'fabric': 'quilted'}, 'glasses': {'tint': 'smoke'}, 'chain': {}},
+                      'tints': {'shirt': '#c9bda0', 'coat': '#3a3a34', 'trousers': '#22262e', 'boots': '#2a1a10', 'belt': '#1e140c', 'bandana': '#1c1c1c'}},
+})
 for _c in ('eli', 'cowboy_a', 'outlaw_a', 'worker_a', 'townsman_a'): CAST[_c].update(wardrobe='man', beards=list(BEARD_STYLES))
 for _c in ('townswoman_a', 'townswoman_b', 'mae', 'june'): CAST[_c]['wardrobe'] = 'woman'
 CAST['ranchwoman_a']['wardrobe'] = 'woman_trousers'
+for _c in ('lottie', 'outlawwoman_a', 'outlawwoman_b'): CAST[_c]['wardrobe'] = 'woman_trousers'  # Part 26e
 
 # ------------------------------------------------------------------ hats: one shared model (Part 20)
 HAT_REF = (0.0915, 0.1075)   # the crown's inner radii the hats are built for; the game scales each to a person's hatSeat

@@ -327,7 +327,7 @@ export const STORY_MISSIONS = [
         setup: (ctx) => {
           const S = ctx.stage, p = (ctx.data.arch ||= S.place(`flat:${L.stoneArch.x + 20},${L.stoneArch.z - 15}`));
           S.spawn('pike', { name: 'Wendell Pike', role: 'gentleman', hat: 'bowler', seed: 'wendell-pike', at: [p.x, p.z], start: 'cower', canSurrender: true });
-          const gg = S.gang('lottieMen', [p.x + 6, p.z + 4], 4, { role: 'outlaw', faction: 'cinder', weapon: ['repeater'], accuracy: 0.8 }, 8);
+          const gg = S.gang('lottieMen', [p.x + 6, p.z + 4], 4, { roles: ['outlawwoman', 'outlaw', 'outlaw', 'outlawwoman'], faction: 'cinder', weapon: ['repeater'], accuracy: 0.8 }, 8); // Part 26e: Lottie rides with women as well as men
           for (const n of gg) n.def.hostile = true;
         } },
       { id: 'archFight', type: 'kill', text: 'Take Pike back from Lottie\'s men', group: 'lottieMen', waypoint: false, onStart: (ctx) => ctx.stage.attack('lottieMen'), fail: (ctx) => (ctx.stage.get('pike')?.dead ? 'Wendell Pike was killed.' : null) },
@@ -337,7 +337,7 @@ export const STORY_MISSIONS = [
       { id: 'road', type: 'ride', text: 'Ride the Saltmesa road (expect company)', at: at('road:saltmesaRoad:0.72'), radius: 35, checkpoint: true,
         setup: (ctx) => {
           const S = ctx.stage, p = S.place('road:saltmesaRoad:0.74');
-          const gg = S.gang('hunters', [p.x + 18, p.z + 8], 2, { role: 'cowboy', faction: 'outlaw', weapon: ['repeater'], accuracy: 0.85 }, 6);
+          const gg = S.gang('hunters', [p.x + 18, p.z + 8], 2, { roles: ['outlawwoman', 'cowboy'], faction: 'outlaw', weapon: ['repeater'], accuracy: 0.85, bountyHunter: true }, 6);
           const boss = S.spawn('hunter', { name: 'Ambrose Tull, bounty man', role: 'cowboy', faction: 'outlaw', hostile: true, tag: 'hunters', at: [p.x + 22, p.z + 2], weapon: ['shotgun'], canSurrender: true, aggression: 0.5, health: 140 });
           for (const n of [...gg, boss]) if (n) n.def.hostile = true;
         } },
@@ -368,7 +368,7 @@ export const STORY_MISSIONS = [
       }),
       { id: 'raid', type: 'defend', text: 'Hold the platform', seconds: 60, group: 'raid', protect: 'messenger', at: platform('saltmesa'), radius: 80, clear: true, checkpoint: true, failText: 'The express messenger was killed.',
         setup: (ctx) => { if (!ctx.stage.get('messenger')) { const p = platform('saltmesa', -3, 3)(); ctx.stage.spawn('messenger', { name: 'Express messenger', role: 'lawman', faction: 'ally', at: [p.x, p.z], weapon: ['shotgun'], health: 160 }); } },
-        during: waves('raid', platform('saltmesa'), { waves: 2, every: 26, size: 4, dist: 55, def: { role: 'outlaw', faction: 'cinder', accuracy: 0.8 }, lines: [['messenger', 'Riders! From the salt flat!'], ['eli', 'More behind the water tank!']] }) },
+        during: waves('raid', platform('saltmesa'), { waves: 2, every: 26, size: 4, dist: 55, def: { roles: ['outlaw', 'outlawwoman', 'outlaw'], faction: 'cinder', accuracy: 0.8 }, lines: [['messenger', 'Riders! From the salt flat!'], ['eli', 'More behind the water tank!']] }) },
       { id: 'lottie', type: 'cutscene',
         setup: (ctx) => { const p = platform('saltmesa', 30, -40)(); ctx.stage.spawn('lottie', { ...LOTTIE, at: [p.x, p.z], mounted: true, weapon: ['rifle'] }); },
         shots: () => [
