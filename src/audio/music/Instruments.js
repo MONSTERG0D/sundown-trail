@@ -11,6 +11,7 @@ import { SR, samples, white, pink, shape, ad, ahr, mix, biquad, lp1, hp1, osc, p
  *  whistle breathy sine                                              strings tremolo section, three detuned saws
  *  pad     slow, dark, wide                                          drums   low drum, frame drum, rim click, shaker
  *  hum     (Part 13) a closed-mouth hum for the campfire
+ *  tagelharpa  (Part 26d) Sigrun's bowed lyre: horsehair strings, raw and nasal, woody, lots of bow
  */
 export const TUNING = { spacing: 5, release: { pluck: 0.25, sustain: 0.18, pad: 0.9 } };
 
@@ -58,6 +59,15 @@ const RENDER = {
     biquad(d, 'peak', 280, 1.5, 6); lp1(d, 7000);
     shape(d, (t) => Math.min(1, t / 0.07));
     return { ...sustainLoop(finish(d, 0.6, { fadeOut: 0 }), 0.7) };
+  },
+  tagelharpa: (m, r) => { // Part 26d: a bowed lyre. Horsehair strings scrape a rough saw with a touch of the octave; a small box body
+    const f = hz(m), n = samples(2.8), vib = (t) => 1 + 0.0035 * Math.min(1, Math.max(0, (t - 0.45) / 0.5)) * Math.sin(t * 2 * Math.PI * 4.6);
+    const src = osc(n, (t) => f * vib(t), 'saw'); mix(src, osc(n, (t) => f * 2.004 * vib(t), 'saw'), 0.16);
+    const bow = white(n, r); biquad(bow, 'bandpass', 2300, 0.7); mix(src, bow, 0.1);
+    const d = formant(src, 'o', 1.05, 3); mix(d, src, 0.32);
+    biquad(d, 'peak', 230, 1.6, 7); biquad(d, 'peak', 540, 2, 4); biquad(d, 'peak', 1400, 2.4, 3); lp1(d, 5000);
+    shape(d, (t) => Math.min(1, t / 0.09) * (1 + 0.05 * Math.sin(t * 2 * Math.PI * 1.3)));
+    return { ...sustainLoop(finish(d, 0.6, { fadeOut: 0 }), 0.9) };
   },
   harmonica: (m, r) => {
     const f = hz(m), n = samples(2.6), vib = (t) => 1 + 0.008 * Math.min(1, Math.max(0, (t - 0.2) / 0.3)) * Math.sin(t * 2 * Math.PI * 5);
@@ -109,7 +119,7 @@ const DRUMS = {
 export const INSTRUMENTS = {
   guitar: { range: [40, 81], kind: 'pluck' }, banjo: { range: [55, 86], kind: 'pluck' }, bass: { range: [28, 57], kind: 'pluck' },
   piano: { range: [36, 91], kind: 'pluck' }, fiddle: { range: [55, 91], kind: 'sustain' }, harmonica: { range: [55, 86], kind: 'sustain' },
-  whistle: { range: [67, 96], kind: 'sustain' }, hum: { range: [45, 74], kind: 'sustain' }, strings: { range: [36, 81], kind: 'sustain' }, pad: { range: [36, 74], kind: 'pad' },
+  whistle: { range: [67, 96], kind: 'sustain' }, hum: { range: [45, 74], kind: 'sustain' }, tagelharpa: { range: [45, 79], kind: 'sustain' }, strings: { range: [36, 81], kind: 'sustain' }, pad: { range: [36, 74], kind: 'pad' },
 };
 export const DRUM_NAMES = Object.keys(DRUMS);
 

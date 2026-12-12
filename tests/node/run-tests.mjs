@@ -194,7 +194,7 @@ await test('loader: present modules register, missing ones fall back', async () 
   assert.deepEqual(registered, [['base', 5]]);
   assert.equal(g.sys('terrain').getHeightAt(5, 5), 0);
   assert.equal(g.sys('somethingNew').anyMethod(), null);
-  assert.equal(MODULES.length, 52); assert.equal(new Set(MODULES.map((m) => m.id)).size, 52); // Part 18: railroad, density, trains, traffic, vehicles; Part 20: wardrobe; Part 21: activities; Part 22: garage, gunsmith, homestead; Part 23: romance; Part 25f: gold; Part 26b: castle; Part 26c: hollow
+  assert.equal(MODULES.length, 53); assert.equal(new Set(MODULES.map((m) => m.id)).size, 53); // Part 18: railroad, density, trains, traffic, vehicles; Part 20: wardrobe; Part 21: activities; Part 22: garage, gunsmith, homestead; Part 23: romance; Part 25f: gold; Part 26b: castle; Part 26c: hollow; Part 26d: bard
   for (const m of MODULES) assert.ok(FALLBACKS[m.id], `fallback for ${m.id}`);
 });
 await test('data: honor tiers, item catalog, pelts, ranch total', () => {
@@ -373,6 +373,44 @@ await test('Falkenrath (Part 26b): the castle kit is whole, its materials are ba
   const fall = world.river.waterfall, lv = world.river.level;
   assert.ok(lv[Math.max(0, fall.index - 3)] - lv[Math.min(lv.length - 1, fall.index + 4)] > 60, 'the great falls drop more than 60 m');
   assert.ok(hc - td.getHeightAt(150, -628) > 120, 'the castle stands more than 120 m above the gorge');
+});
+await test('the bard of the Singing Stone (Part 26d): a snowy ledge above the camp, her tunes in time and in range, the lyre rendered, every line reachable', async () => {
+  const { BARD, BARD_YAW, TUNES, bardTree } = await import('../../src/data/bard.js');
+  const { INSTRUMENTS, renderJobs } = await import('../../src/audio/music/Instruments.js');
+  const { AREAS } = await import('../../src/ai/Spawner.js');
+  const L = WORLD.locations, S = L.singingStone, C = L.lumberCamp;
+  // the place: a flat ledge in the snow, well above the camp, with Sigrun facing down toward it
+  const h = td.getHeightAt(S.x, S.z); assert.ok(Math.abs(h - S.padY) < 0.4, `the ledge is level (${h.toFixed(1)} m)`);
+  assert.ok(h > C.padY + 30, 'the stone stands well above the camp');
+  const k = Math.round((S.z + 1024) / 2) * GRID_N + Math.round((S.x + 1024) / 2);
+  assert.ok(world.splat1[k * 4 + 2] / 255 > 0.5, 'snow lies on the ledge');
+  const fx = -Math.sin(BARD_YAW), fz = -Math.cos(BARD_YAW), dx = C.x - S.x, dz = C.z - S.z;
+  assert.ok((fx * dx + fz * dz) / Math.hypot(dx, dz) > 0.99, 'she faces the camp');
+  // the tunes: whole bars, notes the lyre can play, the drone on its open strings
+  const [lo, hi] = INSTRUMENTS.tagelharpa.range;
+  for (const m of BARD.drone) assert.ok(m >= lo && m <= hi, 'the drone is in range');
+  for (const [id, T] of Object.entries(TUNES)) {
+    const beats = T.notes.reduce((s, [, b]) => s + b, 0);
+    assert.ok(T.notes.every(([m, b]) => b > 0 && (m === 0 || (m >= lo && m <= hi))), `${id}: notes in range`);
+    assert.ok(Math.abs(beats / T.beats - Math.round(beats / T.beats)) < 1e-9 && beats / T.beats >= 8, `${id}: ${beats} beats make whole bars`);
+    let t = 0; for (const [, b] of T.notes) { const bar = Math.floor(t / T.beats + 1e-9), end = Math.floor((t + b) / T.beats - 1e-9); assert.ok(end === bar || (t + b) % T.beats < 1e-9 || b > T.beats, `${id}: no note straddles a bar line at beat ${t}`); t += b; }
+  }
+  // the instrument: rendered with a seamless sustain loop
+  const lyreJobs = []; for (const j of renderJobs()) { const r = j(); if (r.inst === 'tagelharpa') lyreJobs.push(r); if (lyreJobs.length >= 2) break; }
+  assert.ok(lyreJobs.length >= 2, 'the tagelharpa is in the sampler');
+  for (const r of lyreJobs) { assert.ok(r.loopStart > 0 && r.loopEnd > r.loopStart, 'it sustains'); assert.ok(r.data.every(Number.isFinite), 'clean samples'); }
+  // what she says: every way on leads somewhere, a tune can be asked for by name
+  const asked = []; const tree = bardTree((id) => asked.push(id));
+  assert.ok(tree.nodes[tree.start]);
+  for (const [id, n] of Object.entries(tree.nodes)) {
+    if (typeof n.next === 'string') assert.ok(tree.nodes[n.next], `${id} → ${n.next}`);
+    for (const c of n.choices || []) { assert.ok(tree.nodes[c.next], `${id}: "${c.text}" → ${c.next}`); c.action?.(); }
+  }
+  for (const id of ['winter', 'halling', 'mare']) assert.ok(asked.includes(id), `she will play ${id} on request`);
+  // the Spawner brings her
+  const zone = AREAS.find((z) => z.id === 'singingStone'); assert.ok(zone, 'a spawn zone'); const d = zone.def(0);
+  assert.equal(d.id, 'sigrun'); assert.equal(d.name, 'Sigrun Vik'); assert.equal(d.schedule[0].anim, 'sit');
+  assert.ok(zone.count(20) === 1 && zone.count(4) === 0, 'she plays into the night, not till dawn');
 });
 await test('lush painted western (Part 26a): maples, birches and flower drifts in the valley, each tree its own colour', () => {
   const ids = Object.fromEntries(SPECIES.map((s, i) => [s.id, i]));

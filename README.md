@@ -66,6 +66,10 @@ Up the Greywind road the Ashwater drops about 80 m over a granite lip into a gor
 
 North of Mirror Lake a trail climbs into Jade Hollow: a level valley floor of warm springs and tall bamboo, ringed by green walls and usually full of mist, with the Temple of the Quiet Rain in a walled courtyard at its head. The temple is modelled in Blender: `tools/blender/temple_kit.py` (run `build_temple()` inside Blender to re-export `assets/buildings/temple.sdk`) and `tools/blender/temple_materials.py` (`bake_temple()` for the glazed roof tiles). `tools/blender/export_blend.py` saves the castle and the temple, textured, as `.blend` files in `blender/`. The hollow's data (the bowl, the springs, the layout, the paths) is in `src/data/jadeHollow.js`; `src/world/JadeHollow.js` builds the temple, the paving, the steam, the drifting leaves and the mist.
 
+## The bard of the Singing Stone (Part 26d)
+
+Above the Greywind Lumber Camp, on a snowy ledge called the Singing Stone, Sigrun Vik plays her farmor's tagelharpa (a bowed lyre) from morning until the small hours; you can hear her from about 140 m away. Talk to her to ask for a tune or to hear the old story of the mare, the night visitor. Her tunes and lines are in `src/data/bard.js`; `src/world/Bard.js` gives her the lyre, the bow and the fur mantle, poses her hands, and plays the music from where she sits.
+
 ## Gold, the Trading Post and ads
 
 **Gold** is the game's second currency, next to dollars. The purse is kept on the device outside the save slots (`sundown.gold.v1`), so a new game or a deleted save keeps it. Everything is tuned in `src/data/monetization.js` (packs, the reward video, the daily streak, what the trail pays) and `src/data/goldStore.js` (the goods).

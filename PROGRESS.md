@@ -2596,3 +2596,21 @@ New system `hollow` (`src/world/JadeHollow.js`): the temple merged per material 
 
 Tests: a new node test (the kit has every part the layout asks for with two levels of detail and known materials, the tiles are baked at the Blender size, the temple stands on the level floor, the walls rise more than 40 m but stay slopes, the hollow opens toward the lake, the pools are carved, filled and deep enough to wade, bamboo grows thick in the hollow and only there and never on the temple ground, the atlas regions don't overlap, every tree species has an impostor cell, the trail ends on the paved way to the gate). 94 pass.
 
+## Part 26d: the bard of the Singing Stone (12 Dec 2026)
+
+An original folk musician in the mood of the snowy-mountain lyre player from the user's references, made for Ashwater County.
+
+**Sigrun Vik.** A Norwegian timber feller's daughter who cooks at the Greywind Lumber Camp. From eight in the morning until two at night she sits on a rock on the Singing Stone, a new snowy ledge 47 m above the camp (on the map as a landmark), and plays her farmor's tagelharpa, a bowed lyre with horsehair strings. She wears a sheepskin coat and a grey fur mantle with a thick collar, with a storm lantern in the snow beside her that is lit from dusk. She is an NPC like any other (the Spawner brings her; she sits by her schedule), and `src/world/Bard.js` does the rest.
+
+**Playing.** A new upper-body clip (`playLyre`) and hand IK every frame: the lyre stands on her left thigh and leans against her left shoulder, her left hand reaches through its window from behind, and her right hand draws the bow across the strings above the bridge. Each stroke follows the note being played, changing direction with every note.
+
+**The music.** A new sampled instrument in the music bank, `tagelharpa`: a rough bowed saw with a touch of the octave, bow noise and a small box body, with a seamless sustain loop. She plays three tunes of her own (`src/data/bard.js`): The Long Winter (a slow ballad in D minor), Halling from Valdres (a leaping dance) and The Mare's Song (slow and eerie). The open strings drone under every bar. The sound comes from where she sits (HRTF panner) with the mountain's echo, carries about 140 m, and the score falls silent while you can hear her.
+
+**Talking to her.** Ask about the lyre or about her, ask for a tune (slow, dance, or the old song), or ask for stories. The story is the mare: a night visitor who sits on sleepers and drinks their bad dreams. A woman in grey has been seen above the tree line, and Crane, they say, slept badly for years and then one week slept like a child. This is the first word in the game of Somna. It goes into the journal and sets the story flag `heardOfTheMare`; hearing The Mare's Song to the end sets `heardMaresSong`.
+
+**Fixes found on the way.**
+- The arm IK (`src/combat/HandIK.js`) reused one vector for two things, so the forearm aimed at a meaningless point. Hands now land exactly where they are sent; this also tightens the left hand on long guns.
+- Clouds at night no longer glow magenta. The warm share of the sun colour was extrapolated below the horizon; it is now clamped and fades to moonlight.
+
+New system `bard` (`src/world/Bard.js`), with data in `src/data/bard.js`. Tests: a new node test (the ledge is level, snowy and well above the camp, and she faces the camp; every tune is whole bars of notes the lyre can play over its open-string drone; the instrument renders with a sustain loop; every line of her conversation leads somewhere and each tune can be asked for; the Spawner brings her into the night but not till dawn). 95 pass.
+

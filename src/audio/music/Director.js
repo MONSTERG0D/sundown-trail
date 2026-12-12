@@ -68,6 +68,7 @@ export class Director {
     for (const n of g.get('npcs')?.list || []) if (!n.dead && ['alert', 'search', 'investigate'].includes(n.brain?.state) && n.position.distanceTo(p) < TUNING.tensionRange && g.get('npcs').hostile?.(n, pl.entity)) tense = Math.max(tense, 0.5);
     for (const a of g.get('wildlife')?.list || []) if (a.alive && a.isPredator && a.state === 'stalk' && a.position.distanceTo(p) < 90) tense = Math.max(tense, 0.55);
     if (tense > 0) return ['tension', Math.min(1, tense), 'tension', false];
+    if (g.get('bard')?.audible) return ['silence', 0, 'Sigrun is playing', false]; // Part 26d: her lyre is the music up there
     // places
     const night = sky.isNight?.() ?? false, zone = g.get('towns')?.zone;
     if (zone?.interior && zone.building === 'saloon') return ['saloon', 0.8, 'saloon', false];

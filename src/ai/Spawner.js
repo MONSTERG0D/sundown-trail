@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { WORLD } from '../data/world.js';
 import { isBlocked } from './Navigation.js';
 import { byDensity } from '../core/Quality.js';
+import { BARD_YAW } from '../data/bard.js';
 
 /**
  * Who is around (Part 7): NPCs appear and disappear in a ~150 m bubble around Eli, by place and hour, within the
@@ -83,7 +84,7 @@ const homestead = (id, roles) => ({
  * Areas: where (x, z, radius), how many by hour, and the def for the i-th NPC.
  * `persistent` areas spawn once and keep their people; `camp` areas stay cleared for the day once everyone is dead.
  */
-const AREAS = [
+export const AREAS = [ // exported for the tests (Part 26d)
   {
     id: 'copperbell', x: L.copperbell.x, z: L.copperbell.z, r: 60,
     count: (h) => (h >= 6 && h < 22 ? 7 : 3),
@@ -112,6 +113,13 @@ const AREAS = [
   {
     id: 'lumber', x: L.lumberCamp.x, z: L.lumberCamp.z, r: 30, count: (h) => (h >= 6 && h < 19 ? 5 : 2),
     def: () => ({ role: 'worker', faction: 'civilian', wanderRadius: 16 }),
+  },
+  // Added in Part 26d: Sigrun Vik, a timber feller's daughter, plays her bowed lyre on the Singing Stone (src/world/Bard.js)
+  {
+    id: 'singingStone', x: L.singingStone.x, z: L.singingStone.z, r: 1, count: (h) => (h >= 8 || h < 2 ? 1 : 0),
+    def: () => ({ id: 'sigrun', name: 'Sigrun Vik', seed: 'sigrun-vik', role: 'ranchwoman', faction: 'civilian', wander: false, wanderRadius: 0.5,
+      outfit: 'sheepskin', hat: 'none', colors: { hair: '#e3cf9a', coat: '#5b4634', fleece: '#efe6d2', pants: '#3a3a42', boots: '#3a2a1e', shirt: '#7a2a24' },
+      home: [L.singingStone.x, L.singingStone.z], schedule: [{ from: 0, to: 24, at: [L.singingStone.x, L.singingStone.z], anim: 'sit', yaw: BARD_YAW }] }),
   },
   // Added in Part 26b: Falkenrath, the castle town above the great falls, and the Count's two men at the gate
   {

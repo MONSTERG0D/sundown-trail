@@ -11,6 +11,7 @@ export const TUNING = { maxCorrection: 0.6, wristShare: 0.35, elbowOut: 0.35 };
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _t = new THREE.Vector3(), _pole = new THREE.Vector3();
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _knee = new THREE.Vector3(), _ax = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _qw = new THREE.Quaternion(), _qp = new THREE.Quaternion(), _id = new THREE.Quaternion();
+const _dir = new THREE.Vector3();
 
 /** Rotates `bone` (in world space) by `q`, keeping its parent unchanged. */
 function rotateWorld(bone, q) {
@@ -40,7 +41,7 @@ export function armIK(bones, target, pole, weight = 1) {
   up.getWorldPosition(_a); low.getWorldPosition(_b); hand.getWorldPosition(_c);
   const l1 = _a.distanceTo(_b), l2 = _b.distanceTo(_c);
   _t.copy(target).sub(_a);
-  const d = Math.min(_t.length(), (l1 + l2) * 0.999), dir = _t.normalize();
+  const d = Math.min(_t.length(), (l1 + l2) * 0.999), dir = _dir.copy(_t).normalize(); // its own vector: _t is reused for the hand's goal below (Part 26d fix)
   // elbow on the circle where both segments meet, pushed toward the pole
   const x = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - x * x));
   _pole.copy(pole).sub(_a); _pole.addScaledVector(dir, -_pole.dot(dir));

@@ -123,6 +123,12 @@ const CLIPS = {
     [0.6, { upperArmR: [10, 0, 4], lowerArmR: [40, 0, 0], handR: [0, -15, 0], upperArmL: [10, 0, -10], lowerArmL: [35, 0, 0], head: [3, 6, -2] }],
     [0.85, { upperArmR: [14, 0, 8], lowerArmR: [50, 0, 0], upperArmL: [6, 0, -6], lowerArmL: [22, 0, 0], head: [0, 2, 1] }],
   ] },
+  // Added in Part 26d: sitting with a bowed lyre on the left thigh. The arms only start near the instrument; the bard
+  // system's hand IK puts the left hand through the lyre's window and draws the bow with the right
+  playLyre: { layer: 'upper', dur: 6, loop: true, fade: 0.5, keys: [
+    [0, { spine: [4, 0, 0], chest: [6, -6, 0], neck: [-5, 0, 0], head: [-14, -12, -6], upperArmL: [30, 0, -18], lowerArmL: [105, 0, 0], handL: [0, 0, 10], upperArmR: [38, 0, 22], lowerArmR: [70, 0, 0], handR: [0, 0, -8] }],
+    [0.5, { head: [-9, -8, -3], chest: [5, -4, 0] }], // she looks down at the strings, then up a little
+  ] },
   carry: { layer: 'upper', dur: 1, loop: true, fade: 0.3, keys: [
     [0, { chest: [-6, 0, 0], upperArmR: [110, 0, 20], lowerArmR: [100, 0, 0], fingersR: [0, 0, -60], upperArmL: [0, 0, -8], lowerArmL: [15, 0, 0] }],
   ] },

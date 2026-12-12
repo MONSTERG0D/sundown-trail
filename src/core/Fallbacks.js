@@ -96,6 +96,7 @@ export const FALLBACKS = {
   gold: { balance: 0, earn: () => 0, spend: no, buy: no, owns: no, open: noop, claimDaily: no, watchAd: async () => false, dailyReady: false }, // Part 25f
   castle: { ready: false, castle: null, gate: null, bridge: null, houses: [], lamps: [] }, // Part 26b
   hollow: { ready: false, centre: null, inside: () => false, mist: 0, lamps: [], springs: [] }, // Part 26c
+  bard: { npc: null, playing: false, audible: false, tune: null, request() {} }, // Part 26d
   missions: { active: null, register: noop, start: no, complete: noop, fail: noop, available: empty },
   encounters: { active: null, trigger: no },
   photo: {},

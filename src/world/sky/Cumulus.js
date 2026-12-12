@@ -129,7 +129,10 @@ export class Cumulus {
     U.uCover.value = Math.min(1, 0.32 + s.cover * 0.95);
     const day = s.daylight, dark = s.dark;
     // lit crowns: white by day, warm at sunset (the sun colour), moonlit blue at night; storms grey everything
-    U.uLit.value.setRGB(1, 1, 1).lerp(s.sunColor, 0.35 + 0.4 * (1 - Math.min(1, s.sun.y * 3))).multiplyScalar(0.25 + 0.95 * day).lerp(_slate.set(0.55, 0.58, 0.62), dark * 0.7);
+    // (Part 26d fix: the warm share is clamped, so below the horizon it no longer overshoots the sun colour into magenta)
+    const low = 1 - Math.min(1, Math.max(0, s.sun.y * 3)); // 0 with the sun high, 1 at the horizon and below it
+    U.uLit.value.setRGB(1, 1, 1).lerp(s.sunColor, (0.35 + 0.4 * low) * Math.min(1, day * 3)).lerp(_moon.set(0.62, 0.7, 0.9), 1 - Math.min(1, day * 2.5))
+      .multiplyScalar(0.25 + 0.95 * day).lerp(_slate.set(0.55, 0.58, 0.62), dark * 0.7);
     U.uShadeCol.value.copy(s.zenith).lerp(s.horizon, 0.55).multiplyScalar(0.55 + 0.22 * day).lerp(_slate.set(0.28, 0.3, 0.34), dark * 0.6);
     U.uFogCol.value.copy(s.horizon);
     // back-to-front, a few times a second
@@ -148,4 +151,4 @@ export class Cumulus {
 
   dispose() { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.material.dispose(); this.tex.dispose(); }
 }
-const _slate = new THREE.Color();
+const _slate = new THREE.Color(), _moon = new THREE.Color();

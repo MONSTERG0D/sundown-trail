@@ -31,6 +31,8 @@ export const WORLD = Object.freeze({
     falconLookout: { name: "Falcon's Lookout", x: 54, z: -618, radius: 14, type: 'landmark', padY: 157 }, // the far end of the castle's suspension bridge
     // Added in Part 26c: the warm-spring valley north of Mirror Lake and its temple (src/data/jadeHollow.js)
     jadeHollow: { name: 'Jade Hollow', x: -295, z: -805, radius: 70, type: 'temple', padY: 62 },
+    // Added in Part 26d: a snowy ledge above the lumber camp where Sigrun Vik plays her bowed lyre (src/world/Bard.js)
+    singingStone: { name: 'The Singing Stone', x: 434, z: -828, radius: 12, type: 'landmark', padY: 204.5 },
   },
   /** River control points, north to south; it fades into the salt pan at the last point. */
   river: [[120, -1000], [150, -640], [60, -380], [-10, -120], [-20, 60], [-60, 300], [-200, 560], [-420, 880]],
